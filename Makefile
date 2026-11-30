@@ -53,7 +53,7 @@ setup: ## Install dependencies, start PostgreSQL, migrate and generate the API s
 	@$(STEPS) \
 		"Python dependencies (uv sync)::cd backend && uv sync" \
 		"Visor dependencies (npm)::cd frontend && if [ -f package-lock.json ]; then npm ci; else npm install; fi" \
-		"Playwright browser (Chromium)::cd frontend && if [ -n \"$${ENVER_CHROME_PATH:-}\" ]; then echo \"Using the Chrome at $$ENVER_CHROME_PATH\"; else npx playwright install chromium; fi" \
+		"Playwright browser (Chromium)::cd frontend && if [ -n \"$${ENVER_CHROME_PATH:-}\" ]; then echo \"Using the Chrome at $${ENVER_CHROME_PATH:-}\"; else npx playwright install chromium; fi" \
 		"PostgreSQL (docker compose)::$(MAKE) db-up" \
 		"Migrations::cd backend && uv run enver migrate" \
 		"API schema and types::$(MAKE) types"
