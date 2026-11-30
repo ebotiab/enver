@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button'
 import { CheckField, FormActions, TextAreaField, TextField } from '../../ui/Field'
 import { LoadError, Loading, PageHeader, Panel, Section } from '../../ui/Page'
 import { toast } from '../../ui/toast'
+import { AutomaticBackups } from './AutomaticBackups'
 
 export function SettingsPage() {
   const profile = useProfile()
@@ -27,6 +28,7 @@ export function SettingsPage() {
         )}
       </Section>
       <Backup />
+      <AutomaticBackups />
       <Section title="Otros programas">
         <Panel className="grid gap-2 px-4 py-4 text-ink-soft">
           <p>

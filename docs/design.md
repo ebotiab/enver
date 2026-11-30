@@ -51,6 +51,12 @@ a manual to be used.
 - **A whole account is one document** (`api/backup.py`): export, import (merge or replace), the
   demo data and migrations from other apps all use it. A migration from another system is a
   private script that produces this document; it does not belong in the repository.
+- **Backups leave the database encrypted** (`backups.py`, `docs/backups.md`): every night a
+  background job writes that document, per account and encrypted with a key the deployment
+  holds, to a storage it chooses, and keeps the last N. A table indexes the copies by user, so a
+  person restores only their own, from Ajustes. *Considered:* relying on Neon's history alone:
+  it covers a bad migration but lives with the database it protects, and restores everyone at
+  once.
 - **Money is cents; a day is a date.** No floating point for money, no timestamps for things that
   are calendar days. "Today" is computed in the profile's time zone, which the visor reports once.
 - **Derived things are computed, not stored.** The shopping list is the week's menu minus the
@@ -79,7 +85,8 @@ a manual to be used.
   which area something belongs to. Everything else is ink on paper, in light and dark.
 - **Spanish, plain.** Sentence case, the same verb on the button and in the confirmation,
   empty screens that say what goes there. Another language is a matter of extracting the strings.
-- **Ajustes holds the escape hatches**: profile, a copy of the data, API keys, signing out.
+- **Ajustes holds the escape hatches**: profile, a copy of the data and the automatic ones, API keys,
+  signing out.
 
 ### How it is built
 

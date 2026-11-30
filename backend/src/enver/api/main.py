@@ -1,7 +1,8 @@
 """Every route lives under /api, so the visor and the API can share a domain."""
 
+import asyncio
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 import logfire
 from fastapi import FastAPI, Request, Response
@@ -11,9 +12,11 @@ from .. import __version__
 from ..auth import routes as auth_routes
 from ..db.migrate import migrate
 from ..db.pool import Database, connect
+from ..jobs import queue as jobs_queue
+from ..jobs import routes as jobs_routes
 from ..observability import configure_logfire, instrument_api
 from ..settings import get_settings
-from . import agenda, backup, finance, meals, profile, routes, today, training
+from . import agenda, backup, backups, finance, meals, profile, routes, today, training
 
 
 @asynccontextmanager
@@ -25,11 +28,18 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             applied = await migrate(conn)
         logfire.info("migrations applied at start-up: {applied}", applied=applied)
     await database.pool()
+    worker: asyncio.Task[None] | None = None
+    if settings.jobs_in_process:
+        worker = asyncio.create_task(jobs_queue.run_forever(database))
     # One record per start: tells from when this version serves, even if nobody called it yet.
     logfire.info("api started")
     try:
         yield
     finally:
+        if worker is not None:
+            worker.cancel()
+            with suppress(asyncio.CancelledError):
+                await worker
         await database.close()
 
 
@@ -63,8 +73,9 @@ def create_app() -> FastAPI:
     app.add_middleware(BaseHTTPMiddleware, dispatch=no_store_by_default)
     app.include_router(routes.router, prefix="/api")
     app.include_router(auth_routes.router, prefix="/api")
+    app.include_router(jobs_routes.router, prefix="/api")
     # One module per area of the app; each route takes `user: CurrentUser` and filters by it.
-    for module in (profile, today, agenda, training, meals, finance, backup):
+    for module in (profile, today, agenda, training, meals, finance, backup, backups):
         app.include_router(module.router, prefix="/api")
     return app
 

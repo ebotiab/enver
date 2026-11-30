@@ -98,6 +98,18 @@ export function formatRelativeDay(iso: string, reference: string = today()): str
   return formatShortDay(iso)
 }
 
+/** "30 nov 2026, 3:05": an instant (an ISO timestamp) where the person is. */
+export function formatMoment(timestamp: string, timeZone?: string | null): string {
+  return new Date(timestamp).toLocaleString(LOCALE, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: timeZone ?? undefined,
+  })
+}
+
 /** "14:00" from the API's "14:00:00". */
 export function formatTime(time: string): string {
   return time.slice(0, 5)

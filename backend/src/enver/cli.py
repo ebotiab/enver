@@ -1,4 +1,4 @@
-"""`enver` command line: migrations, accounts, API keys, account data, OpenAPI schema and production status."""
+"""`enver` command line: migrations, accounts, API keys, account data, background jobs, OpenAPI schema and production status."""
 
 import asyncio
 import json
@@ -20,6 +20,12 @@ keys_app = typer.Typer(help="API keys: `Authorization: Bearer <key>`.", no_args_
 app.add_typer(keys_app, name="api-keys")
 data_app = typer.Typer(help="An account's data: export, import, demo.", no_args_is_help=True)
 app.add_typer(data_app, name="data")
+jobs_app = typer.Typer(help="Background jobs: run them, list failed ones.", no_args_is_help=True)
+app.add_typer(jobs_app, name="jobs")
+backups_app = typer.Typer(
+    help="Automatic backups: make their key, read a copy (docs/backups.md).", no_args_is_help=True
+)
+app.add_typer(backups_app, name="backups")
 
 
 def _with_connection[T](work: Callable[[asyncpg.Connection], Awaitable[T]]) -> T:
@@ -41,6 +47,74 @@ def migrate() -> None:
 
     applied = _with_connection(run_migrations)
     typer.echo(f"Applied: {', '.join(applied)}" if applied else "Database is up to date.")
+
+
+@jobs_app.command("run")
+def jobs_run(
+    seconds: Annotated[float, typer.Option(help="Stop starting new jobs after this long.")] = 50.0,
+) -> None:
+    """Queue the periodic tasks that are due and run due jobs, then exit: for a platform's cron."""
+    from .jobs import queue
+
+    ran = _with_connection(lambda conn: queue.run_due(conn, seconds=seconds))
+    typer.echo(f"Ran {ran} job(s).")
+
+
+@jobs_app.command("work")
+def jobs_work() -> None:
+    """Run jobs until stopped (Ctrl-C): for a dedicated worker service."""
+    from .db.pool import Database
+    from .jobs import queue
+    from .observability import configure_logfire
+    from .settings import get_settings
+
+    settings = get_settings()
+    configure_logfire(settings)
+
+    async def work() -> None:
+        database = Database(settings.database_url)
+        try:
+            await queue.run_forever(database)
+        finally:
+            await database.close()
+
+    try:
+        asyncio.run(work())
+    except KeyboardInterrupt:
+        typer.echo("Stopped.")
+
+
+@jobs_app.command("failed")
+def jobs_failed() -> None:
+    """The jobs that failed for good, newest first, with their last error."""
+    rows = _with_connection(
+        lambda conn: conn.fetch(
+            "SELECT id, task, attempts, failed_at, last_error FROM jobs"
+            " WHERE failed_at IS NOT NULL ORDER BY failed_at DESC LIMIT 50"
+        )
+    )
+    if not rows:
+        typer.echo("No failed jobs.")
+    for row in rows:
+        when = f"{row['failed_at']:%Y-%m-%d %H:%M}"
+        tries = f"{row['attempts']} attempts"
+        typer.echo(f"{row['id']}  {row['task']}  {when}  {tries}: {row['last_error']}")
+
+
+@jobs_app.command("retry")
+def jobs_retry(job_id: Annotated[int, typer.Option("--id", help="The failed job's id.")]) -> None:
+    """Queue a failed job again, with its attempts reset."""
+    retried = _with_connection(
+        lambda conn: conn.fetchval(
+            "UPDATE jobs SET failed_at = NULL, attempts = 0, run_at = now(), locked_until = NULL"
+            " WHERE id = $1 AND failed_at IS NOT NULL RETURNING id",
+            job_id,
+        )
+    )
+    if retried is None:
+        typer.echo(f"No failed job has the id {job_id}.", err=True)
+        raise typer.Exit(1)
+    typer.echo(f"Job {job_id} is queued again.")
 
 
 EmailOption = Annotated[str, typer.Option(help="The account's email.")]
@@ -235,6 +309,48 @@ def data_demo(email: EmailOption, replace: ReplaceOption = False) -> None:
     except ValueError as error:
         raise _fail(error) from None
     typer.echo("Demo data: " + ", ".join(f"{count} {name}" for name, count in imported.items()))
+
+
+@backups_app.command("new-key")
+def backups_new_key() -> None:
+    """Print a new key for ENVER_BACKUP_KEY. Keep it apart from the copies: without it they cannot be read."""
+    from . import backups
+
+    typer.echo(backups.new_key())
+
+
+@backups_app.command("decrypt")
+def backups_decrypt(
+    file: Annotated[Path, typer.Argument(help="A copy downloaded from the backup storage.")],
+    output: Annotated[
+        Path | None, typer.Option("--output", "-o", help="File to write; stdout when omitted.")
+    ] = None,
+) -> None:
+    """Decrypt a copy with ENVER_BACKUP_KEY into the document that `data import` takes.
+
+    For when the database itself is lost: the copies in the storage are still readable.
+    """
+    from cryptography.fernet import InvalidToken
+
+    from . import backups
+    from .settings import PREFIX, get_settings
+
+    key = get_settings().backup_key.get_secret_value().strip()
+    if not key:
+        typer.echo(f"Set {PREFIX}BACKUP_KEY to the key the copy was made with.", err=True)
+        raise typer.Exit(1)
+    try:
+        document = backups.unseal(file.read_bytes(), key)
+    except (OSError, ValueError, InvalidToken) as error:
+        reason = "wrong key or damaged file" if isinstance(error, InvalidToken) else error
+        typer.echo(f"Cannot read {file}: {reason}", err=True)
+        raise typer.Exit(1) from None
+    text = document.model_dump_json(indent=2) + "\n"
+    if output is None:
+        typer.echo(text, nl=False)
+    else:
+        output.write_text(text, encoding="utf-8")
+        typer.echo(f"Wrote {output}")
 
 
 @app.command()

@@ -185,12 +185,14 @@ it there in the same pull request.
 
 - `backend/`: the API. Python 3.14 (`.python-version`) with uv, FastAPI, asyncpg (no ORM), pydantic-settings, Typer, Logfire.
   - `src/enver/api/`: the app (`main.py`), the system routes (`routes.py`) and one module per area: `profile.py`, `today.py` (the home screen in one call), `agenda.py` (tasks, events, habits), `training.py` (routines, workouts, measurements), `meals.py` (recipes, menu, pantry, shopping list), `finance.py` (accounts, categories, transactions, summary), `backup.py` (a whole account as one document). `common.py` has the shared helpers. Every route is under `/api`.
+  - `src/enver/backups.py`: automatic backups, an encrypted copy of each account in the configured storage every night (`api/backups.py` lists and restores them; the job is in `jobs/tasks.py`). `docs/backups.md` says how to turn them on.
   - `src/enver/shopping.py`: the shopping list's rules, pure code. `defaults.py`: what a new account starts with. `demo.py`: made-up data (`enver data demo`).
   - `src/enver/db/`: the connection pool (`pool.py`), the migration runner (`migrate.py`) and the SQL migrations (`migrations/NNNN_name.sql`).
   - `src/enver/auth/`: sign-in. Accounts, sessions and API keys in PostgreSQL (`0002_auth.sql`), the `CurrentUser`/`AdminUser` dependencies (`deps.py`) and `/api/auth/*` (`routes.py`). The package docstring lists its invariants.
   - `src/enver/settings.py`: configuration from environment variables prefixed `ENVER_`; defaults work locally.
+  - `src/enver/jobs/`: background jobs in PostgreSQL (`0004_jobs.sql`). Your tasks and the periodic schedule in `tasks.py`; the queue (`enqueue`, `run_soon`, `run_due`) in `queue.py`; `/api/jobs/tick` in `routes.py`.
   - `src/enver/observability.py`: Logfire set-up and the deployed commit. `obs.py`: production status from traces.
-  - `src/enver/cli.py`: the `enver` command (`migrate`, `users`, `api-keys`, `data export|import|demo`, `openapi`, `obs status`).
+  - `src/enver/cli.py`: the `enver` command (`migrate`, `users`, `api-keys`, `data export|import|demo`, `jobs run|work|failed|retry`, `openapi`, `obs status`).
   - `openapi.json`: the API contract, generated (`make types`). Committed.
   - `tests/`: pytest; the integration tests use a real PostgreSQL database.
 - `frontend/`: the visor. Vite, React, TypeScript, Tailwind CSS 4 (Vite plugin, theme in `src/index.css`), oxlint (with type-aware rules), oxfmt, Vitest, Playwright.
@@ -199,7 +201,7 @@ it there in the same pull request.
   - `src/features/<area>/`: one folder per screen: `today`, `agenda`, `training`, `meals`, `finance`, `settings`. `src/ui/`: the shared primitives. `src/lib/`: dates, money.
   - `src/RequireSignIn.tsx`: the sign-in form, shown until `/api/auth/me` answers with a user; then `App`. The session cookie is HttpOnly: the visor never sees a token and never stores one.
   - `src/**/*.test.ts`: unit tests (Vitest). `e2e/`: browser tests (Playwright); they answer `/api` themselves through `e2e/api.ts` (`mockApi`).
-- `docs/`: `design.md` (goals, decisions and the rules the code keeps), `agents-api.md` (using the API from a script or an agent), `cloud-sessions.md` (working from a cloud session), `tour.md` and `screenshots/` (the app with made-up data).
+- `docs/`: `design.md` (goals, decisions and the rules the code keeps), `backups.md` (automatic copies and Neon's recovery), `agents-api.md` (using the API from a script or an agent), `cloud-sessions.md` (working from a cloud session), `tour.md` and `screenshots/` (the app with made-up data).
 - `.claude/settings.json`: the `SessionStart` hook that prepares a cloud session (`scripts/cloud-setup.sh`); it does nothing on a laptop.
 - `.mcp.json`: the Logfire MCP server, for looking at production (EU region by default; `LOGFIRE_MCP_URL` points it at another).
 - `Makefile`: one target per task (below). `scripts/`: what the Makefile runs (`doctor.sh`, `steps.sh`, `db-name.sh`).
@@ -317,6 +319,13 @@ Single checks while working: `cd backend && uv run pytest tests/test_api.py -k h
   never goes in JSON, tokens are stored hashed, no GET changes state, a cookie request that
   changes state passes `check_same_origin`. `0002_auth.sql` never changes: extend the tables in a
   new migration. Accounts are created with the CLI (`users create`); there is no sign-up route.
+- **Background jobs.** Work that may fail or take long leaves the request: add an async task
+  `(conn, payload)` to `TASKS` in `jobs/tasks.py`, queue it with `await queue.enqueue(conn, "name",
+  {...})` inside the route's transaction, and call `queue.run_soon(background, request)` (a
+  `BackgroundTasks` parameter) so it starts after the response. Periodic tasks go in `SCHEDULE`
+  (`Every(minutes=…)`, `Daily(at=…)`, UTC). Delivery is at least once: tasks must be safe to
+  repeat and short (a lease of 5 minutes); failures retry 5 times, then `jobs failed` lists them.
+  The API process runs them while awake; `.github/workflows/jobs-tick.yml` calls `/api/jobs/tick` every 10 minutes.
 - **Configuration.** New settings go in `settings.py` with a local default and the `ENVER_` prefix,
   and in `backend/.env.example`. Secrets never enter the repository; everything runs locally without credentials.
 - **Library skills are generic; this file wins.** Where a linked library skill and this file or

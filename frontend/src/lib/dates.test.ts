@@ -4,6 +4,7 @@ import {
   addDays,
   addMonths,
   formatLongDay,
+  formatMoment,
   formatMonth,
   formatRelativeDay,
   formatTime,
@@ -41,6 +42,11 @@ describe('dates', () => {
     expect(formatMonth('2026-11')).toBe('Noviembre de 2026')
     expect(formatWeek('2026-11-30')).toBe('Semana del 30 nov al 6 dic')
     expect(formatTime('14:05:00')).toBe('14:05')
+  })
+
+  it('writes a moment in the time zone of the person', () => {
+    expect(formatMoment('2026-11-30T02:05:00Z', 'Europe/Madrid')).toBe('30 nov 2026, 3:05')
+    expect(formatMoment('2026-07-01T22:30:00Z', 'Europe/Madrid')).toBe('2 jul 2026, 0:30')
   })
 
   it('says today, tomorrow and yesterday', () => {

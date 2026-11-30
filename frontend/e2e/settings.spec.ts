@@ -81,3 +81,47 @@ test('refuses a file that is not a copy', async ({ page }) => {
   await expect(page.getByText('Ese archivo no es una copia de Enver.')).toBeVisible()
   expect(api.sent('POST /api/import')).toHaveLength(0)
 })
+
+test('says when automatic backups are off', async ({ page }) => {
+  await mockApi(page)
+  await page.goto('/ajustes')
+  await expect(page.getByText('Esta instalación aún no hace copias automáticas')).toBeVisible()
+  await expect(page.getByRole('button', { name: /Restaurar/ })).toHaveCount(0)
+})
+
+test('says when there is no automatic backup yet', async ({ page }) => {
+  await mockApi(page, { 'GET /api/backups': { enabled: true, keep: 14, backups: [] } })
+  await page.goto('/ajustes')
+  await expect(page.getByText('Aún no hay ninguna copia automática.')).toBeVisible()
+  await expect(page.getByText('Se conservan las 14 últimas.')).toBeVisible()
+})
+
+test('shows the last automatic backup and restores one after confirming', async ({ page }) => {
+  const backups = [
+    { id: 8, created_at: '2026-11-30T02:05:00Z', size_bytes: 2048 },
+    { id: 7, created_at: '2026-11-29T02:04:00Z', size_bytes: 2000 },
+  ]
+  const api = await mockApi(page, {
+    'GET /api/backups': { enabled: true, keep: 14, backups },
+    'POST /api/backups/*/restore': { imported: { tasks: 3 } },
+  })
+  await page.goto('/ajustes')
+  await expect(page.getByText('Última copia: 30 nov 2026, 3:05.')).toBeVisible()
+
+  // Cancelling sends nothing.
+  await page.getByRole('button', { name: 'Restaurar la copia del 29 nov 2026, 3:04' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Restaurar copia' })
+  await expect(
+    dialog.getByText('Tu cuenta volverá a estar como el 29 nov 2026, 3:04.'),
+  ).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(dialog).toBeHidden()
+  expect(api.sent('POST /api/backups/*/restore')).toHaveLength(0)
+
+  await page.getByRole('button', { name: 'Restaurar la copia del 29 nov 2026, 3:04' }).click()
+  await dialog.getByRole('button', { name: 'Sí, restaurar' }).click()
+  await expect(page.getByText('Copia restaurada.')).toBeVisible()
+  await expect(dialog).toBeHidden()
+  expect(api.sent('POST /api/backups/7/restore')).toHaveLength(1)
+  expect(api.sent('POST /api/backups/8/restore')).toHaveLength(0)
+})
