@@ -2,9 +2,9 @@
 
 The code holds no personal data, so this document is how a person's data moves: a backup, a
 change of server, the demo data (`demo.py`) or a migration from another app. The format is the
-`Backup` model below; inside it, workouts, meals, transactions and fixed expenses point to their
-routine, recipe or category by the `id` those carry in the same document (ids are remapped on
-import).
+`Backup` model below; inside it, workouts, meals, transactions, fixed expenses and savings goals
+point to their routine, recipe, category or account by the `id` those carry in the same document
+(ids are remapped on import).
 """
 
 import datetime as dt
@@ -19,6 +19,7 @@ from .agenda import EventInput
 from .common import fetch_id, first_day
 from .deps import ConnectionDep
 from .finance import AccountInput, Category, TransactionInput, Valuation
+from .goals import SavingsGoalInput
 from .meals import MealInput, PantryItemInput, Recipe, Slot
 from .notes import NoteInput
 from .plan import FixedExpenseInput, PlannedIncomeInput
@@ -48,6 +49,8 @@ class MealRecord(MealInput):
 
 
 class AccountRecord(AccountInput):
+    #: How savings goals point to it in the same document; optional in older documents.
+    id: int | None = None
     values: list[Valuation] = Field(default_factory=list)
 
 
@@ -83,6 +86,7 @@ class Backup(BaseModel):
     transactions: list[TransactionInput] = Field(default_factory=list)
     fixed_expenses: list[FixedExpenseInput] = Field(default_factory=list)
     planned_incomes: list[PlannedIncomeInput] = Field(default_factory=list)
+    savings_goals: list[SavingsGoalInput] = Field(default_factory=list)
     notes: list[NoteInput] = Field(default_factory=list)
 
 
@@ -187,7 +191,7 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
         )
         accounts = await conn.fetch(
             """
-            SELECT a.name, a.institution, a.kind, a.archived_at IS NOT NULL AS archived,
+            SELECT a.id, a.name, a.institution, a.kind, a.archived_at IS NOT NULL AS archived,
                    COALESCE(
                        jsonb_agg(jsonb_build_object(
                            'day', v.day, 'value_cents', v.value_cents, 'approximate', v.approximate
@@ -233,6 +237,13 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
             """,
             user_id,
         )
+        savings_goals = await conn.fetch(
+            """
+            SELECT name, target_cents, target_day, account_id, saved_cents
+            FROM savings_goals WHERE user_id = $1 ORDER BY id
+            """,
+            user_id,
+        )
         notes = await conn.fetch(
             "SELECT slug, title, body FROM context_notes WHERE user_id = $1 ORDER BY slug",
             user_id,
@@ -257,6 +268,7 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
             "transactions": [dict(row) for row in transactions],
             "fixed_expenses": [dict(row) for row in fixed_expenses],
             "planned_incomes": [dict(row) for row in planned_incomes],
+            "savings_goals": [dict(row) for row in savings_goals],
             "notes": [dict(row) for row in notes],
         }
     )
@@ -295,6 +307,7 @@ async def wipe_user_data(conn: asyncpg.Connection, user_id: int) -> None:
         "DELETE FROM transactions WHERE user_id = $1",
         "DELETE FROM fixed_expenses WHERE user_id = $1",
         "DELETE FROM planned_incomes WHERE user_id = $1",
+        "DELETE FROM savings_goals WHERE user_id = $1",
         "DELETE FROM categories WHERE user_id = $1",
         "DELETE FROM accounts WHERE user_id = $1",
         "DELETE FROM context_notes WHERE user_id = $1",
@@ -496,8 +509,10 @@ async def import_user(
             [(user_id, e.week_start, e.name, e.checked) for e in backup.shopping_extras],
         )
 
+        account_ids: dict[int, int] = {}
         for account in backup.accounts:
-            account_id = await conn.fetchval(
+            account_id = await fetch_id(
+                conn,
                 """
                 INSERT INTO accounts (user_id, name, institution, kind, archived_at)
                 VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END)
@@ -518,6 +533,8 @@ async def import_user(
                 """,
                 [(account_id, v.day, v.value_cents, v.approximate) for v in account.values],
             )
+            if account.id is not None:
+                account_ids[account.id] = account_id
         category_ids: dict[int, int] = {}
         for category in backup.categories:
             category_ids[category.id] = await fetch_id(
@@ -593,6 +610,23 @@ async def import_user(
         )
         await conn.executemany(
             """
+            INSERT INTO savings_goals (user_id, name, target_cents, target_day, account_id, saved_cents)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            """,
+            [
+                (
+                    user_id,
+                    g.name,
+                    g.target_cents,
+                    g.target_day,
+                    account_ids.get(g.account_id) if g.account_id is not None else None,
+                    g.saved_cents,
+                )
+                for g in backup.savings_goals
+            ],
+        )
+        await conn.executemany(
+            """
             INSERT INTO context_notes (user_id, slug, title, body) VALUES ($1, $2, $3, $4)
             ON CONFLICT (user_id, slug) DO UPDATE
             SET title = EXCLUDED.title, body = EXCLUDED.body, updated_at = now()
@@ -615,6 +649,7 @@ async def import_user(
         "transactions": len(backup.transactions),
         "fixed_expenses": len(backup.fixed_expenses),
         "planned_incomes": len(backup.planned_incomes),
+        "savings_goals": len(backup.savings_goals),
         "notes": len(backup.notes),
     }
 

@@ -51,6 +51,11 @@ RESOURCES = {
         {"name": "Privado", "amount_cents": 100, "start_month": "2026-11"},
         ["/api/planned-incomes"],
     ),
+    "savings-goals": (
+        "/api/savings-goals",
+        {"name": "Privado", "target_cents": 100, "target_day": DAY},
+        ["/api/savings-goals"],
+    ),
 }
 
 
@@ -96,6 +101,11 @@ async def test_rows_cannot_point_to_another_users_rows(api: Api) -> None:
     assert (await api.bob.post("/api/fixed-expenses", json=fixed)).status_code == 404
     value = f"/api/accounts/{account['id']}/values/{DAY}"
     assert (await api.bob.put(value, json={"value_cents": 1})).status_code == 404
+    goal = {"name": "Ajeno", "target_cents": 1, "target_day": DAY, "account_id": account["id"]}
+    assert (await api.bob.post("/api/savings-goals", json=goal)).status_code == 404
+    own = (await api.bob.post("/api/savings-goals", json={**goal, "account_id": None})).json()
+    changed = await api.bob.put(f"/api/savings-goals/{own['id']}", json=goal)
+    assert changed.status_code == 404
     assert (await api.bob.get(f"/api/accounts/{account['id']}/values")).status_code == 404
     assert (await api.bob.put(f"/api/habits/{habit['id']}/checks/{DAY}")).status_code == 404
 
@@ -144,6 +154,7 @@ async def test_per_day_data_is_kept_per_user(api: Api) -> None:
     assert (await api.bob.get("/api/export")).json()["meals"] == []
     assert (await api.bob.get("/api/export")).json()["fixed_expenses"] == []
     assert (await api.bob.get("/api/export")).json()["planned_incomes"] == []
+    assert (await api.bob.get("/api/export")).json()["savings_goals"] == []
 
 
 async def test_another_user_cannot_see_change_or_delete_a_note(api: Api) -> None:

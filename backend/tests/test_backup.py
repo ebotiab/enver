@@ -21,7 +21,12 @@ def without_volatile(document: dict[str, object]) -> dict[str, object]:
     """An export without what differs between two accounts with the same data: ids and time."""
     text = json.dumps({**document, "exported_at": None})
     comparable = json.loads(text)
-    for section, key in (("routines", "id"), ("recipes", "id"), ("categories", "id")):
+    for section, key in (
+        ("routines", "id"),
+        ("recipes", "id"),
+        ("categories", "id"),
+        ("accounts", "id"),
+    ):
         for row in comparable[section]:
             row.pop(key)
     for section, key in (
@@ -29,6 +34,7 @@ def without_volatile(document: dict[str, object]) -> dict[str, object]:
         ("meals", "recipe_id"),
         ("transactions", "category_id"),
         ("fixed_expenses", "category_id"),
+        ("savings_goals", "account_id"),
     ):
         for row in comparable[section]:
             row[key] = row[key] is not None
@@ -50,6 +56,11 @@ async def test_an_export_imported_into_another_account_is_the_same_data(api: Api
     assert copied["notes"] == demo["notes"] != []
     assert len(copied["fixed_expenses"]) == len(demo["fixed_expenses"]) > 0
     assert copied["planned_incomes"] == demo["planned_incomes"] != []
+    assert len(copied["savings_goals"]) == len(demo["savings_goals"]) > 0
+    accounts = {account["id"] for account in (await api.bob.get("/api/accounts")).json()}
+    goals = (await api.bob.get("/api/savings-goals")).json()
+    assert {g["account_id"] for g in goals if g["account_id"]} <= accounts
+    assert any(g["account_id"] for g in goals)
     assert (await api.bob.get("/api/notes/como-trabajo")).json()["body"] == demo["notes"][0]["body"]
     # References are remapped, not copied: bob's meals point to bob's recipes.
     recipes = {recipe["id"] for recipe in (await api.bob.get("/api/recipes")).json()}
@@ -180,3 +191,30 @@ async def test_the_cli_fills_exports_and_imports_an_account(tmp_path: Path) -> N
         runner.invoke, cli, ["data", "demo", "--email", "nobody@example.com"]
     )
     assert missing.exit_code == 1
+
+
+async def test_savings_goals_travel_with_their_account(api: Api) -> None:
+    document = {
+        "accounts": [
+            {"id": 3, "name": "Colchón", "values": [{"day": "2026-01-01", "value_cents": 7}]}
+        ],
+        "savings_goals": [
+            {"name": "Reserva", "target_cents": 100, "target_day": "2027-01-01", "account_id": 3},
+            {"name": "A mano", "target_cents": 50, "target_day": "2027-01-01", "saved_cents": 20},
+        ],
+    }
+    imported = await api.ada.post("/api/import", json=document)
+    assert imported.json()["imported"]["savings_goals"] == 2
+    (account,) = (await api.ada.get("/api/accounts")).json()
+    reserve, by_hand = sorted(
+        (await api.ada.get("/api/savings-goals")).json(), key=lambda g: g["name"]
+    )[::-1]
+    assert (reserve["account_id"], reserve["current_cents"]) == (account["id"], 7)
+    assert (by_hand["account_id"], by_hand["current_cents"]) == (None, 20)
+    exported = (await api.ada.get("/api/export")).json()
+    assert [g["account_id"] for g in exported["savings_goals"]] == [
+        exported["accounts"][0]["id"],
+        None,
+    ]
+    assert (await api.ada.post("/api/import?replace=true", json={})).status_code == 200
+    assert (await api.ada.get("/api/savings-goals")).json() == []
