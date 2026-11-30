@@ -152,7 +152,8 @@ it there in the same pull request.
   change to how sign-in, sessions, keys or the isolation between users work; anything that
   would send the owner's data somewhere new; and a doubt about what the issue is for that
   would be expensive to undo. Ask as a comment on the issue or the pull request, with the
-  options and the one you recommend.
+  options and the one you recommend, and add the label `bloqueada` to it: that is what
+  notifies the owner ("Telling the owner", below).
 - **Done is the issue's "Hecho cuando", not your impression.** Write the test of a rule before
   the code that keeps it, and see it fail first. The pull request lists each criterion with
   the test that covers it. Never weaken or delete a test, or a criterion, to get to green: if
@@ -162,8 +163,17 @@ it there in the same pull request.
   if it blocks the task.
 - **When to stop.** If after three real attempts the same check still fails, or the task
   needs something from the list above, stop: leave the branch pushed, write on the issue what
-  you tried, what fails and what you would do next, and end the session. A clear stop is
-  worth more than a forced merge.
+  you tried, what fails and what you would do next, add the label `bloqueada` to it and end
+  the session. A clear stop is worth more than a forced merge.
+- **Telling the owner.** The owner does not watch sessions: they act when GitHub notifies
+  them. You work with their own account, and GitHub notifies no one of what they did
+  themselves, so two workflows speak for you as the Actions bot. `deploy.yml` comments on the
+  merged pull request when production has the change (or the deploy failed): nothing for you
+  to do. `blocked.yml` mentions the owner when an issue or a pull request gets the label
+  `bloqueada`: write your comment first, then add the label
+  (`gh api -X POST "repos/{owner}/{repo}/issues/<n>/labels" -f "labels[]=bloqueada"`, which
+  works for pull requests too and in a cloud session). Remove the label when you take the
+  work up again. Without the label the owner does not know you are waiting.
 - **A second pair of eyes** for an issue that adds a migration or says so: before merging, have
   the diff reviewed by an agent that did not write it (a fresh subagent or another tool) and
   told only what the issue asks; fix what it finds that is real.
@@ -195,7 +205,7 @@ it there in the same pull request.
 - `Makefile`: one target per task (below). `scripts/`: what the Makefile runs (`doctor.sh`, `steps.sh`, `db-name.sh`).
 - `docker-compose.yml`: the local PostgreSQL 18 on port 5434, one Compose project (`enver`) shared by every checkout of the repository.
 - `.github/workflows/ci.yml`: the CI; `.github/scripts/what-changed.sh` decides which half a pull request can affect. `make check` audits the workflows with zizmor: keep `persist-credentials: false` on checkouts and pinned actions. Its `ty preview` job is informational: it never fails. `.github/dependabot.yml`: weekly grouped dependency updates.
-- `vercel.json`: one Vercel project with two services, the visor and the API (Python functions) under `/api`. `.github/workflows/deploy.yml`: migrates, then deploys production.
+- `vercel.json`: one Vercel project with two services, the visor and the API (Python functions) under `/api`. `.github/workflows/deploy.yml`: migrates, then deploys production, and tells the owner on the pull request. `.github/workflows/blocked.yml`: tells the owner when something gets the label `bloqueada`.
 - `.agents/skills/`: skills for agents (`.claude/skills` links here). The project's own procedures
   (`change-the-api`, `add-a-screen`, `ship-a-change`, `use-the-api`, `look-at-production`) are
   directories; `fastapi`, `typer` and

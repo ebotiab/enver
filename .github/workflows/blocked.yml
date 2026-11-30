@@ -1,0 +1,38 @@
+# Tells the owner that an issue or a pull request is waiting for them.
+#
+# A session that has to stop (AGENTS.md, "How the work flows") writes why on the issue or the pull
+# request and adds the label `bloqueada`. Sessions act with the owner's own account, and GitHub
+# does not notify anyone of what they did themselves, so this workflow repeats it as the Actions
+# bot, mentioning the repository's owner: that is what reaches their inbox.
+name: Blocked
+
+on:
+  issues:
+    types: [labeled]
+  pull_request:
+    types: [labeled]
+
+permissions: {}
+
+jobs:
+  notify:
+    name: Tell the owner
+    # Pull requests from forks get a read-only token: nothing to do for them.
+    if: >-
+      github.event.label.name == 'bloqueada' && (github.event_name == 'issues'
+      || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+    steps:
+      - name: Comment mentioning the owner
+        run: |
+          gh api "repos/$REPO/issues/$NUMBER/comments" --silent \
+            -f body="@$OWNER Esto está bloqueado y espera tu respuesta: el motivo y las opciones están en el comentario anterior. Al responder, quita la etiqueta \`bloqueada\`."
