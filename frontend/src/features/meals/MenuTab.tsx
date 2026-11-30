@@ -13,9 +13,10 @@ import {
 } from '../../lib/dates'
 import { LoadError, Loading, Panel } from '../../ui/Page'
 import { Sheet } from '../../ui/Sheet'
+import { CookingMode } from './CookingMode'
+import { followingMeals } from './cooking'
 import { MealForm } from './MealForm'
 import { mealDetails } from './menu'
-import { RecipeView } from './RecipeView'
 import { mealName, SLOT_LABELS, SLOTS, type Slot } from './slots'
 import type { Week } from './useWeek'
 import { WeekNav } from './WeekNav'
@@ -111,10 +112,12 @@ export function MenuTab({ week }: { week: Week }) {
               />
             </div>
             {cooking && editing.meal && (
-              <RecipeView
+              <CookingMode
                 recipe={recipe}
-                servings={editing.meal.servings}
+                meal={editing.meal}
+                following={followingMeals(meals.data ?? [], editing.meal)}
                 onBack={() => setEditing({ ...editing, cooking: false })}
+                onDone={() => setEditing(null)}
               />
             )}
           </>
