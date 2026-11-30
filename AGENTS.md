@@ -49,10 +49,15 @@ commits or issues: tests and the demo use made-up data), and **every row belongs
 
 A session started from claude.ai/code (or `claude --cloud`) runs in a container, not on the
 owner's computer. `scripts/cloud-setup.sh` prepares it at start (the `SessionStart` hook in
-`.claude/settings.json`) and prints one line with the result; `docs/cloud-sessions.md` explains
-what it does. What changes for you there:
+`.claude/settings.json`) and prints one line: what it found and what this environment gives
+you access to (the owner's account through `ENVER_URL`, production through Logfire). The slow
+part (PostgreSQL, `make setup`) keeps running in the background so that the session starts at
+once; `docs/cloud-sessions.md` explains what it does. What changes for you there:
 
-- If the set-up line says "NOT fully ready", fix that first (the log is
+- Before the first `make`, test or `uv run`, run `bash scripts/cloud-setup.sh --wait`: it waits
+  for the background part (about half a minute from the start) and prints its result. Using the
+  owner's account through the API does not need it.
+- If the set-up line or `--wait` says "NOT fully ready", fix that first (the log is
   `/tmp/enver-cloud-setup.log`), and include the fix to `scripts/cloud-setup.sh` in your pull
   request: the next session should not hit it again.
 - There is no Docker: PostgreSQL already runs on port 5434 and `make` uses it. The browser tests
