@@ -19,6 +19,16 @@ TOKEN_ENV = "LOGFIRE_READ_TOKEN"  # noqa: S105
 TOKEN_FILE = Path.home() / ".config" / PROJECT / "logfire-read-token"
 #: From this level on a record is an error (Logfire's numeric levels: 17 = error).
 ERROR_LEVEL = 17
+#: What counts as an error, as a SQL condition over Logfire's `records` (built from constants
+#: only). A record at `ERROR_LEVEL` or above always counts. An exception counts unless its
+#: request ended with a 4xx status: FastAPI records an `HTTPException` such as the 401 of
+#: `GET /api/auth/me` for a signed-out visitor as an exception on the request's span, but that
+#: is the API answering a client as designed, not a failure. Exceptions on 5xx responses and
+#: exceptions on records without a status code (unhandled errors, background work) count.
+ERROR_CONDITION = (
+    f"(level >= {ERROR_LEVEL} OR (is_exception AND (http_response_status_code IS NULL "
+    f"OR http_response_status_code NOT BETWEEN 400 AND 499)))"
+)
 _COMMIT = re.compile(r"[0-9a-f]{7,40}")
 _ENVIRONMENT = re.compile(r"[A-Za-z0-9_.-]+")
 
@@ -93,6 +103,11 @@ def _rows(payload: Any) -> list[Row]:
 
 
 def fetch_status(client: QueryClient, environment: str, *, days: int = 7) -> Status:
+    """The newest deployed version of the API and its errors since it was first seen.
+
+    An error is a record that `ERROR_CONDITION` selects: level error or above, or an exception
+    that did not end in a 4xx response (expected client errors such as 401 or 404 do not count).
+    """
     if not _ENVIRONMENT.fullmatch(environment):
         raise ValueError(f"Invalid environment name: {environment!r}")
     since = dt.datetime.now(dt.UTC) - dt.timedelta(days=days)
@@ -113,7 +128,7 @@ def fetch_status(client: QueryClient, environment: str, *, days: int = 7) -> Sta
     errors = _rows(
         client.query_json_rows(
             f"SELECT start_timestamp, span_name, message, exception_type, exception_message "
-            f"FROM records WHERE {where} AND (is_exception OR level >= {ERROR_LEVEL}) "
+            f"FROM records WHERE {where} AND {ERROR_CONDITION} "
             f"ORDER BY start_timestamp DESC LIMIT 20",
             min_timestamp=first_seen or since,
             environment=environment,
