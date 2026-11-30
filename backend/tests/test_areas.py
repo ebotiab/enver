@@ -284,6 +284,20 @@ async def test_the_profile_rejects_an_unknown_time_zone(api: Api) -> None:
     assert (await api.ada.put("/api/profile", json={"timezone": "Mars/Olympus"})).status_code == 422
 
 
+async def test_the_profile_keeps_notes_for_assistants(api: Api) -> None:
+    assert (await api.ada.get("/api/profile")).json()["assistant_notes"] == ""
+    notes = "Cocino para tres. Nada de picante entre semana."
+    saved = await api.ada.put("/api/profile", json={"assistant_notes": f"  {notes}\n"})
+    assert saved.status_code == 200
+    assert saved.json()["assistant_notes"] == notes
+    assert (await api.ada.get("/api/profile")).json()["assistant_notes"] == notes
+    # They are ada's alone.
+    assert (await api.bob.get("/api/profile")).json()["assistant_notes"] == ""
+    too_long = {"assistant_notes": "x" * 8001}
+    assert (await api.ada.put("/api/profile", json=too_long)).status_code == 422
+    assert (await api.ada.get("/api/profile")).json()["assistant_notes"] == notes
+
+
 async def test_today_gathers_every_area(api: Api) -> None:
     await api.ada.put("/api/profile", json={"display_name": "Ada"})
     await api.ada.post("/api/tasks", json={"title": "Atrasada", "due_on": day(-2)})

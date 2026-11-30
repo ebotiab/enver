@@ -20,6 +20,7 @@ export const profile = {
   currency: 'EUR',
   height_cm: 170,
   target_weight_kg: 68,
+  assistant_notes: '',
 }
 
 /** An empty day: override the parts a test cares about. */

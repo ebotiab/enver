@@ -69,9 +69,9 @@ one: a connection string in the environment could be read by any command and byp
 rule the API keeps. To take the access away, revoke the key (`enver api-keys list` and
 `enver api-keys revoke --id …`) or remove the network secret.
 
-The session knows nothing about you that is not in your account: say in the task what it needs
-(how many people, which days, what you like), or keep it in your profile once the app has a
-place for it.
+The session knows nothing about you that is not in your account: write what an assistant should
+know (how many people you cook for, which days, what you like) in Ajustes, "Notas para
+asistentes", and it reads it from `GET /api/profile`; or say it in the task.
 
 ## Letting cloud sessions see production
 

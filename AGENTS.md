@@ -78,8 +78,8 @@ what it does. What changes for you there:
   new commit is live and clean; without them, `$ENVER_URL/api/healthz` says which commit is up.
 - What you read from the owner's account stays in the conversation: never in the repository, a
   commit, a pull request or an issue. You have no private notes of the owner; before planning
-  something personal (meals, training), read their preferences in `GET /api/profile` if it has
-  them, and ask for what is missing instead of assuming.
+  something personal (meals, training), read their preferences (`assistant_notes` in
+  `GET /api/profile`) if it has them, and ask for what is missing instead of assuming.
 - The skills are plain files in `.agents/skills/<name>/SKILL.md`: read them from there if they
   are not offered as skills.
 

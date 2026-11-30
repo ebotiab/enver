@@ -64,6 +64,11 @@ curl -s "${auth[@]}" -X POST "$ENVER_URL/api/workouts" -d \
 
 ## What an agent should keep in mind
 
+- **Read the person's notes first.** Before planning or writing down something personal (a
+  week's menu, a workout, a shopping list), read `assistant_notes` in `GET /api/profile`: the
+  person writes there, in Ajustes, what an assistant should know (how they eat, how they train,
+  what not to assume). Follow it, and ask for whatever it does not settle. It is their text:
+  never copy it into a repository, a commit, an issue or a pull request.
 - **Ask before guessing.** Amounts, quantities and dates are the person's: when one is missing
   or ambiguous, ask instead of inventing it.
 - **Writing down is not doing.** Recording a movement never moves money and never changes an

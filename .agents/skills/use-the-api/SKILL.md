@@ -17,14 +17,17 @@ description: >-
    (`curl -s "$ENVER_URL/api/today"`). A 401 means the owner has not given this environment
    access (`docs/cloud-sessions.md`, "Letting cloud sessions use your account"): say so and stop.
    Never ask for, look for or use a database connection instead.
-2. **Look before writing.** `GET /api/today` for the day; the list a row belongs to before
+2. **Read their notes.** Before planning or writing down something personal (a menu, a workout,
+   a shopping list), read `assistant_notes` in `GET /api/profile` and follow it; ask for what it
+   does not settle. It stays in the conversation, never in the repository.
+3. **Look before writing.** `GET /api/today` for the day; the list a row belongs to before
    changing it (`/api/tasks`, `/api/recipes`, `/api/categories`, `/api/routines`, `/api/meals`…).
    Use the ids you read, not guessed ones.
-3. **Write.** `POST` creates, `PUT` replaces the whole row (read it, change it, send it back).
+4. **Write.** `POST` creates, `PUT` replaces the whole row (read it, change it, send it back).
    What exists once per day is addressed by its day and saving again corrects it
    (`PUT /api/meals/{day}/{slot}`, `PUT /api/measurements/{day}`). Set `"source": "agent"` on
    movements. Field names, types and limits are in `backend/openapi.json`.
-4. **Read back and report.** Read what you wrote and tell the person, briefly, what is now
+5. **Read back and report.** Read what you wrote and tell the person, briefly, what is now
    recorded and for which day.
 
 Rules that never bend:
