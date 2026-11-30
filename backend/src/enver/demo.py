@@ -457,7 +457,7 @@ def demo_backup(today: dt.date | None = None) -> Backup:
         ]
         for offset in range(days + 1):
             for description, category, low, high in extras:
-                chance = 0.28 if category == "Alimentación" else 0.1
+                chance = 0.13 if category == "Alimentación" else 0.08
                 if rng.random() < chance:
                     rows.append(
                         {

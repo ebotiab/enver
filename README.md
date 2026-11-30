@@ -16,6 +16,30 @@ to train, what to cook and buy, where the money goes. The interface is in Spanis
 A button that is always there, **Añadir**, writes down a task, an appointment, an expense, a
 workout or a weight in a few seconds.
 
+<p align="center">
+  <img src="docs/screenshots/hoy-movil.png" width="24%" alt="Hoy: the day as a line, what to train and what is pending" />
+  <img src="docs/screenshots/compra-movil.png" width="24%" alt="Comida: the shopping list computed from the week's menu" />
+  <img src="docs/screenshots/cuerpo-movil.png" width="24%" alt="Deporte: weight over time against a target" />
+  <img src="docs/screenshots/hoy-movil-oscuro.png" width="24%" alt="Hoy, in the dark theme" />
+</p>
+
+Every screenshot here shows the demo account, which is made-up data (`make demo`). There are
+more, screen by screen, in [docs/tour.md](docs/tour.md).
+
+## One person, one private installation
+
+Enver is meant to be deployed by the person who uses it: your own copy, your own database, your
+own address, with nobody else in it. There is no public instance to sign up to.
+
+- **Private by construction.** Every screen and every API route is behind sign-in, there is no
+  sign-up page (accounts are created from the server's command line), and the pages ask search
+  engines not to index them.
+- **Free to run for one person.** The deploy target is Vercel for the app and Neon for the
+  database, both with free plans that fit a personal installation. [Deploy](#deploy) lists the
+  one-time steps.
+- **Try it first on your computer** with `make setup && make demo && make dev`: a complete app
+  with made-up data, nothing in the cloud.
+
 ## The code is public, the data is not
 
 Nothing personal lives in this repository: no names, no balances, no schedules, no recipes. Every
@@ -35,6 +59,10 @@ row in the database belongs to a user, and the code only knows how to store and 
   [docs/agents-api.md](docs/agents-api.md).
 
 [docs/design.md](docs/design.md) explains the decisions behind the app.
+
+Enver was generated from [full-stack-blueprint](https://github.com/ebotiab/full-stack-blueprint),
+a Copier template for FastAPI + React projects built to be developed with coding agents, and it
+keeps taking the template's improvements ([Template updates](#template-updates)).
 
 - **API**: FastAPI on Python 3.14, PostgreSQL through asyncpg with plain SQL migrations, traces in Logfire.
 - **Visor**: Vite + React + TypeScript + Tailwind CSS 4, calling the API through a client typed from its OpenAPI schema.

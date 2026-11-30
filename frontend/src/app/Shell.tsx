@@ -86,24 +86,17 @@ export function Shell() {
         </Link>
       </div>
 
-      <main className="mx-auto max-w-5xl px-4 pt-4 pb-32 sm:px-6 lg:px-10 lg:pt-10 lg:pb-16">
+      <main className="mx-auto max-w-5xl px-4 pt-4 pb-28 sm:px-6 lg:px-10 lg:pt-10 lg:pb-16">
         <Outlet />
       </main>
 
-      <button
-        type="button"
-        aria-label="Añadir"
-        onClick={() => setAdding(true)}
-        className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex size-14 items-center justify-center rounded-full bg-accent text-on-accent shadow-lg shadow-ink/20 lg:hidden"
-      >
-        <Plus className="size-7" aria-hidden />
-      </button>
-
+      {/* On a phone the bar holds everything, Añadir included: a floating button would sit on
+          top of the amounts at the right edge of every list. */}
       <nav
         aria-label="Secciones"
         className="pb-safe fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface lg:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-5">
+        <div className="mx-auto grid max-w-lg grid-cols-[repeat(5,minmax(0,1fr))_auto] items-center">
           {AREAS.map(({ name, label, path, color, icon: Icon }) => (
             <NavLink
               key={name}
@@ -125,6 +118,14 @@ export function Shell() {
               )}
             </NavLink>
           ))}
+          <button
+            type="button"
+            aria-label="Añadir"
+            onClick={() => setAdding(true)}
+            className="mx-2 flex size-12 items-center justify-center rounded-full bg-accent text-on-accent"
+          >
+            <Plus className="size-6" aria-hidden />
+          </button>
         </div>
       </nav>
 

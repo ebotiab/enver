@@ -54,7 +54,7 @@ describe('spending against a budget', () => {
 
   it('says what is left while within the budget', () => {
     expect(plain(budgetStanding(84230, 120000, 'EUR'))).toBe('Quedan 357,70 € de 1.200 € previstos')
-    expect(plain(budgetStanding(30000, 30000, 'EUR'))).toBe('Quedan 0,00 € de 300 € previstos')
+    expect(plain(budgetStanding(30000, 30000, 'EUR'))).toBe('Justo los 300 € previstos')
   })
 
   it('says by how much it is over', () => {

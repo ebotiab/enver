@@ -1,0 +1,83 @@
+# A tour of Enver
+
+What you get when you deploy your own copy. Every screenshot shows the demo account: made-up
+data created by `make demo` and retaken with `make screenshots`, never a real person's.
+
+The interface is in Spanish. Each area has its own colour, which always means that area: blue
+for the agenda, red for training, green for meals, amber for money.
+
+## Hoy
+
+The home screen is the day in order, drawn as a line with a stop for each appointment and meal
+and a marker for now. Below it: what to train today (each routine with its own "Registrar"),
+what is pending, the daily habits, and a glance at the month's spending and the latest weight.
+
+<p>
+  <img src="screenshots/hoy-movil.png" width="30%" alt="Hoy on a phone" />
+  <img src="screenshots/hoy-movil-oscuro.png" width="30%" alt="Hoy on a phone, dark theme" />
+</p>
+
+On a wide screen the areas move to a side rail and the day sits next to the lists:
+
+<img src="screenshots/hoy-escritorio.png" width="90%" alt="Hoy on a wide screen" />
+
+**Añadir**, in the bar on a phone and in the rail on a wide screen, writes down a task, an
+appointment, an expense, a workout or a weight from anywhere.
+
+## Agenda
+
+The week with its plans and the tasks due each day; every task, grouped by when it is due; and
+the habits you want to keep every day.
+
+<img src="screenshots/agenda-movil.png" width="30%" alt="Agenda: the week" />
+
+## Deporte
+
+Routines are planned on weekdays and each is logged on its own: pausing one (an injury, a
+physio's advice) never touches the others. The week shows what is planned, done and on hold;
+"Cuerpo" follows weight and waist against a target.
+
+<p>
+  <img src="screenshots/deporte-movil.png" width="30%" alt="Deporte: the week's plan" />
+  <img src="screenshots/cuerpo-movil.png" width="30%" alt="Deporte: weight over time" />
+</p>
+
+## Comida
+
+Plan the week from your recipes (or free text, like "Cena fuera"). The shopping list is computed
+from the menu: servings times each recipe's ingredients, minus what the pantry has in the same
+unit. Portions already cooked add nothing, and what is already at home stays visible.
+
+<p>
+  <img src="screenshots/menu-movil.png" width="30%" alt="Comida: the week's menu" />
+  <img src="screenshots/compra-movil.png" width="30%" alt="Comida: the shopping list" />
+</p>
+
+<img src="screenshots/menu-escritorio.png" width="90%" alt="The week's menu on a wide screen" />
+
+## Dinero
+
+The month against its budgets, category by category, with every movement; and the net worth
+over time, from the value of each account. Writing down a movement never changes an account's
+value, and nothing in the app moves money.
+
+<p>
+  <img src="screenshots/dinero-movil.png" width="30%" alt="Dinero: the month against its budgets" />
+  <img src="screenshots/patrimonio-movil.png" width="30%" alt="Dinero: net worth over time" />
+</p>
+
+## Ajustes
+
+Your profile, a copy of all your data as one file (to keep, or to move to another installation),
+and how to give a script or a coding agent a revocable key to read and write as you
+([agents-api.md](agents-api.md)).
+
+## Try it
+
+```bash
+make setup   # dependencies, a local PostgreSQL, migrations
+make demo    # a demo account with made-up data; prints how to sign in
+make dev     # http://127.0.0.1:5173
+```
+
+To run it for real, see "Deploy" in the [README](../README.md#deploy).

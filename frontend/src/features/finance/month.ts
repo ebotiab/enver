@@ -18,9 +18,13 @@ export function formatBudget(cents: number, currency: string): string {
   return formatMoney(cents, currency, cents % 100 === 0)
 }
 
-/** "Quedan 357,70 € de 1.200 € previstos", or "62,00 € de más sobre 300 € previstos". */
+/**
+ * "Quedan 357,70 € de 1.200 € previstos", "62,00 € de más sobre 300 € previstos", or, when the
+ * budget is spent to the cent (a rent, a fee), "Justo los 850 € previstos".
+ */
 export function budgetStanding(spent: number, budget: number, currency: string): string {
   const planned = `${formatBudget(budget, currency)} previstos`
+  if (spent === budget) return `Justo los ${planned}`
   return spent > budget
     ? `${formatMoney(spent - budget, currency)} de más sobre ${planned}`
     : `Quedan ${formatMoney(budget - spent, currency)} de ${planned}`

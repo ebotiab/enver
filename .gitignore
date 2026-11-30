@@ -17,6 +17,8 @@ playwright-report/
 *.tsbuildinfo
 
 # Local settings and secrets
+# Private notes for coding agents on this machine (Claude Code reads it); never committed.
+CLAUDE.local.md
 .env
 .env.local
 .env.*.local

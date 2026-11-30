@@ -21,6 +21,12 @@ Goals:
 - **Coding agents can work on it and with it.** The codebase is explicit and checked by machines;
   the same API the visor uses is open to agents with a revocable key.
 
+How it is offered: as code to deploy for yourself. Each person runs their own private
+installation (their database, their address); the documentation shows the app with made-up data
+so that anyone can see what they would get. A hosted version that others could sign up to, with
+its own authentication service, is a possibility for later, if the app proves useful to more
+people; nothing in the data model stands in its way, since every row already belongs to a user.
+
 Not goals, for now: collaboration between users (shared lists, households), native apps, and any
 automation that moves money or acts outside the app.
 

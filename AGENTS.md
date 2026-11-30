@@ -14,6 +14,24 @@ commits or issues: tests and the demo use made-up data), and **every row belongs
 (a new table carries `user_id` or hangs from one that does, every query filters by it, and
 `tests/test_isolation.py` gets a case for it).
 
+## Working on this project
+
+- **The owner speaks Spanish.** Talk to them in Spanish. Code, comments, docs, commits and pull
+  requests are in English; the visor's text and the GitHub issues are in Spanish.
+- **State.** The app is complete locally and not deployed yet. Deploying (a Neon database, a
+  Vercel project, secrets) and moving the owner's data in are the next steps; both need the
+  owner's explicit go-ahead and their own passwords and tokens, which you never handle.
+- **What to work on.** The repository's issues are the roadmap (`gh issue list`): each says what
+  to build and the rules to keep. One issue, one branch, one pull request (`ship-a-change`).
+- **Looking at it.** `make demo` gives a local account with made-up data and prints how to sign
+  in; `make dev` serves it. After changing a screen, look at it on a phone-sized and a wide
+  viewport, in light and dark. `make screenshots` retakes the pictures in `docs/` (with
+  `make dev` running): run it when a change is visible in them.
+- **Real data stays out.** The owner's data lives only in their database. Never copy it into the
+  repository, a test, an issue or a commit message, and use the demo account to try things. To
+  read or write the owner's account on their behalf, use the API with a key they give you
+  (`.agents/skills/use-the-api`), not the database.
+
 ## Where things are
 
 - `backend/`: the API. Python 3.14 (`.python-version`) with uv, FastAPI, asyncpg (no ORM), pydantic-settings, Typer, Logfire.
@@ -32,12 +50,13 @@ commits or issues: tests and the demo use made-up data), and **every row belongs
   - `src/features/<area>/`: one folder per screen: `today`, `agenda`, `training`, `meals`, `finance`, `settings`. `src/ui/`: the shared primitives. `src/lib/`: dates, money.
   - `src/RequireSignIn.tsx`: the sign-in form, shown until `/api/auth/me` answers with a user; then `App`. The session cookie is HttpOnly: the visor never sees a token and never stores one.
   - `src/**/*.test.ts`: unit tests (Vitest). `e2e/`: browser tests (Playwright); they answer `/api` themselves through `e2e/api.ts` (`mockApi`).
+- `docs/`: `design.md` (goals, decisions and the rules the code keeps), `agents-api.md` (using the API from a script or an agent), `tour.md` and `screenshots/` (the app with made-up data).
 - `Makefile`: one target per task (below). `scripts/`: what the Makefile runs (`doctor.sh`, `steps.sh`, `db-name.sh`).
 - `docker-compose.yml`: the local PostgreSQL 18 on port 5434, one Compose project (`enver`) shared by every checkout of the repository.
 - `.github/workflows/ci.yml`: the CI; `.github/scripts/what-changed.sh` decides which half a pull request can affect. `make check` audits the workflows with zizmor: keep `persist-credentials: false` on checkouts and pinned actions. Its `ty preview` job is informational: it never fails. `.github/dependabot.yml`: weekly grouped dependency updates.
 - `vercel.json`: one Vercel project with two services, the visor and the API (Python functions) under `/api`. `.github/workflows/deploy.yml`: migrates, then deploys production.
 - `.agents/skills/`: skills for agents (`.claude/skills` links here). The project's own procedures
-  (`change-the-api`, `ship-a-change`) are directories; `fastapi`, `typer` and
+  (`change-the-api`, `add-a-screen`, `ship-a-change`, `use-the-api`) are directories; `fastapi`, `typer` and
   `logfire-instrumentation` are links to the skills those libraries ship in `backend/.venv`, so they
   follow the installed version (`make setup` creates their targets, `make check` checks them). Never
   edit a linked skill. `.vscode/`: editor settings that match the checks.
@@ -53,6 +72,7 @@ code, and the multi-step ones print a summary of what passed and failed.
 | `make setup` | Installs dependencies, starts PostgreSQL, migrates and generates the API schema and types. Safe to repeat. |
 | `make dev` | Runs the API on :8000 and the visor on :5173 with reload. |
 | `make demo` | Creates (or refills) a local demo account with made-up data and prints how to sign in. |
+| `make screenshots` | Retakes `docs/screenshots/` from the demo account (needs `make demo` and `make dev` running). |
 | `make check` | Everything the CI checks. Must pass before a pull request. |
 | `make test` | pytest and Vitest. `make e2e` runs Playwright. |
 | `make coverage` | pytest with the backend lines no test runs. A report to read, with no threshold to pass. |
