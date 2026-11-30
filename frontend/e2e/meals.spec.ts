@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 import { mockApi, NOW, TODAY } from './api.ts'
 
@@ -125,27 +125,213 @@ test('plans a slot with free text, already prepared', async ({ page }) => {
   ])
 })
 
-test('shows how to cook a planned recipe, for the servings planned', async ({ page }) => {
-  await mockApi(page, {
-    'GET /api/recipes': [porridge, lentils],
-    'GET /api/meals': [
-      meal(TODAY, 'lunch', { recipe_id: 2, recipe_name: 'Lentejas con verduras', servings: 2 }),
-    ],
-  })
+const stew = {
+  ...lentils,
+  steps: 'Sofreír la verdura\nCocer las lentejas 20 minutos\nServir',
+}
+
+/** Records what the page asks of the Screen Wake Lock API, which the test browser lacks. */
+async function stubWakeLock(page: Page) {
+  // A script as text: the tests are not typed for the browser's globals. `held` is how many locks
+  // are held right now (React's development mode mounts twice: one of them is let go at once).
+  await page.addInitScript(`
+    window.wakeLockLog = { held: 0 }
+    Object.defineProperty(navigator, 'wakeLock', {
+      configurable: true,
+      value: {
+        request: (type) => {
+          if (type !== 'screen') return Promise.reject(new Error('unexpected'))
+          window.wakeLockLog.held += 1
+          let open = true
+          return Promise.resolve({
+            release: () => {
+              if (open) window.wakeLockLog.held -= 1
+              open = false
+              return Promise.resolve()
+            },
+          })
+        },
+      },
+    })
+  `)
+}
+const wakeLockHeld = (page: Page) => page.evaluate<number>('window.wakeLockLog.held')
+
+async function openCooking(page: Page) {
   await page.goto('/comida')
-  await page.getByRole('button', { name: /^Comida.*Lentejas con verduras/ }).click()
+  await page
+    .getByRole('button', { name: /^Comida.*Lentejas con verduras/ })
+    .first()
+    .click()
   await page
     .getByRole('dialog', { name: 'Comida del lunes' })
-    .getByRole('button', { name: 'Ver receta' })
+    .getByRole('button', { name: 'Cocinar' })
     .click()
-  const recipe = page.getByRole('dialog', { name: 'Lentejas con verduras' })
-  await expect(recipe.getByText('Para 2 raciones, 40 min')).toBeVisible()
+  return page.getByRole('dialog', { name: 'Lentejas con verduras' })
+}
+
+const planned = (fields: object = {}) =>
+  meal(TODAY, 'lunch', {
+    recipe_id: 2,
+    recipe_name: 'Lentejas con verduras',
+    servings: 2,
+    ...fields,
+  })
+
+test('cooking mode shows the ingredients for the servings, then the steps one by one', async ({
+  page,
+}) => {
+  await mockApi(page, { 'GET /api/recipes': [porridge, stew], 'GET /api/meals': [planned()] })
+  const cooking = await openCooking(page)
+  await expect(cooking.getByText('Para 2 raciones, 40 min')).toBeVisible()
   // 90 g for one serving, two servings planned.
-  const [ingredients, steps] = [recipe.getByRole('list').first(), recipe.getByRole('list').last()]
-  await expect(ingredients.getByRole('listitem')).toHaveText(['Lentejas180 g', 'Salal gusto'])
-  await expect(steps.getByRole('listitem')).toHaveText(['Cocer las lentejas', 'Sofreír la verdura'])
-  await recipe.getByRole('button', { name: 'Volver' }).click()
+  await expect(cooking.getByRole('listitem')).toHaveText(['Lentejas180 g', 'Salal gusto'])
+
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await expect(cooking.getByText('Paso 1 de 3')).toBeVisible()
+  await expect(cooking.getByText('Sofreír la verdura')).toBeVisible()
+  await expect(cooking.getByText('Cocer las lentejas')).toBeHidden()
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await expect(cooking.getByText('Paso 2 de 3')).toBeVisible()
+  await cooking.getByRole('button', { name: 'Anterior' }).click()
+  await expect(cooking.getByText('Paso 1 de 3')).toBeVisible()
+  await cooking.getByRole('button', { name: 'Anterior' }).click()
+  await cooking.getByRole('button', { name: 'Volver' }).click()
   await expect(page.getByRole('dialog', { name: 'Comida del lunes' })).toBeVisible()
+})
+
+test('a step never shows an amount the recipe does not have', async ({ page }) => {
+  await mockApi(page, {
+    'GET /api/recipes': [{ ...stew, steps: 'Echar la sal\nRemover' }],
+    'GET /api/meals': [planned({ servings: 3 })],
+  })
+  const cooking = await openCooking(page)
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  // The step is the line as written: no quantity added, none multiplied.
+  await expect(cooking.getByText('Echar la sal', { exact: true })).toBeVisible()
+  await expect(cooking.getByText(/\d/)).toHaveText('Paso 1 de 2')
+})
+
+test('a recipe without steps shows its ingredients and says so', async ({ page }) => {
+  await mockApi(page, {
+    'GET /api/recipes': [{ ...lentils, steps: '' }],
+    'GET /api/meals': [planned()],
+  })
+  const cooking = await openCooking(page)
+  await expect(cooking.getByRole('listitem')).toHaveText(['Lentejas180 g', 'Salal gusto'])
+  await expect(cooking.getByText('Esta receta no tiene pasos apuntados.')).toBeVisible()
+  await cooking.getByRole('button', { name: 'Terminar' }).click()
+  await expect(cooking.getByText('¿Marcar como preparada?')).toBeVisible()
+})
+
+test('cooking mode keeps the screen on and lets go when closed', async ({ page }) => {
+  await stubWakeLock(page)
+  await mockApi(page, { 'GET /api/recipes': [stew], 'GET /api/meals': [planned()] })
+  const cooking = await openCooking(page)
+  await expect.poll(() => wakeLockHeld(page)).toBe(1)
+  await cooking.getByRole('button', { name: 'Volver' }).click()
+  await expect.poll(() => wakeLockHeld(page)).toBe(0)
+})
+
+test('cooking mode works when the browser has no wake lock', async ({ page }) => {
+  await page.addInitScript(`
+    Object.defineProperty(navigator, 'wakeLock', {
+      configurable: true,
+      value: { request: () => Promise.reject(new Error('refused')) },
+    })
+  `)
+  await mockApi(page, { 'GET /api/recipes': [stew], 'GET /api/meals': [planned()] })
+  const cooking = await openCooking(page)
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await expect(cooking.getByText('Paso 1 de 3')).toBeVisible()
+})
+
+test('a step with minutes offers a timer that follows the real clock', async ({ page }) => {
+  await mockApi(page, { 'GET /api/recipes': [stew], 'GET /api/meals': [planned()] })
+  const cooking = await openCooking(page)
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await expect(cooking.getByRole('button', { name: /Temporizador/ })).toHaveCount(0)
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await cooking.getByRole('button', { name: 'Temporizador de 20 min' }).click()
+  await expect(cooking.getByRole('timer')).toHaveText('20:00')
+  // The page was in the background for 5 minutes: only the clock knows.
+  await page.clock.setFixedTime(new Date(NOW.getTime() + 5 * 60_000))
+  await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+  await expect(cooking.getByRole('timer')).toHaveText('15:00')
+  await page.clock.setFixedTime(new Date(NOW.getTime() + 21 * 60_000))
+  await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+  await expect(cooking.getByText('Tiempo cumplido')).toBeVisible()
+})
+
+test('finishing offers to mark the meal as prepared; accepting saves it', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/recipes': [stew],
+    'GET /api/meals': [planned({ note: 'Con arroz' })],
+  })
+  const cooking = await openCooking(page)
+  for (let step = 0; step < 4; step++) {
+    await cooking.getByRole('button', { name: /Siguiente|Terminar/ }).click()
+  }
+  await expect(cooking.getByLabel('Esta comida')).toBeChecked()
+  await cooking.getByRole('button', { name: 'Marcar' }).click()
+  await expect
+    .poll(() => api.sent('PUT /api/meals/*/*'))
+    .toEqual([{ recipe_id: 2, title: '', servings: 2, note: 'Con arroz', prepared: true }])
+  await expect(page.getByRole('dialog')).toBeHidden()
+})
+
+test('declining at the end changes nothing', async ({ page }) => {
+  const api = await mockApi(page, { 'GET /api/recipes': [stew], 'GET /api/meals': [planned()] })
+  const cooking = await openCooking(page)
+  for (let step = 0; step < 4; step++) {
+    await cooking.getByRole('button', { name: /Siguiente|Terminar/ }).click()
+  }
+  await cooking.getByRole('button', { name: 'Ahora no' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  expect(api.sent('PUT /api/meals/*/*')).toHaveLength(0)
+})
+
+test('a pot cooked for several days also offers the following meals', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/recipes': [stew],
+    'GET /api/meals': [
+      planned(),
+      meal('2026-12-01', 'lunch', { id: 2, recipe_id: 2, recipe_name: stew.name, servings: 1 }),
+      meal('2026-12-02', 'lunch', {
+        id: 3,
+        recipe_id: 2,
+        recipe_name: stew.name,
+        prepared: true,
+      }),
+    ],
+  })
+  const cooking = await openCooking(page)
+  for (let step = 0; step < 4; step++) {
+    await cooking.getByRole('button', { name: /Siguiente|Terminar/ }).click()
+  }
+  await expect(cooking.getByLabel('Comida del martes')).not.toBeChecked()
+  await expect(cooking.getByLabel('Comida del miércoles')).toHaveCount(0)
+  await cooking.getByLabel('Comida del martes').check()
+  await cooking.getByRole('button', { name: 'Marcar' }).click()
+  await expect.poll(() => api.sent('PUT /api/meals/*/*').length).toBe(2)
+  expect(api.sent('PUT /api/meals/2026-12-01/lunch')).toEqual([
+    { recipe_id: 2, title: '', servings: 1, note: '', prepared: true },
+  ])
+})
+
+test('cooking mode has big touch targets and fits a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 })
+  await mockApi(page, { 'GET /api/recipes': [stew], 'GET /api/meals': [planned()] })
+  const cooking = await openCooking(page)
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await cooking.getByRole('button', { name: 'Temporizador de 20 min' }).click()
+  for (const button of await cooking.getByRole('button').all()) {
+    expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(40)
+  }
+  expect(await page.evaluate<number>('document.documentElement.scrollWidth')).toBeLessThanOrEqual(
+    375,
+  )
 })
 
 test('removes a planned meal, asking first', async ({ page }) => {
