@@ -11,6 +11,10 @@
 #   - Node comes with an older npm: frontend/.npmrc needs npm 11.10 or newer.
 #   - Playwright cannot download its browser (those hosts are outside the default network
 #     allowlist): the browser tests use the Chrome the image ships (ENVER_CHROME_PATH).
+#   - No Logfire read token for `enver obs status`: when the environment has a Logfire key as a
+#     network secret, the proxy puts it on every request to Logfire, replacing whatever the
+#     request carried. So a placeholder read token is enough to let the command start, and the
+#     script sets one only after checking that Logfire answers with it.
 set -uo pipefail
 [ "${CLAUDE_CODE_REMOTE:-}" = "true" ] || exit 0
 cd "$(dirname "$0")/.."
@@ -92,6 +96,26 @@ if [ -x "$chrome" ]; then
   keep ENVER_CHROME_PATH "$chrome"
 else
   problems+=("no Chrome at $chrome: the browser tests need one, or network access to Playwright's downloads")
+fi
+
+# Logfire for `enver obs status` ----------------------------------------------------------
+# A real token wins; without one, a placeholder that the proxy replaces with the environment's
+# Logfire key. Not a problem when it is missing: production checks then fall back to
+# $ENVER_URL/api/healthz (docs/cloud-sessions.md, "Letting cloud sessions see production").
+if [ -z "${LOGFIRE_READ_TOKEN:-}" ] && [ ! -s "$HOME/.config/enver/logfire-read-token" ]; then
+  case "${LOGFIRE_MCP_URL:-}" in
+    *logfire-us.*) region=us ;;
+    *) region=eu ;;
+  esac
+  placeholder="pylf_v1_${region}_placeholder"
+  answer=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -G \
+    "https://logfire-$region.pydantic.dev/v1/query" --data-urlencode "sql=SELECT 1" \
+    -H "Accept: application/json" -H "Authorization: $placeholder" 2>> "$LOG")
+  if [ "$answer" = 200 ]; then
+    keep LOGFIRE_READ_TOKEN "$placeholder"
+  else
+    echo "Logfire ($region) answered ${answer:-nothing}: enver obs status has no access" >> "$LOG"
+  fi
 fi
 
 # The project's own setup: dependencies, databases, migrations, API types ----------------

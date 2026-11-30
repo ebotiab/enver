@@ -90,6 +90,13 @@ cloud session cannot do that, so it uses a Logfire **API key**, again as a netwo
 With that, a session can answer "is the new commit live and without errors?" and "what failed
 at 21:40?" by looking, and so can a session on your computer.
 
+The same key also serves `enver obs status`, which `ship-a-change` runs after a merge: nothing
+more to add. The command needs a read token to start, but the proxy replaces the
+`Authorization` of every request to Logfire with the key above, so `scripts/cloud-setup.sh` sets
+`LOGFIRE_READ_TOKEN` to a placeholder (`pylf_v1_eu_placeholder`, or `_us_` in the US region)
+once it has checked that Logfire answers with it. Do not save a real read token in a cloud
+environment: the proxy would replace it anyway.
+
 ## Starting a session
 
 - **From the browser or the phone**: claude.ai/code, choose this repository and the `main`
