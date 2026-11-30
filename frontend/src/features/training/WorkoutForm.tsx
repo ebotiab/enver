@@ -15,6 +15,9 @@ type Props = {
   /** For a new workout: the routine it follows, which names it and suggests its minutes. */
   routine?: Pick<Routine, 'id' | 'name' | 'target_minutes'>
   day?: string
+  /** For a new workout: what it starts with instead of the routine's minutes and "done". */
+  minutes?: number
+  status?: Status
   onDone: () => void
 }
 
@@ -26,13 +29,22 @@ function optionalInt(text: string): number | null {
  * What was done on a day. Each routine is logged on its own: logging the gym session says
  * nothing about the knee routine, and the other way round.
  */
-export function WorkoutForm({ workout, routine, day, onDone }: Props) {
+export function WorkoutForm({
+  workout,
+  routine,
+  day,
+  minutes: knownMinutes,
+  status: knownStatus,
+  onDone,
+}: Props) {
   const routines = $api.useQuery('get', '/api/routines')
   const [routineId, setRoutineId] = useState(String(workout?.routine_id ?? routine?.id ?? ''))
   const [title, setTitle] = useState(workout?.title ?? routine?.name ?? '')
   const [date, setDate] = useState(workout?.day ?? day ?? today())
-  const [status, setStatus] = useState<Status>(workout?.status ?? 'done')
-  const [minutes, setMinutes] = useState(String(workout?.minutes ?? routine?.target_minutes ?? ''))
+  const [status, setStatus] = useState<Status>(workout?.status ?? knownStatus ?? 'done')
+  const [minutes, setMinutes] = useState(
+    String(workout?.minutes ?? knownMinutes ?? routine?.target_minutes ?? ''),
+  )
   const [effort, setEffort] = useState(String(workout?.effort ?? ''))
   const [pain, setPain] = useState(String(workout?.pain ?? ''))
   const [notes, setNotes] = useState(workout?.notes ?? '')

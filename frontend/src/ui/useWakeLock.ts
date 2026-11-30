@@ -17,7 +17,7 @@ export function useWakeLock() {
         if (closed) void next.release().catch(() => undefined)
         else lock = next
       } catch {
-        // Refused (low battery, no permission): cooking works the same.
+        // Refused (low battery, no permission): the screen works the same.
       }
     }
     function onVisible() {

@@ -4,15 +4,16 @@ import { useEffect, useState } from 'react'
 
 import { $api, type Meal, type Recipe } from '../../api/client'
 import { formatWeekday } from '../../lib/dates'
+import { formatCountdown, secondsLeft } from '../../lib/countdown'
 import { formatNumber } from '../../lib/money'
 import { Button } from '../../ui/Button'
 import { CheckField } from '../../ui/Field'
 import { Panel } from '../../ui/Page'
 import { formatAmount } from './amounts'
-import { formatCountdown, secondsLeft, stepMinutes } from './cooking'
+import { stepMinutes } from './cooking'
 import { stepsOf } from './recipes'
 import { SLOT_LABELS } from './slots'
-import { useWakeLock } from './useWakeLock'
+import { useWakeLock } from '../../ui/useWakeLock'
 
 type Props = {
   recipe: Recipe

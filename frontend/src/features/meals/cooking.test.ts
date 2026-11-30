@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Meal } from '../../api/client'
-import { followingMeals, formatCountdown, secondsLeft, stepMinutes } from './cooking'
+import { followingMeals, stepMinutes } from './cooking'
 
 function meal(id: number, day: string, slot: Meal['slot'], fields: Partial<Meal> = {}): Meal {
   return {
@@ -33,20 +33,6 @@ describe('stepMinutes', () => {
     expect(stepMinutes('Sofreír la verdura')).toEqual([])
     expect(stepMinutes('Añadir 2 minutas')).toEqual([])
     expect(stepMinutes('Cocer 0 minutos')).toEqual([])
-  })
-})
-
-describe('countdown', () => {
-  it('counts from the clock, rounding up and stopping at zero', () => {
-    expect(secondsLeft(10_000, 4_500)).toBe(6)
-    expect(secondsLeft(10_000, 10_000)).toBe(0)
-    expect(secondsLeft(10_000, 99_000)).toBe(0)
-  })
-
-  it('formats minutes and seconds, and hours when there are any', () => {
-    expect(formatCountdown(300)).toBe('5:00')
-    expect(formatCountdown(7)).toBe('0:07')
-    expect(formatCountdown(3900)).toBe('1:05:00')
   })
 })
 
