@@ -168,6 +168,30 @@ async def test_per_day_data_is_kept_per_user(api: Api) -> None:
     assert (await api.bob.get("/api/export")).json()["savings_goals"] == []
 
 
+async def test_shopping_sections_and_what_goes_in_them_are_kept_per_user(api: Api) -> None:
+    created = (await api.ada.post("/api/shopping-sections", json={"name": "De Ada"})).json()
+    section = f"/api/shopping-sections/{created['id']}"
+    await api.ada.put(
+        "/api/shopping-sections/assignments",
+        json={"name": "Café", "section_id": created["id"]},
+    )
+
+    bob_sections = (await api.bob.get("/api/shopping-sections")).json()
+    assert "De Ada" not in [s["name"] for s in bob_sections]
+    assert (await api.bob.put(section, json={"name": "De Bob"})).status_code == 404
+    assert (await api.bob.delete(section)).status_code == 404
+    # Bob can neither file things in Ada's section nor put it in his order.
+    taken = {"name": "Té", "section_id": created["id"]}
+    assert (await api.bob.put("/api/shopping-sections/assignments", json=taken)).status_code == 404
+    order = {"ids": [created["id"], *[s["id"] for s in bob_sections]]}
+    assert (await api.bob.put("/api/shopping-sections/order", json=order)).status_code == 422
+    # Ada's "Café" goes in her section, not in Bob's list.
+    extra = (await api.bob.post(f"/api/shopping/{DAY}/extras", json={"name": "Café"})).json()
+    assert extra["section_id"] is None
+    assert (await api.bob.get("/api/export")).json()["shopping_assignments"] == []
+    assert (await api.ada.get(section.rsplit("/", 1)[0])).json()[-1]["name"] == "De Ada"
+
+
 async def test_another_user_cannot_see_change_or_delete_a_note(api: Api) -> None:
     note = {"slug": "privada", "title": "Privada", "body": "Solo de Ada."}
     assert (await api.ada.post("/api/notes", json=note)).status_code == 201

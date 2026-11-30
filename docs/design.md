@@ -86,6 +86,10 @@ a manual to be used.
   never zero.
 - The pantry is subtracted from the shopping list only when the unit matches: no conversion is
   guessed. A portion marked as prepared adds nothing to the list. Covered lines stay visible.
+- The shopping list is grouped by the sections of the supermarket, in the order of the person's
+  route. A thing goes in the section its name was filed under (ignoring case and spaces), for
+  every recipe and week; a section is never guessed, and what has none goes last. Deleting a
+  section takes nothing off the list.
 - Routines are independent: each is planned, paused and logged on its own. Pausing one (an
   injury, a physio's advice) never touches the others, and logging one never completes another.
 - Deleting a recipe or a routine keeps the meals and workouts that used it, with their name.

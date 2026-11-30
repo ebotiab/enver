@@ -11,6 +11,7 @@ from typing import Any
 
 from .api.backup import Backup
 from .api.common import monday_of
+from .defaults import DEFAULT_SHOPPING_SECTIONS
 
 
 def _recipes() -> list[dict[str, Any]]:
@@ -356,6 +357,27 @@ def demo_backup(today: dt.date | None = None) -> Backup:
         {"week_start": week, "name": "Papel de cocina"},
         {"week_start": week, "name": "Café", "checked": True},
     ]
+    # The default sections, and where most things go; a few are left without one on purpose.
+    shopping_sections = [
+        {"id": number, "name": name, "position": number - 1}
+        for number, name in enumerate(DEFAULT_SHOPPING_SECTIONS, start=1)
+    ]
+    filed = {
+        1: (
+            "Ajo, Brócoli, Calabacín, Cebolla, Espinacas, Fruta de temporada, Limón, Patata,"
+            " Plátano, Tomate, Zanahoria"
+        ),
+        2: "Pechuga de pollo, Salmón",
+        3: "Huevo, Leche, Yogur natural",
+        4: "Pan integral",
+        5: "Aceite de oliva, Arroz integral, Copos de avena, Garbanzos cocidos, Lentejas, Nueces",
+        8: "Papel de cocina",
+    }
+    shopping_assignments = [
+        {"name": name.strip().lower(), "section_id": section}
+        for section, names in filed.items()
+        for name in names.split(",")
+    ]
 
     def monthly(start_cents: int, step: int, noise: int) -> list[dict[str, Any]]:
         values = []
@@ -545,6 +567,8 @@ def demo_backup(today: dt.date | None = None) -> Backup:
             "meals": meals,
             "pantry": pantry,
             "shopping_extras": shopping_extras,
+            "shopping_sections": shopping_sections,
+            "shopping_assignments": shopping_assignments,
             "accounts": accounts,
             "categories": categories,
             "transactions": transactions,

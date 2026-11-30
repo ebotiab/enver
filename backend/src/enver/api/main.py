@@ -28,6 +28,7 @@ from . import (
     plan,
     profile,
     routes,
+    sections,
     today,
     training,
 )
@@ -95,6 +96,7 @@ def create_app() -> FastAPI:
         agenda,
         training,
         meals,
+        sections,
         finance,
         flat,
         plan,

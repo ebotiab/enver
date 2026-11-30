@@ -8,9 +8,11 @@ Rules (`tests/test_shopping.py` pins each one):
   pantry item without a quantity means "there is some" and covers the whole line.
 - An ingredient without a quantity ("to taste") is listed without an amount.
 - Nothing is hidden: a line that the pantry covers is still returned, marked `covered`.
+- A thing goes in the section of the supermarket the person filed its name under; a section is
+  never guessed. What has none goes last, in "no section".
 """
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 
@@ -48,9 +50,14 @@ class Line:
     recipes: list[str] = field(default_factory=list)
 
 
+def name_key(name: str) -> str:
+    """A name as it is remembered: in lower case, with single spaces."""
+    return " ".join(name.lower().split())
+
+
 def item_key(name: str, unit: str) -> str:
     """What identifies a line of the list: the ingredient and its unit, ignoring case."""
-    return f"{' '.join(name.lower().split())}|{unit.strip().lower()}"
+    return f"{name_key(name)}|{unit.strip().lower()}"
 
 
 def shopping_list(needs: Iterable[Need], stock: Iterable[Stock]) -> list[Line]:
@@ -89,3 +96,34 @@ def shopping_list(needs: Iterable[Need], stock: Iterable[Stock]) -> list[Line]:
             line.to_buy = max(line.needed - item.quantity, Decimal(0))
             line.covered = line.to_buy == 0
     return sorted(lines.values(), key=lambda line: (line.covered, line.name.lower(), line.unit))
+
+
+@dataclass(frozen=True)
+class Section:
+    id: int
+    name: str
+
+
+def group_by_section[T](
+    items: Iterable[T],
+    name_of: Callable[[T], str],
+    sections: Sequence[Section],
+    assigned: Mapping[str, int],
+) -> list[tuple[Section | None, list[T]]]:
+    """The items by section, in the order of `sections` (the route), then those without one.
+
+    `assigned` maps a `name_key` to a section id. A name nobody filed, or filed under a section
+    that is not in `sections`, has no section. Sections with nothing are left out; within each,
+    the items keep the order given.
+    """
+    known = {section.id: section for section in sections}
+    by_section: dict[int | None, list[T]] = {}
+    for item in items:
+        section_id = assigned.get(name_key(name_of(item)))
+        by_section.setdefault(section_id if section_id in known else None, []).append(item)
+    groups: list[tuple[Section | None, list[T]]] = [
+        (section, by_section[section.id]) for section in sections if section.id in by_section
+    ]
+    if None in by_section:
+        groups.append((None, by_section[None]))
+    return groups

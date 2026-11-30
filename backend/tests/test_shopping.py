@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 
-from enver.shopping import Need, Stock, item_key, shopping_list
+from enver.shopping import Need, Section, Stock, group_by_section, item_key, name_key, shopping_list
 
 
 def need(name: str, quantity: str | None, unit: str = "g", recipe: str = "Lentejas") -> Need:
@@ -60,3 +60,36 @@ def test_lines_to_buy_come_before_covered_ones() -> None:
         [need("Arroz", "80"), need("Zanahoria", "1", "ud")], [stock("Arroz", "500")]
     )
     assert [line.name for line in lines] == ["Zanahoria", "Arroz"]
+
+
+# Sections of the supermarket -------------------------------------------------------------------
+
+FRUIT = Section(1, "Fruta y verdura")
+DAIRY = Section(2, "Lácteos y huevos")
+
+
+def test_a_name_is_remembered_ignoring_case_and_spaces() -> None:
+    assert name_key("  Leche   ENTERA ") == name_key("leche entera") == "leche entera"
+    # The same criterion as a line's key, without its unit.
+    assert item_key("Leche  entera", "L").startswith(name_key("leche entera") + "|")
+
+
+def test_lines_are_grouped_in_the_order_of_the_route_with_no_section_last() -> None:
+    names = ["Yogur", "Sal", "Manzanas", "Leche", "Peras"]
+    assigned = {"yogur": DAIRY.id, "manzanas": FRUIT.id, "leche": DAIRY.id, "peras": FRUIT.id}
+    groups = group_by_section(names, lambda name: name, [FRUIT, DAIRY], assigned)
+    assert groups == [
+        (FRUIT, ["Manzanas", "Peras"]),
+        (DAIRY, ["Yogur", "Leche"]),
+        (None, ["Sal"]),
+    ]
+
+
+def test_a_section_is_never_guessed_and_empty_sections_are_left_out() -> None:
+    groups = group_by_section(["Fresas", "Pan"], lambda name: name, [FRUIT, DAIRY], {})
+    assert groups == [(None, ["Fresas", "Pan"])]
+
+
+def test_an_assignment_to_a_section_that_no_longer_exists_counts_as_none() -> None:
+    groups = group_by_section(["Queso"], lambda name: name, [FRUIT], {"queso": 99})
+    assert groups == [(None, ["Queso"])]

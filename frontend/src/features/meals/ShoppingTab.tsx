@@ -1,12 +1,16 @@
-// Compra: what the selected week's menu needs that is not at home, plus whatever else you add.
-import { X } from 'lucide-react'
+// Compra: what the selected week's menu needs that is not at home, by section of the
+// supermarket in the order of your route, plus whatever else you add.
+import { Tag, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 
 import { $api, type ShoppingLine, type ShoppingList } from '../../api/client'
 import { cx } from '../../lib/cx'
 import { Button, IconButton } from '../../ui/Button'
 import { Empty, LoadError, Loading, Panel, Section } from '../../ui/Page'
+import { Sheet } from '../../ui/Sheet'
 import { Tick } from '../../ui/Tick'
+import { SectionPicker } from './SectionPicker'
+import { SectionsSheet } from './SectionsSheet'
 import { lineAmount, lineDetails, shoppingProgress } from './shopping'
 import type { Week } from './useWeek'
 import { WeekNav } from './WeekNav'
@@ -50,6 +54,8 @@ function List({
   const toBuy = list.lines.filter((line) => !line.covered)
   const covered = list.lines.filter((line) => line.covered)
   const { bought, total } = shoppingProgress(list)
+  const [filing, setFiling] = useState<ShoppingLine | null>(null)
+  const [editingSections, setEditingSections] = useState(false)
 
   return (
     <>
@@ -64,45 +70,71 @@ function List({
         </p>
       )}
       {list.lines.length > 0 && (
-        <Section title="Por comprar">
+        <Section
+          title="Por comprar"
+          action={
+            <Button variant="outline" onClick={() => setEditingSections(true)}>
+              Secciones
+            </Button>
+          }
+        >
           {toBuy.length === 0 ? (
             <p className="text-ink-soft">La despensa cubre todo el menú de esta semana.</p>
           ) : (
-            <Panel className="divide-y divide-line">
-              {toBuy.map((line) => (
-                // A label, so a tap anywhere on the row ticks it.
-                <label key={line.key} className="flex cursor-pointer items-center gap-3 px-4 py-3">
-                  <Tick
-                    checked={line.checked}
-                    label={line.name}
-                    onChange={(checked) =>
-                      check.mutate({ params: { path: { week } }, body: { key: line.key, checked } })
-                    }
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className={cx(
-                        'block font-medium',
-                        line.checked && 'text-ink-soft line-through',
-                      )}
-                    >
-                      {line.name}
-                    </span>
-                    <Details line={line} />
-                  </span>
-                  {lineAmount(line) && (
-                    <span
-                      className={cx(
-                        'font-medium whitespace-nowrap',
-                        line.checked && 'text-ink-soft',
-                      )}
-                    >
-                      {lineAmount(line)}
-                    </span>
-                  )}
-                </label>
-              ))}
-            </Panel>
+            // By section, in the order of the route; what has no section yet comes last.
+            list.groups.map((group) => (
+              <div key={group.section_id ?? 'none'} className="mt-4 first:mt-0">
+                <h3 className="mb-1.5 px-1 font-sans text-sm font-medium text-ink-soft">
+                  {group.name}
+                </h3>
+                <Panel className="divide-y divide-line">
+                  {group.lines.map((line) => (
+                    <div key={line.key} className="flex items-center gap-1 pr-2">
+                      {/* A label, so a tap anywhere on the row ticks it. */}
+                      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-3 pl-4">
+                        <Tick
+                          checked={line.checked}
+                          label={line.name}
+                          onChange={(checked) =>
+                            check.mutate({
+                              params: { path: { week } },
+                              body: { key: line.key, checked },
+                            })
+                          }
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span
+                            className={cx(
+                              'block font-medium',
+                              line.checked && 'text-ink-soft line-through',
+                            )}
+                          >
+                            {line.name}
+                          </span>
+                          <Details line={line} />
+                        </span>
+                        {lineAmount(line) && (
+                          <span
+                            className={cx(
+                              'font-medium whitespace-nowrap',
+                              line.checked && 'text-ink-soft',
+                            )}
+                          >
+                            {lineAmount(line)}
+                          </span>
+                        )}
+                      </label>
+                      <IconButton
+                        label={`Sección de ${line.name}: ${group.name}`}
+                        onClick={() => setFiling(line)}
+                      >
+                        <Tag className="size-5" aria-hidden />
+                      </IconButton>
+                    </div>
+                  ))}
+                </Panel>
+              </div>
+            ))
           )}
         </Section>
       )}
@@ -130,6 +162,27 @@ function List({
         )}
         <NewExtra week={week} />
       </Section>
+      <Sheet
+        open={filing !== null}
+        onClose={() => setFiling(null)}
+        title={filing ? `Sección de ${filing.name}` : 'Sección'}
+      >
+        {filing && (
+          <SectionPicker
+            name={filing.name}
+            current={filing.section_id}
+            sections={list.sections}
+            onDone={() => setFiling(null)}
+          />
+        )}
+      </Sheet>
+      <Sheet
+        open={editingSections}
+        onClose={() => setEditingSections(false)}
+        title="Secciones del súper"
+      >
+        <SectionsSheet sections={list.sections} />
+      </Sheet>
     </>
   )
 }

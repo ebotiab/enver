@@ -644,6 +644,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/shopping-sections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sections
+         * @description The sections in the order of the route. The first visit gives a few to start with.
+         */
+        get: operations["list_sections_api_shopping_sections_get"];
+        put?: never;
+        /**
+         * Create Section
+         * @description Add a section at the end of the route.
+         */
+        post: operations["create_section_api_shopping_sections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shopping-sections/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reorder Sections
+         * @description Put the sections in a new order: `ids` names every section of the account, each once.
+         */
+        put: operations["reorder_sections_api_shopping_sections_order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shopping-sections/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Assign Section
+         * @description File a thing under a section by its name, for every list from now on (null: none).
+         */
+        put: operations["assign_section_api_shopping_sections_assignments_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/shopping-sections/{section_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rename Section */
+        put: operations["rename_section_api_shopping_sections__section_id__put"];
+        post?: never;
+        /**
+         * Delete Section
+         * @description Delete a section. Nothing leaves the list: what was in it goes to no section.
+         */
+        delete: operations["delete_section_api_shopping_sections__section_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/accounts": {
         parameters: {
             query?: never;
@@ -1295,6 +1380,13 @@ export interface components {
             /** Values */
             values?: components["schemas"]["Valuation"][];
         };
+        /** Assignment */
+        Assignment: {
+            /** Name */
+            name: string;
+            /** Section Id */
+            section_id: number | null;
+        };
         /** AutomaticBackups */
         AutomaticBackups: {
             /** Enabled */
@@ -1343,6 +1435,12 @@ export interface components {
             shopping_checks?: components["schemas"]["ShoppingCheckRecord"][];
             /** Shopping Extras */
             shopping_extras?: components["schemas"]["ShoppingExtraRecord"][];
+            /** Shopping Sections */
+            shopping_sections?: components["schemas"]["ShoppingSectionRecord"][];
+            /** Shopping Assignments */
+            shopping_assignments?: components["schemas"]["ShoppingAssignmentRecord"][];
+            /** Shopping Sections Given */
+            shopping_sections_given?: boolean | null;
             /** Accounts */
             accounts?: components["schemas"]["AccountRecord"][];
             /** Categories */
@@ -2270,6 +2368,11 @@ export interface components {
              */
             saved_cents: number;
         };
+        /** SectionOrder */
+        SectionOrder: {
+            /** Ids */
+            ids: number[];
+        };
         /** SharedSummary */
         SharedSummary: {
             /** Month */
@@ -2284,6 +2387,13 @@ export interface components {
             to_pay_cents: number;
             /** Transactions */
             transactions: components["schemas"]["Transaction"][];
+        };
+        /** ShoppingAssignmentRecord */
+        ShoppingAssignmentRecord: {
+            /** Name */
+            name: string;
+            /** Section Id */
+            section_id: number;
         };
         /** ShoppingCheck */
         ShoppingCheck: {
@@ -2310,6 +2420,8 @@ export interface components {
             name: string;
             /** Checked */
             checked: boolean;
+            /** Section Id */
+            section_id: number | null;
         };
         /** ShoppingExtraInput */
         ShoppingExtraInput: {
@@ -2336,6 +2448,15 @@ export interface components {
              */
             checked: boolean;
         };
+        /** ShoppingGroup */
+        ShoppingGroup: {
+            /** Section Id */
+            section_id: number | null;
+            /** Name */
+            name: string;
+            /** Lines */
+            lines: components["schemas"]["ShoppingLine"][];
+        };
         /** ShoppingLine */
         ShoppingLine: {
             /** Key */
@@ -2356,6 +2477,8 @@ export interface components {
             recipes: string[];
             /** Checked */
             checked: boolean;
+            /** Section Id */
+            section_id: number | null;
         };
         /** ShoppingList */
         ShoppingList: {
@@ -2368,6 +2491,36 @@ export interface components {
             lines: components["schemas"]["ShoppingLine"][];
             /** Extras */
             extras: components["schemas"]["ShoppingExtra"][];
+            /** Sections */
+            sections: components["schemas"]["ShoppingSection"][];
+            /** Groups */
+            groups: components["schemas"]["ShoppingGroup"][];
+        };
+        /** ShoppingSection */
+        ShoppingSection: {
+            /** Name */
+            name: string;
+            /** Id */
+            id: number;
+            /** Position */
+            position: number;
+        };
+        /** ShoppingSectionInput */
+        ShoppingSectionInput: {
+            /** Name */
+            name: string;
+        };
+        /** ShoppingSectionRecord */
+        ShoppingSectionRecord: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /**
+             * Position
+             * @default 0
+             */
+            position: number;
         };
         /** StoredBackup */
         StoredBackup: {
@@ -4276,6 +4429,185 @@ export interface operations {
             header?: never;
             path: {
                 extra_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_sections_api_shopping_sections_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShoppingSection"][];
+                };
+            };
+        };
+    };
+    create_section_api_shopping_sections_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShoppingSectionInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShoppingSection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reorder_sections_api_shopping_sections_order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SectionOrder"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assign_section_api_shopping_sections_assignments_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Assignment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_section_api_shopping_sections__section_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                section_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShoppingSectionInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShoppingSection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_section_api_shopping_sections__section_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                section_id: number;
             };
             cookie?: never;
         };

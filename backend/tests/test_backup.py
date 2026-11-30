@@ -26,6 +26,7 @@ def without_volatile(document: dict[str, object]) -> dict[str, object]:
         ("recipes", "id"),
         ("categories", "id"),
         ("accounts", "id"),
+        ("shopping_sections", "id"),
     ):
         for row in comparable[section]:
             row.pop(key)
@@ -35,6 +36,7 @@ def without_volatile(document: dict[str, object]) -> dict[str, object]:
         ("transactions", "category_id"),
         ("fixed_expenses", "category_id"),
         ("savings_goals", "account_id"),
+        ("shopping_assignments", "section_id"),
     ):
         for row in comparable[section]:
             row[key] = row[key] is not None
