@@ -1,0 +1,137 @@
+import { useState, type FormEvent } from 'react'
+
+import { $api, type Recipe } from '../../api/client'
+import { Button } from '../../ui/Button'
+import { DeleteButton } from '../../ui/DeleteButton'
+import { FormActions, TextAreaField, TextField } from '../../ui/Field'
+import { IngredientRows } from './IngredientRows'
+import { ingredientDraft, readIngredients } from './recipes'
+import { SLOT_LABELS, SLOTS, type Slot } from './slots'
+
+type Props = {
+  /** The recipe to edit; omit to write a new one. */
+  recipe?: Recipe
+  onDone: () => void
+}
+
+export function RecipeForm({ recipe, onDone }: Props) {
+  const [name, setName] = useState(recipe?.name ?? '')
+  const [types, setTypes] = useState<readonly Slot[]>(recipe?.meal_types ?? [])
+  const [minutes, setMinutes] = useState(String(recipe?.minutes ?? ''))
+  const [ingredients, setIngredients] = useState(() => {
+    const stored = recipe?.ingredients ?? []
+    // A new recipe starts with one empty row, ready to type in.
+    return stored.length > 0
+      ? stored.map((ingredient, index) => ingredientDraft(index, ingredient))
+      : [ingredientDraft(0)]
+  })
+  const [steps, setSteps] = useState(recipe?.steps ?? '')
+  const [notes, setNotes] = useState(recipe?.notes ?? '')
+  // Problems in the ingredient rows show once the person has tried to save.
+  const [checked, setChecked] = useState(false)
+  const create = $api.useMutation('post', '/api/recipes')
+  const update = $api.useMutation('put', '/api/recipes/{recipe_id}')
+  const remove = $api.useMutation('delete', '/api/recipes/{recipe_id}')
+  const busy = create.isPending || update.isPending || remove.isPending
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    const read = readIngredients(ingredients)
+    if (read === null) {
+      setChecked(true)
+      return
+    }
+    const body = {
+      name: name.trim(),
+      meal_types: SLOTS.filter((slot) => types.includes(slot)),
+      minutes: minutes ? Number(minutes) : null,
+      steps,
+      notes,
+      ingredients: read,
+    }
+    if (recipe) {
+      update.mutate({ params: { path: { recipe_id: recipe.id } }, body }, { onSuccess: onDone })
+    } else create.mutate({ body }, { onSuccess: onDone })
+  }
+
+  return (
+    <form onSubmit={submit} className="grid gap-4">
+      <TextField
+        label="Nombre"
+        required
+        maxLength={160}
+        // oxlint-disable-next-line jsx-a11y/no-autofocus -- the sheet opens to type this
+        autoFocus={!recipe}
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
+      <fieldset>
+        <legend className="mb-1.5 text-sm font-medium text-ink-soft">
+          Para qué comida <span className="font-normal text-ink-faint">(opcional)</span>
+        </legend>
+        <div className="flex flex-wrap gap-2">
+          {SLOTS.map((slot) => (
+            <label key={slot} className="relative">
+              {/* The checkbox lies, invisible, over its chip: the whole chip is the control. */}
+              <input
+                type="checkbox"
+                checked={types.includes(slot)}
+                onChange={(event) =>
+                  setTypes(
+                    event.target.checked ? [...types, slot] : types.filter((type) => type !== slot),
+                  )
+                }
+                className="peer absolute inset-0 size-full cursor-pointer appearance-none rounded-full"
+              />
+              <span className="flex min-h-10 items-center rounded-full border border-line px-3.5 font-medium text-ink-soft transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:text-on-accent">
+                {SLOT_LABELS[slot]}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="max-w-36">
+        <TextField
+          label="Minutos"
+          hint="opcional"
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={1440}
+          step={1}
+          value={minutes}
+          onChange={(event) => setMinutes(event.target.value)}
+        />
+      </div>
+      <IngredientRows rows={ingredients} onChange={setIngredients} showProblems={checked} />
+      <TextAreaField
+        label="Pasos"
+        hint="un paso por línea"
+        rows={5}
+        maxLength={8000}
+        value={steps}
+        onChange={(event) => setSteps(event.target.value)}
+      />
+      <TextAreaField
+        label="Notas"
+        hint="opcional"
+        maxLength={4000}
+        value={notes}
+        onChange={(event) => setNotes(event.target.value)}
+      />
+      <FormActions>
+        {recipe && (
+          <DeleteButton
+            disabled={busy}
+            onDelete={() =>
+              remove.mutate({ params: { path: { recipe_id: recipe.id } } }, { onSuccess: onDone })
+            }
+          />
+        )}
+        <Button type="submit" disabled={busy}>
+          {recipe ? 'Guardar' : 'Añadir receta'}
+        </Button>
+      </FormActions>
+    </form>
+  )
+}

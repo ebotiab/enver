@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest'
+
+import type { Exercise } from '../../api/client'
+import {
+  emptyDraft,
+  exerciseDetail,
+  fromDraft,
+  moved,
+  nextPosition,
+  toDraft,
+  weekdaysLabel,
+} from './routine'
+
+const squat: Exercise = {
+  name: 'Sentadilla',
+  sets: 4,
+  reps: '8-10',
+  load: '40 kg',
+  rest_seconds: 90,
+  notes: 'Sin dolor',
+}
+
+describe('how a routine reads', () => {
+  it('names its weekdays in calendar order', () => {
+    expect(weekdaysLabel([5, 1, 3])).toBe('L, X, V')
+    expect(weekdaysLabel([2])).toBe('M')
+    expect(weekdaysLabel([])).toBe('Sin días fijos')
+    expect(weekdaysLabel(undefined)).toBe('Sin días fijos')
+    expect(weekdaysLabel([1, 2, 3, 4, 5, 6, 7])).toBe('Todos los días')
+  })
+
+  it('sums up an exercise with what it has', () => {
+    expect(exerciseDetail(squat)).toBe('4 × 8-10, 40 kg, descanso 90 s')
+    expect(exerciseDetail({ ...squat, reps: '', load: '', rest_seconds: null })).toBe('4 series')
+    expect(exerciseDetail({ ...squat, sets: null, load: '', rest_seconds: 0 })).toBe('8-10')
+    expect(exerciseDetail({ name: 'Plancha', reps: '', load: '', notes: '' })).toBe('')
+  })
+})
+
+describe('editing the exercises of a routine', () => {
+  it('goes to the form and back without changing', () => {
+    expect(fromDraft(toDraft(squat, 1))).toEqual(squat)
+  })
+
+  it('sends empty numbers as none and trims the text', () => {
+    expect(fromDraft({ ...emptyDraft(2), name: ' Plancha ', reps: ' 30 s ' })).toEqual({
+      name: 'Plancha',
+      sets: null,
+      reps: '30 s',
+      load: '',
+      rest_seconds: null,
+      notes: '',
+    })
+  })
+
+  it('moves an exercise up or down and stays put at the ends', () => {
+    expect(moved(['a', 'b', 'c'], 2, -1)).toEqual(['a', 'c', 'b'])
+    expect(moved(['a', 'b', 'c'], 0, 1)).toEqual(['b', 'a', 'c'])
+    expect(moved(['a', 'b', 'c'], 0, -1)).toEqual(['a', 'b', 'c'])
+    expect(moved(['a', 'b', 'c'], 2, 1)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('puts a new routine after the existing ones', () => {
+    expect(nextPosition([])).toBe(0)
+    expect(nextPosition([{ position: 0 }, { position: 5 }])).toBe(6)
+  })
+})

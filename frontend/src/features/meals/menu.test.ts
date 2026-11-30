@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest'
+
+import { mealDetails, weekOfParam } from './menu'
+
+describe('weekOfParam', () => {
+  const today = '2026-12-02'
+
+  it('is the current week without a parameter', () => {
+    expect(weekOfParam(null, today)).toBe('2026-11-30')
+  })
+
+  it('is the week the parameter names', () => {
+    expect(weekOfParam('2026-12-07', today)).toBe('2026-12-07')
+  })
+
+  it('goes back to the Monday when the parameter is another day of the week', () => {
+    expect(weekOfParam('2026-12-10', today)).toBe('2026-12-07')
+  })
+
+  it('ignores what is not a day', () => {
+    expect(weekOfParam('pronto', today)).toBe('2026-11-30')
+    expect(weekOfParam('2026-02-31', today)).toBe('2026-11-30')
+  })
+})
+
+describe('mealDetails', () => {
+  it('says nothing about one serving still to cook', () => {
+    expect(mealDetails({ servings: 1, prepared: false })).toBe('')
+  })
+
+  it('gives the servings when they are not one', () => {
+    expect(mealDetails({ servings: 2, prepared: false })).toBe('2 raciones')
+    expect(mealDetails({ servings: 1.5, prepared: false })).toBe('1,5 raciones')
+  })
+
+  it('says when the meal is already prepared', () => {
+    expect(mealDetails({ servings: 1, prepared: true })).toBe('Ya preparado')
+    expect(mealDetails({ servings: 3, prepared: true })).toBe('3 raciones, ya preparado')
+  })
+})

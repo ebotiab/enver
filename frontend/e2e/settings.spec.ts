@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { mockApi, profile } from './api'
+import { mockApi, profile } from './api.ts'
 
 test('saves the profile, reading decimal commas', async ({ page }) => {
   const api = await mockApi(page)

@@ -1,0 +1,360 @@
+import { expect, test, type Route } from '@playwright/test'
+
+import { emptySummary, mockApi, TODAY } from './api.ts'
+
+function category(id: number, name: string, monthly_budget_cents: number | null) {
+  return { id, name, monthly_budget_cents, position: id - 1, archived: false }
+}
+
+function movement(
+  id: number,
+  day: string,
+  description: string,
+  amount_cents: number,
+  kind = 'expense',
+  category_id: number | null = null,
+) {
+  return { id, day, description, amount_cents, kind, category_id, account: '', source: 'manual' }
+}
+
+function account(id: number, name: string, kind: string, value_cents: number | null, extra = {}) {
+  return {
+    id,
+    name,
+    institution: '',
+    kind,
+    archived: false,
+    value_cents,
+    value_day: value_cents === null ? null : '2026-11-01',
+    approximate: false,
+    ...extra,
+  }
+}
+
+const categories = [
+  category(1, 'Alimentación', 30000),
+  category(2, 'Ocio', 12000),
+  category(3, 'Regalos', null),
+]
+
+// November: 412 € spent of 420 € planned, with food over its own budget.
+const summary = {
+  assets_cents: 3240000,
+  debts_cents: 472000,
+  net_worth_cents: 2768000,
+  history: [
+    { day: '2026-09-01', value_cents: 2610000 },
+    { day: '2026-10-01', value_cents: 2695000 },
+    { day: '2026-11-01', value_cents: 2768000 },
+  ],
+  spending: {
+    month: '2026-11',
+    spent_cents: 41200,
+    income_cents: 190000,
+    budget_cents: 42000,
+    by_category: [
+      { category_id: 1, name: 'Alimentación', spent_cents: 36200, budget_cents: 30000 },
+      { category_id: 2, name: 'Ocio', spent_cents: 2000, budget_cents: 12000 },
+      { category_id: 3, name: 'Regalos', spent_cents: 0, budget_cents: null },
+      { category_id: null, name: 'Sin categoría', spent_cents: 3000, budget_cents: null },
+    ],
+  },
+}
+
+const movements = [
+  movement(5, TODAY, 'Mercadona', 5430, 'expense', 1),
+  movement(4, TODAY, 'Nómina', 190000, 'income'),
+  movement(3, '2026-11-29', 'Fondo indexado', 20000, 'investment'),
+  movement(2, '2026-11-27', 'Jersey devuelto', 2500, 'refund'),
+]
+
+const accounts = [
+  account(1, 'Cuenta corriente', 'cash', 240000, { institution: 'Banco Uno' }),
+  account(2, 'Fondo indexado', 'investment', 2000000, {
+    institution: 'Bróker',
+    value_day: '2026-11-15',
+  }),
+  account(3, 'Piso', 'property', 1000000, { approximate: true }),
+  account(4, 'Préstamo del coche', 'debt', 472000),
+  account(5, 'Cuenta antigua', 'cash', 5000, { archived: true }),
+  account(6, 'Cartera', 'crypto', null),
+]
+
+const everything = {
+  'GET /api/finance/summary': summary,
+  'GET /api/transactions': movements,
+  'GET /api/categories': categories,
+  'GET /api/accounts': accounts,
+}
+
+test('shows what the month spent against its budget and says which category is over', async ({
+  page,
+}) => {
+  await mockApi(page, { 'GET /api/finance/summary': summary, 'GET /api/categories': categories })
+  await page.goto('/dinero')
+  await expect(page.getByRole('heading', { name: 'Noviembre de 2026' })).toBeVisible()
+  await expect(page.getByText('412,00 €')).toBeVisible()
+  await expect(
+    page.getByRole('meter', { name: 'Gastado del presupuesto del mes' }),
+  ).toHaveAttribute('aria-valuenow', '41200')
+  await expect(page.getByText('Quedan 8,00 € de 420 € previstos')).toBeVisible()
+  await expect(page.getByText('1.900,00 €')).toBeVisible()
+
+  await expect(page.getByRole('heading', { name: 'Por categoría' })).toBeVisible()
+  await expect(page.getByRole('meter', { name: 'Gastado en Alimentación' })).toBeVisible()
+  await expect(page.getByText('62,00 € de más sobre 300 € previstos')).toBeVisible()
+  await expect(page.getByText('Quedan 100,00 € de 120 € previstos')).toBeVisible()
+  // Spending without a category has a row; a category with no spending and no budget does not.
+  await expect(page.getByText('Sin categoría')).toBeVisible()
+  await expect(page.getByText('Regalos')).toHaveCount(0)
+  await expect(page.getByText('No hay movimientos anotados en noviembre de 2026.')).toBeVisible()
+})
+
+test('lists the movements by day and opens one to change it', async ({ page }) => {
+  const api = await mockApi(page, everything)
+  await page.goto('/dinero')
+  await expect(page.getByRole('heading', { name: 'Hoy', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Ayer', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /vie 27 nov/i })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Mercadona.*Alimentación.*54,30/ })).toBeVisible()
+  // What comes in carries a plus; an investment is named as such and has none.
+  await expect(page.getByRole('button', { name: /Nómina.*Ingreso.*\+1\.900,00/ })).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: /Jersey devuelto.*Devolución.*\+25,00/ }),
+  ).toBeVisible()
+  const investment = page.getByRole('button', { name: /Fondo indexado.*Inversión.*200,00/ })
+  await expect(investment).toBeVisible()
+  await expect(investment).not.toContainText('+')
+
+  await page.getByRole('button', { name: /Mercadona/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Editar movimiento' })
+  await expect(sheet.getByLabel('Importe')).toHaveValue('54,30')
+  await sheet.getByLabel('Importe').fill('60')
+  await sheet.getByRole('button', { name: 'Guardar' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('PUT /api/transactions/5')).toEqual([
+    {
+      day: TODAY,
+      description: 'Mercadona',
+      amount_cents: 6000,
+      kind: 'expense',
+      category_id: 1,
+      account: '',
+      source: 'manual',
+    },
+  ])
+})
+
+test('records a movement', async ({ page }) => {
+  const api = await mockApi(page, { 'GET /api/categories': categories })
+  await page.goto('/dinero')
+  await page.getByRole('button', { name: 'Anotar movimiento' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Anotar movimiento' })
+  await sheet.getByLabel('Importe').fill('12,50')
+  await sheet.getByLabel('Concepto').fill('Café con Marta')
+  await sheet.getByLabel('Categoría').selectOption('Ocio')
+  await sheet.getByRole('button', { name: 'Anotar', exact: true }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('POST /api/transactions')).toEqual([
+    {
+      day: TODAY,
+      description: 'Café con Marta',
+      amount_cents: 1250,
+      kind: 'expense',
+      category_id: 2,
+      account: '',
+      source: 'manual',
+    },
+  ])
+})
+
+test('asks for another month, keeps it in the URL and comes back', async ({ page }) => {
+  const asked: string[] = []
+  const answer = (json: unknown) => (route: Route) => {
+    const url = new URL(route.request().url())
+    asked.push(`${url.pathname}${url.search}`)
+    return json
+  }
+  await mockApi(page, {
+    'GET /api/finance/summary': answer(emptySummary),
+    'GET /api/transactions': answer([]),
+  })
+  await page.goto('/dinero')
+  await page.getByRole('button', { name: 'Mes anterior' }).click()
+  await expect(page.getByRole('heading', { name: 'Octubre de 2026' })).toBeVisible()
+  await expect(page).toHaveURL(/\/dinero\?mes=2026-10$/)
+  await expect(page.getByText('No hay movimientos anotados en octubre de 2026.')).toBeVisible()
+  expect(asked).toContain('/api/finance/summary?month=2026-10')
+  expect(asked).toContain('/api/transactions?month=2026-10')
+
+  await page.getByRole('button', { name: 'Este mes' }).click()
+  await expect(page.getByRole('heading', { name: 'Noviembre de 2026' })).toBeVisible()
+  await expect(page).toHaveURL(/\/dinero$/)
+  await expect(page.getByRole('button', { name: 'Este mes' })).toHaveCount(0)
+
+  // A link to a month opens on that month.
+  await page.goto('/dinero?mes=2026-02')
+  await expect(page.getByRole('heading', { name: 'Febrero de 2026' })).toBeVisible()
+  expect(asked).toContain('/api/finance/summary?month=2026-02')
+})
+
+test('shows the net worth and the accounts grouped by kind', async ({ page }) => {
+  await mockApi(page, everything)
+  await page.goto('/dinero?v=patrimonio')
+  await expect(page.getByRole('paragraph').filter({ hasText: '27.680 €' })).toBeVisible()
+  await expect(page.getByText('Tienes 32.400 € y debes 4.720 €')).toBeVisible()
+  await expect(page.getByRole('img', { name: /Evolución del patrimonio/ })).toBeVisible()
+  await expect(page.getByText(/Los valores se actualizan a mano/)).toBeVisible()
+  // What you have first, what you owe after it, and the archived accounts last.
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText([
+    'Cuentas y efectivo',
+    'Inversiones',
+    'Cripto',
+    'Inmuebles',
+    'Deudas',
+    'Archivadas',
+  ])
+
+  const group = (name: string) =>
+    page.locator('section').filter({ has: page.getByRole('heading', { name, exact: true }) })
+  await expect(group('Cuentas y efectivo')).toContainText('2.400 €')
+  await expect(
+    group('Inversiones').getByRole('button', {
+      name: /Fondo indexado.*Bróker.*20\.000\s€.*15 nov/,
+    }),
+  ).toBeVisible()
+  await expect(group('Inmuebles').getByRole('button', { name: /Piso/ })).toContainText(
+    'aprox. 10.000 €',
+  )
+  await expect(group('Cripto').getByRole('button', { name: /Cartera/ })).toContainText(
+    'Sin valorar',
+  )
+  await expect(group('Deudas')).toContainText('4.720 €')
+  await expect(group('Archivadas').getByRole('button', { name: /Cuenta antigua/ })).toBeVisible()
+})
+
+test('records what an account is worth today and removes an old value', async ({ page }) => {
+  const api = await mockApi(page, {
+    ...everything,
+    'GET /api/accounts/1/values': [
+      { day: '2026-10-01', value_cents: 231000, approximate: false },
+      { day: '2026-11-01', value_cents: 240000, approximate: true },
+    ],
+  })
+  await page.goto('/dinero?v=patrimonio')
+  await page.getByRole('button', { name: /Cuenta corriente/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Cuenta corriente' })
+  // The past values, newest first.
+  await expect(sheet.getByRole('listitem')).toHaveText([
+    /1 nov.*aprox\. 2\.400,00\s€/,
+    /1 oct.*2\.310,00\s€/,
+  ])
+  await sheet.getByRole('button', { name: 'Eliminar el valor del 1 oct' }).click()
+  expect(api.sent('DELETE /api/accounts/1/values/*')).toHaveLength(0)
+  await sheet.getByRole('button', { name: 'Sí, eliminar' }).click()
+  await expect.poll(() => api.sent('DELETE /api/accounts/1/values/2026-10-01')).toHaveLength(1)
+
+  await sheet.getByLabel('Valor', { exact: true }).fill('2.512,30')
+  await sheet.getByLabel('Es aproximado').check()
+  await sheet.getByRole('button', { name: 'Guardar valor' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent(`PUT /api/accounts/1/values/${TODAY}`)).toEqual([
+    { value_cents: 251230, approximate: true },
+  ])
+})
+
+test('archives an account from its sheet', async ({ page }) => {
+  const api = await mockApi(page, everything)
+  await page.goto('/dinero?v=patrimonio')
+  await page.getByRole('button', { name: /Préstamo del coche/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Préstamo del coche' })
+  await expect(sheet.getByLabel('Lo que debes')).toBeVisible()
+  await sheet.getByLabel('Archivada').check()
+  await sheet.getByRole('button', { name: 'Guardar cuenta' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('PUT /api/accounts/4')).toEqual([
+    { name: 'Préstamo del coche', institution: '', kind: 'debt', archived: true },
+  ])
+})
+
+test('adds an account with what it is worth today', async ({ page }) => {
+  const api = await mockApi(page)
+  await page.goto('/dinero?v=patrimonio')
+  await expect(page.getByText(/Todavía no tienes cuentas/)).toBeVisible()
+  await page.getByRole('button', { name: 'Añadir cuenta' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Nueva cuenta' })
+  await sheet.getByLabel('Nombre').fill('Hucha')
+  await sheet.getByLabel('Entidad').fill('Casa')
+  await sheet.getByLabel('Valor de hoy').fill('150')
+  await sheet.getByRole('button', { name: 'Añadir cuenta' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('POST /api/accounts')).toEqual([
+    { name: 'Hucha', institution: 'Casa', kind: 'cash', archived: false },
+  ])
+  // The mocked API gives every new row the id 999.
+  expect(api.sent(`PUT /api/accounts/999/values/${TODAY}`)).toEqual([
+    { value_cents: 15000, approximate: false },
+  ])
+})
+
+test('changes the budget of a category', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/categories': [...categories, { ...category(4, 'Tabaco', 5000), archived: true }],
+  })
+  await page.goto('/dinero?v=presupuesto')
+  // The total leaves the archived category out.
+  await expect(page.getByText('Total al mes')).toBeVisible()
+  await expect(page.getByText('420 €', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Regalos.*Sin presupuesto/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Archivadas' })).toBeVisible()
+
+  await page.getByRole('button', { name: /Ocio/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Editar categoría' })
+  await expect(sheet.getByLabel('Presupuesto al mes')).toHaveValue('120,00')
+  await sheet.getByLabel('Presupuesto al mes').fill('150')
+  await sheet.getByRole('button', { name: 'Guardar' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('PUT /api/categories/2')).toEqual([
+    { name: 'Ocio', monthly_budget_cents: 15000, position: 1, archived: false },
+  ])
+})
+
+test('adds a category after the others and says when its name is taken', async ({ page }) => {
+  await mockApi(page, { 'GET /api/categories': categories })
+  // The API refuses a repeated name with a 409.
+  const sent: unknown[] = []
+  await page.route('**/api/categories', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    sent.push(route.request().postDataJSON())
+    return route.fulfill({
+      status: 409,
+      json: { detail: 'There is already a category with that name.' },
+    })
+  })
+  await page.goto('/dinero?v=presupuesto')
+  await page.getByRole('button', { name: 'Nueva categoría' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Nueva categoría' })
+  await sheet.getByLabel('Nombre').fill('ocio')
+  await sheet.getByRole('button', { name: 'Añadir categoría' }).click()
+  await expect(sheet.getByRole('alert')).toHaveText('Ya hay una categoría con ese nombre.')
+  await expect(sheet).toBeVisible()
+  expect(sent).toEqual([{ name: 'ocio', monthly_budget_cents: null, position: 3, archived: false }])
+})
+
+test('fits a phone 375 px wide', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 })
+  await mockApi(page, everything)
+  const views = [
+    // The longest month name, with the button back to this month beside it.
+    { url: '/dinero?mes=2026-09', shows: page.getByRole('heading', { name: 'Movimientos' }) },
+    { url: '/dinero?v=patrimonio', shows: page.getByRole('heading', { name: 'Deudas' }) },
+    { url: '/dinero?v=presupuesto', shows: page.getByText('Total al mes') },
+  ]
+  for (const view of views) {
+    await page.goto(view.url)
+    await expect(view.shows).toBeVisible()
+    // Nothing may stick out of the screen: the page must not scroll sideways.
+    const width = await page.evaluate<number>('document.documentElement.scrollWidth')
+    expect(width).toBeLessThanOrEqual(375)
+  }
+})

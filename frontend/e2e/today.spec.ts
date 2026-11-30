@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { emptyToday, mockApi, TODAY } from './api'
+import { emptyToday, mockApi, TODAY } from './api.ts'
 
 const event = {
   id: 1,

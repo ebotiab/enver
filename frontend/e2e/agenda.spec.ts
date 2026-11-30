@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { mockApi, TODAY } from './api'
+import { mockApi, TODAY } from './api.ts'
 
 function task(id: number, title: string, due_on: string | null) {
   return { id, title, notes: '', due_on, done: false, done_at: null }

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { mockApi, user } from './api'
+import { mockApi, user } from './api.ts'
 
 // The test answers /api itself: it checks the form and what it shows. The sign-in rules
 // (passwords, cookies, attempts) are pytest's job, in backend/tests/test_auth.py.

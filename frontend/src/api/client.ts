@@ -5,11 +5,13 @@ import createFetchClient from 'openapi-fetch'
 import createQueryClient from 'openapi-react-query'
 
 import { toast } from '../ui/toast'
+import { statusInErrors, statusOf } from './errors'
 import type { components, paths } from './schema'
 
 // Same origin everywhere: in development Vite proxies /api to the local API, and in production
 // Vercel routes /api to the API (vercel.json). No CORS, no API URL in the bundle.
 export const api = createFetchClient<paths>()
+api.use(statusInErrors)
 
 /**
  * The same client as React hooks (TanStack Query), typed from the schema:
@@ -24,13 +26,16 @@ export const $api = createQueryClient(api)
  * One cache for the app. Every successful change refetches what is on screen: the areas feed
  * each other (a meal changes the shopping list, a workout changes today), and the data is small,
  * so "refetch everything visible" is simpler and safer than tracking who depends on whom.
- * A failed change says so once, here, instead of in every form.
+ * A failed change says so once, here, instead of in every form; a conflict (409: a repeated name)
+ * is the exception, because the form that caused it words it better (`statusOf`, api/errors.ts).
  */
 export const queryClient: QueryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 15_000, retry: 1 } },
   mutationCache: new MutationCache({
     onSuccess: () => queryClient.invalidateQueries(),
-    onError: () => toast('No se ha podido guardar. Inténtalo de nuevo.'),
+    onError: (error) => {
+      if (statusOf(error) !== 409) toast('No se ha podido guardar. Inténtalo de nuevo.')
+    },
   }),
 })
 

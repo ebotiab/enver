@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest'
+
+import type { Category, Transaction } from '../../api/client'
+import {
+  budgetStanding,
+  categoryRows,
+  formatBudget,
+  monthFromParam,
+  movementAmount,
+  movementDetail,
+  movementEffect,
+  movementsByDay,
+} from './month'
+
+// Intl separates the amount from the symbol with a no-break space.
+const plain = (text: string) => text.replace(/ /g, ' ')
+
+function movement(id: number, day: string, extra: Partial<Transaction> = {}): Transaction {
+  return {
+    id,
+    day,
+    description: `Movimiento ${id}`,
+    amount_cents: 1250,
+    kind: 'expense',
+    category_id: null,
+    account: '',
+    source: 'manual',
+    ...extra,
+  }
+}
+
+const food: Category = {
+  id: 1,
+  name: 'Alimentación',
+  monthly_budget_cents: 30000,
+  position: 0,
+  archived: false,
+}
+
+describe('the month in the URL', () => {
+  it('is the current month unless the URL names another', () => {
+    expect(monthFromParam(null, '2026-11')).toBe('2026-11')
+    expect(monthFromParam('2026-10', '2026-11')).toBe('2026-10')
+    expect(monthFromParam('2026-13', '2026-11')).toBe('2026-11')
+    expect(monthFromParam('octubre', '2026-11')).toBe('2026-11')
+  })
+})
+
+describe('spending against a budget', () => {
+  it('writes a round budget without cents', () => {
+    expect(plain(formatBudget(120000, 'EUR'))).toBe('1.200 €')
+    expect(plain(formatBudget(120050, 'EUR'))).toBe('1.200,50 €')
+  })
+
+  it('says what is left while within the budget', () => {
+    expect(plain(budgetStanding(84230, 120000, 'EUR'))).toBe('Quedan 357,70 € de 1.200 € previstos')
+    expect(plain(budgetStanding(30000, 30000, 'EUR'))).toBe('Quedan 0,00 € de 300 € previstos')
+  })
+
+  it('says by how much it is over', () => {
+    expect(plain(budgetStanding(36200, 30000, 'EUR'))).toBe('62,00 € de más sobre 300 € previstos')
+  })
+
+  it('keeps the categories with spending or with a budget', () => {
+    const rows = categoryRows([
+      { category_id: 1, name: 'Alimentación', spent_cents: 36200, budget_cents: 30000 },
+      { category_id: 2, name: 'Ocio', spent_cents: 0, budget_cents: 8000 },
+      { category_id: 3, name: 'Regalos', spent_cents: 0, budget_cents: null },
+      { category_id: null, name: 'Sin categoría', spent_cents: 900, budget_cents: null },
+    ])
+    expect(rows.map((row) => row.name)).toEqual(['Alimentación', 'Ocio', 'Sin categoría'])
+  })
+})
+
+describe('the movements of a month', () => {
+  it('groups them by day, newest day first, keeping the order within a day', () => {
+    const days = movementsByDay([
+      movement(4, '2026-11-30'),
+      movement(1, '2026-11-12'),
+      movement(3, '2026-11-30'),
+      movement(2, '2026-11-28'),
+    ])
+    expect(days.map((group) => [group.day, group.movements.map((item) => item.id)])).toEqual([
+      ['2026-11-30', [4, 3]],
+      ['2026-11-28', [2]],
+      ['2026-11-12', [1]],
+    ])
+  })
+
+  it('counts only expenses as spending', () => {
+    expect(movementEffect('expense')).toBe('spent')
+    expect(movementEffect('income')).toBe('received')
+    expect(movementEffect('refund')).toBe('received')
+    expect(movementEffect('investment')).toBe('moved')
+    expect(movementEffect('withdrawal')).toBe('moved')
+    expect(movementEffect('transfer')).toBe('moved')
+  })
+
+  it('names an expense by its category and anything else by its kind', () => {
+    const categories = [food]
+    expect(movementDetail(movement(1, '2026-11-30', { category_id: 1 }), categories)).toBe(
+      'Alimentación',
+    )
+    expect(movementDetail(movement(2, '2026-11-30'), categories)).toBe('Sin categoría')
+    expect(movementDetail(movement(3, '2026-11-30', { kind: 'income' }), categories)).toBe(
+      'Ingreso',
+    )
+    expect(movementDetail(movement(4, '2026-11-30', { kind: 'transfer' }), categories)).toBe(
+      'Traspaso',
+    )
+    expect(
+      movementDetail(movement(5, '2026-11-30', { kind: 'refund', category_id: 1 }), categories),
+    ).toBe('Devolución, Alimentación')
+  })
+
+  it('puts a plus before what comes in', () => {
+    expect(plain(movementAmount(movement(1, '2026-11-30'), 'EUR'))).toBe('12,50 €')
+    expect(plain(movementAmount(movement(2, '2026-11-30', { kind: 'income' }), 'EUR'))).toBe(
+      '+12,50 €',
+    )
+    expect(plain(movementAmount(movement(3, '2026-11-30', { kind: 'refund' }), 'EUR'))).toBe(
+      '+12,50 €',
+    )
+    expect(plain(movementAmount(movement(4, '2026-11-30', { kind: 'investment' }), 'EUR'))).toBe(
+      '12,50 €',
+    )
+  })
+})

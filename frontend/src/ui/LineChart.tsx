@@ -32,7 +32,7 @@ export function LineChart({ points, label, format, target }: Props) {
   return (
     <figure>
       <div className="flex gap-2">
-        <div className="flex flex-col justify-between py-1 text-right text-xs text-ink-faint">
+        <div className="flex shrink-0 flex-col justify-between py-1 text-right text-xs whitespace-nowrap text-ink-faint">
           <span>{format(max)}</span>
           <span>{format(min)}</span>
         </div>
@@ -41,7 +41,7 @@ export function LineChart({ points, label, format, target }: Props) {
           role="img"
           aria-label={`${label}: de ${format(first.value)} a ${format(last.value)}`}
           preserveAspectRatio="none"
-          className="h-32 w-full overflow-visible"
+          className="h-32 min-w-0 flex-1 overflow-visible"
         >
           <line x1={PAD} x2={WIDTH - PAD} y1={y(min)} y2={y(min)} className="stroke-line" />
           <line x1={PAD} x2={WIDTH - PAD} y1={y(max)} y2={y(max)} className="stroke-line" />
@@ -67,7 +67,7 @@ export function LineChart({ points, label, format, target }: Props) {
           <circle cx={x(points.length - 1)} cy={y(last.value)} r={4} className="fill-accent" />
         </svg>
       </div>
-      <figcaption className="mt-1 flex justify-between pl-10 text-xs text-ink-faint">
+      <figcaption className="mt-1 flex justify-between text-xs text-ink-faint">
         <span>{first.label}</span>
         <span>{last.label}</span>
       </figcaption>
