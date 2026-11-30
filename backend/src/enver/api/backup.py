@@ -19,6 +19,7 @@ from .agenda import EventInput
 from .common import fetch_id, first_day
 from .deps import ConnectionDep
 from .finance import AccountInput, Category, TransactionInput, Valuation
+from .flat import FlatItemInput
 from .goals import SavingsGoalInput
 from .meals import MealInput, PantryItemInput, Recipe, Slot
 from .notes import NoteInput
@@ -88,6 +89,7 @@ class Backup(BaseModel):
     planned_incomes: list[PlannedIncomeInput] = Field(default_factory=list)
     savings_goals: list[SavingsGoalInput] = Field(default_factory=list)
     notes: list[NoteInput] = Field(default_factory=list)
+    flat_items: list[FlatItemInput] = Field(default_factory=list)
 
 
 class ImportResult(BaseModel):
@@ -245,6 +247,10 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
             """,
             user_id,
         )
+        flat_items = await conn.fetch(
+            "SELECT title, notes, status, scope FROM flat_items WHERE user_id = $1 ORDER BY id",
+            user_id,
+        )
         notes = await conn.fetch(
             "SELECT slug, title, body FROM context_notes WHERE user_id = $1 ORDER BY slug",
             user_id,
@@ -271,6 +277,7 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
             "planned_incomes": [dict(row) for row in planned_incomes],
             "savings_goals": [dict(row) for row in savings_goals],
             "notes": [dict(row) for row in notes],
+            "flat_items": [dict(row) for row in flat_items],
         }
     )
 
@@ -313,6 +320,7 @@ async def wipe_user_data(conn: asyncpg.Connection, user_id: int) -> None:
         "DELETE FROM categories WHERE user_id = $1",
         "DELETE FROM accounts WHERE user_id = $1",
         "DELETE FROM context_notes WHERE user_id = $1",
+        "DELETE FROM flat_items WHERE user_id = $1",
     ):
         await conn.execute(statement, user_id)
 
@@ -640,6 +648,10 @@ async def import_user(
             """,
             [(user_id, n.slug, n.title, n.body) for n in backup.notes],
         )
+        await conn.executemany(
+            "INSERT INTO flat_items (user_id, title, notes, status, scope) VALUES ($1, $2, $3, $4, $5)",
+            [(user_id, i.title, i.notes, i.status, i.scope) for i in backup.flat_items],
+        )
     return {
         "tasks": len(backup.tasks),
         "events": len(backup.events),
@@ -658,6 +670,7 @@ async def import_user(
         "planned_incomes": len(backup.planned_incomes),
         "savings_goals": len(backup.savings_goals),
         "notes": len(backup.notes),
+        "flat_items": len(backup.flat_items),
     }
 
 

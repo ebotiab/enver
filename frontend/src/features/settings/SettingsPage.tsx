@@ -154,7 +154,7 @@ function Modules({ profile }: { profile: Profile }) {
       <Panel className="px-4 py-3">
         <CheckField
           label="Gastos compartidos del piso"
-          hint="Reparte un gasto a partes iguales entre quienes vivís juntos: solo tu parte cuenta como gasto, y en Dinero ves lo que te deben y lo que debes."
+          hint="Reparte un gasto a partes iguales entre quienes vivís juntos: solo tu parte cuenta como gasto, y en Dinero ves lo que te deben, lo que debes y la lista de cosas del piso."
           checked={sharing}
           disabled={save.isPending}
           onChange={(event) => {
