@@ -51,7 +51,8 @@ export const emptySummary = {
   },
 }
 
-type Answer = unknown | ((route: Route) => unknown)
+/** The JSON to answer with, or a function of the request's route that returns it. */
+type Answer = unknown
 
 /** Answers by `METHOD /path` (no query string); `*` in a path matches one segment. */
 type Answers = Record<string, Answer>
