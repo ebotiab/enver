@@ -3491,6 +3491,194 @@
         }
       }
     },
+    "/api/fixed-expenses": {
+      "get": {
+        "tags": [
+          "plan"
+        ],
+        "summary": "List Fixed Expenses",
+        "description": "Fixed expenses and subscriptions, by name.",
+        "operationId": "list_fixed_expenses_api_fixed_expenses_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FixedExpense"
+                  },
+                  "type": "array",
+                  "title": "Response List Fixed Expenses Api Fixed Expenses Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "plan"
+        ],
+        "summary": "Create Fixed Expense",
+        "description": "Add a fixed expense or a subscription. It is planned, never spent: record the movement.",
+        "operationId": "create_fixed_expense_api_fixed_expenses_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FixedExpenseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixedExpense"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
+    "/api/fixed-expenses/{expense_id}": {
+      "put": {
+        "tags": [
+          "plan"
+        ],
+        "summary": "Update Fixed Expense",
+        "operationId": "update_fixed_expense_api_fixed_expenses__expense_id__put",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "expense_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Expense Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FixedExpenseInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixedExpense"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "plan"
+        ],
+        "summary": "Delete Fixed Expense",
+        "description": "Delete a fixed expense. The movements already recorded for it stay.",
+        "operationId": "delete_fixed_expense_api_fixed_expenses__expense_id__delete",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "expense_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Expense Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/notes": {
       "get": {
         "tags": [
@@ -4228,6 +4416,13 @@
             "type": "array",
             "title": "Transactions"
           },
+          "fixed_expenses": {
+            "items": {
+              "$ref": "#/components/schemas/FixedExpenseInput"
+            },
+            "type": "array",
+            "title": "Fixed Expenses"
+          },
           "notes": {
             "items": {
               "$ref": "#/components/schemas/NoteInput"
@@ -4636,6 +4831,143 @@
           "spending"
         ],
         "title": "FinanceSummary"
+      },
+      "FixedExpense": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "amount_cents": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Amount Cents"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "monthly",
+              "yearly"
+            ],
+            "title": "Frequency",
+            "default": "monthly"
+          },
+          "start_month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "Start Month",
+            "examples": [
+              "2026-11"
+            ]
+          },
+          "end_month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                "examples": [
+                  "2026-11"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Month"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "amount_cents",
+          "start_month",
+          "id"
+        ],
+        "title": "FixedExpense"
+      },
+      "FixedExpenseInput": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "amount_cents": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Amount Cents"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "monthly",
+              "yearly"
+            ],
+            "title": "Frequency",
+            "default": "monthly"
+          },
+          "start_month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "Start Month",
+            "examples": [
+              "2026-11"
+            ]
+          },
+          "end_month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                "examples": [
+                  "2026-11"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Month"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "amount_cents",
+          "start_month"
+        ],
+        "title": "FixedExpenseInput"
       },
       "HTTPValidationError": {
         "properties": {
@@ -5263,6 +5595,17 @@
             },
             "type": "array",
             "title": "By Category"
+          },
+          "planned": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedExpense"
+            },
+            "type": "array",
+            "title": "Planned"
+          },
+          "planned_cents": {
+            "type": "integer",
+            "title": "Planned Cents"
           }
         },
         "type": "object",
@@ -5271,7 +5614,9 @@
           "spent_cents",
           "income_cents",
           "budget_cents",
-          "by_category"
+          "by_category",
+          "planned",
+          "planned_cents"
         ],
         "title": "MonthSpending"
       },
@@ -5486,6 +5831,51 @@
           "new_password"
         ],
         "title": "PasswordChange"
+      },
+      "PlannedExpense": {
+        "properties": {
+          "fixed_expense_id": {
+            "type": "integer",
+            "title": "Fixed Expense Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "amount_cents": {
+            "type": "integer",
+            "title": "Amount Cents"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "monthly",
+              "yearly"
+            ],
+            "title": "Frequency"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fixed_expense_id",
+          "name",
+          "amount_cents",
+          "category_id",
+          "frequency"
+        ],
+        "title": "PlannedExpense",
+        "description": "A fixed expense in a month it falls in: expected, not spent."
       },
       "Profile": {
         "properties": {

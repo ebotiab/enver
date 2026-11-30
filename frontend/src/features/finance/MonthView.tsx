@@ -1,10 +1,16 @@
-// Mes: what was spent in one month against its budgets, category by category, and every
-// movement of the month by day.
+// Mes: what was spent in one month against its budgets, category by category, what is planned
+// for it (fixed expenses and subscriptions), and every movement of the month by day.
 import { ChevronLeft, ChevronRight, Plus, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 
-import { $api, type Category, type FinanceSummary, type Transaction } from '../../api/client'
+import {
+  $api,
+  type Category,
+  type FinanceSummary,
+  type PlannedExpense,
+  type Transaction,
+} from '../../api/client'
 import { useCurrency } from '../../app/session'
 import { cx } from '../../lib/cx'
 import { addMonths, formatMonth, formatRelativeDay, monthOf, today } from '../../lib/dates'
@@ -21,6 +27,7 @@ import {
   movementDetail,
   movementEffect,
   movementsByDay,
+  plannedDetail,
 } from './month'
 import { ImportForm } from './ImportForm'
 import { TransactionForm } from './TransactionForm'
@@ -86,7 +93,7 @@ export function MonthView() {
         // On a wide screen the movements take the main column and the summary sits beside them.
         <div className="grid gap-x-12 lg:grid-cols-[minmax(0,1fr)_21rem]">
           <div className="lg:col-start-2 lg:row-start-1">
-            <Spending spending={summary.data.spending} />
+            <Spending spending={summary.data.spending} categories={categories.data} />
           </div>
           <div className="mt-8 lg:col-start-1 lg:row-start-1 lg:mt-0">
             <Movements
@@ -122,7 +129,13 @@ export function MonthView() {
 
 // Spent, against the budget ---------------------------------------------------------------------
 
-function Spending({ spending }: { spending: FinanceSummary['spending'] }) {
+function Spending({
+  spending,
+  categories,
+}: {
+  spending: FinanceSummary['spending']
+  categories: readonly Category[]
+}) {
   const currency = useCurrency()
   const { spent_cents: spent, budget_cents: budget } = spending
   const rows = categoryRows(spending.by_category)
@@ -176,7 +189,58 @@ function Spending({ spending }: { spending: FinanceSummary['spending'] }) {
           </Panel>
         </Section>
       )}
+
+      {spending.planned.length > 0 && (
+        <Planned
+          planned={spending.planned}
+          total={spending.planned_cents}
+          categories={categories}
+          currency={currency}
+        />
+      )}
     </>
+  )
+}
+
+/** The fixed expenses that fall in the month: expected, not spent until there is a movement. */
+function Planned({
+  planned,
+  total,
+  categories,
+  currency,
+}: {
+  planned: PlannedExpense[]
+  total: number
+  categories: readonly Category[]
+  currency: string
+}) {
+  return (
+    <Section title="Previsto">
+      <p className="mb-3 text-sm text-ink-soft">
+        Gastos fijos y suscripciones de este mes. No cuentan como gastado hasta que anotas el
+        movimiento.
+      </p>
+      <Panel className="divide-y divide-line">
+        {planned.map((expense) => (
+          <p
+            key={expense.fixed_expense_id}
+            className="flex items-baseline justify-between gap-3 px-4 py-3"
+          >
+            <span className="min-w-0">
+              <span className="block font-medium">{expense.name}</span>
+              <span className="block text-sm text-ink-soft">
+                {plannedDetail(expense, categories)}
+              </span>
+            </span>
+            <span className="shrink-0">{formatMoney(expense.amount_cents, currency)}</span>
+          </p>
+        ))}
+        <p className="flex items-baseline justify-between gap-3 px-4 py-3 font-semibold">
+          <span>Total previsto</span>
+          <span>{formatMoney(total, currency)}</span>
+        </p>
+      </Panel>
+    </Section>
   )
 }
 

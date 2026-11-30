@@ -58,8 +58,32 @@ const summary = {
       { category_id: 3, name: 'Regalos', spent_cents: 0, budget_cents: null },
       { category_id: null, name: 'Sin categoría', spent_cents: 3000, budget_cents: null },
     ],
+    planned: [],
+    planned_cents: 0,
   },
 }
+
+function fixedExpense(id: number, name: string, amount_cents: number, extra = {}) {
+  return {
+    id,
+    name,
+    amount_cents,
+    category_id: null,
+    frequency: 'monthly',
+    start_month: '2026-01',
+    end_month: null,
+    ...extra,
+  }
+}
+
+const fixedExpenses = [
+  fixedExpense(7, 'Gimnasio', 3500, { category_id: 2 }),
+  fixedExpense(8, 'Seguro del coche', 38000, {
+    frequency: 'yearly',
+    start_month: '2026-03',
+    end_month: '2028-03',
+  }),
+]
 
 const movements = [
   movement(5, TODAY, 'Mercadona', 5430, 'expense', 1),
@@ -85,6 +109,7 @@ const everything = {
   'GET /api/transactions': movements,
   'GET /api/categories': categories,
   'GET /api/accounts': accounts,
+  'GET /api/fixed-expenses': fixedExpenses,
 }
 
 test('shows what the month spent against its budget and says which category is over', async ({
@@ -342,6 +367,140 @@ test('adds a category after the others and says when its name is taken', async (
   expect(sent).toEqual([{ name: 'ocio', monthly_budget_cents: null, position: 3, archived: false }])
 })
 
+// Fixed expenses and subscriptions -------------------------------------------------------------
+
+test('shows the fixed expenses planned for the month apart from what was spent', async ({
+  page,
+}) => {
+  const planned = [
+    {
+      fixed_expense_id: 7,
+      name: 'Gimnasio',
+      amount_cents: 3500,
+      category_id: 2,
+      frequency: 'monthly',
+    },
+    {
+      fixed_expense_id: 9,
+      name: 'Dominio web',
+      amount_cents: 1500,
+      category_id: null,
+      frequency: 'yearly',
+    },
+  ]
+  await mockApi(page, {
+    'GET /api/finance/summary': {
+      ...summary,
+      spending: { ...emptySummary.spending, planned, planned_cents: 5000 },
+    },
+    'GET /api/categories': categories,
+  })
+  await page.goto('/dinero')
+  // Planned is not spent: the month has spent nothing.
+  const spent = page.getByText('Gastado', { exact: true }).locator('xpath=following-sibling::p[1]')
+  await expect(spent).toHaveText(/^0,00\s€$/)
+  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Previsto' }) })
+  await expect(section.getByText(/No cuentan como gastado hasta que anotas/)).toBeVisible()
+  await expect(section.getByText(/^Gimnasio\s*Ocio\s*35,00\s€$/)).toBeVisible()
+  await expect(section.getByText(/^Dominio web\s*Sin categoría · anual\s*15,00\s€$/)).toBeVisible()
+  await expect(section.getByText(/^Total previsto\s*50,00\s€$/)).toBeVisible()
+})
+
+test('a month with nothing planned shows no planned section', async ({ page }) => {
+  await mockApi(page, { 'GET /api/finance/summary': summary, 'GET /api/categories': categories })
+  await page.goto('/dinero')
+  await expect(page.getByRole('heading', { name: 'Por categoría' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Previsto' })).toHaveCount(0)
+})
+
+test('lists the fixed expenses in the budget and adds one', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/categories': categories,
+    'GET /api/fixed-expenses': [],
+  })
+  await page.goto('/dinero?v=presupuesto')
+  await expect(page.getByText('Todavía no tienes gastos fijos ni suscripciones.')).toBeVisible()
+  api.answer('GET /api/fixed-expenses', fixedExpenses)
+
+  await page.getByRole('button', { name: 'Nuevo gasto fijo' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Nuevo gasto fijo' })
+  // It starts this month, with no end.
+  await expect(sheet.getByLabel('Primer mes')).toHaveValue('2026-11')
+  await expect(sheet.getByLabel('Último mes')).toHaveValue('')
+  await sheet.getByLabel('Nombre').fill('Gimnasio')
+  await sheet.getByLabel('Importe').fill('35')
+  await sheet.getByLabel('Categoría').selectOption('Ocio')
+  await sheet.getByRole('button', { name: 'Añadir gasto fijo' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('POST /api/fixed-expenses')).toEqual([
+    {
+      name: 'Gimnasio',
+      amount_cents: 3500,
+      category_id: 2,
+      frequency: 'monthly',
+      start_month: '2026-11',
+      end_month: null,
+    },
+  ])
+
+  // The list says how often each one falls and from when.
+  await expect(
+    page.getByRole('button', { name: /Gimnasio.*Cada mes desde enero de 2026 · Ocio.*35/ }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: /Seguro del coche.*Cada año en marzo, de 2026 a 2028.*380/ }),
+  ).toBeVisible()
+})
+
+test('changes a fixed expense to yearly with a last month that is not before the first', async ({
+  page,
+}) => {
+  const api = await mockApi(page, {
+    'GET /api/categories': categories,
+    'GET /api/fixed-expenses': fixedExpenses,
+  })
+  await page.goto('/dinero?v=presupuesto')
+  await page.getByRole('button', { name: /Gimnasio/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Editar gasto fijo' })
+  await expect(sheet.getByLabel('Importe')).toHaveValue('35,00')
+  await sheet.getByLabel('Se paga').selectOption('Cada año')
+  await sheet.getByLabel('Primer mes').fill('2026-09')
+  await sheet.getByLabel('Último mes').fill('2026-08')
+  await sheet.getByRole('button', { name: 'Guardar' }).click()
+  await expect(sheet.getByRole('alert')).toHaveText(
+    'El último mes no puede ser anterior al primero.',
+  )
+  expect(api.sent('PUT /api/fixed-expenses/7')).toEqual([])
+
+  await sheet.getByLabel('Último mes').fill('2028-09')
+  await sheet.getByRole('button', { name: 'Guardar' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('PUT /api/fixed-expenses/7')).toEqual([
+    {
+      name: 'Gimnasio',
+      amount_cents: 3500,
+      category_id: 2,
+      frequency: 'yearly',
+      start_month: '2026-09',
+      end_month: '2028-09',
+    },
+  ])
+})
+
+test('deletes a fixed expense', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/categories': categories,
+    'GET /api/fixed-expenses': fixedExpenses,
+  })
+  await page.goto('/dinero?v=presupuesto')
+  await page.getByRole('button', { name: /Seguro del coche/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Editar gasto fijo' })
+  await sheet.getByRole('button', { name: 'Eliminar' }).click()
+  await sheet.getByRole('button', { name: 'Sí, eliminar' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('DELETE /api/fixed-expenses/8')).toHaveLength(1)
+})
+
 test('fits a phone 375 px wide', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 700 })
   await mockApi(page, everything)
@@ -357,6 +516,14 @@ test('fits a phone 375 px wide', async ({ page }) => {
     // Nothing may stick out of the screen: the page must not scroll sideways.
     const width = await page.evaluate<number>('document.documentElement.scrollWidth')
     expect(width).toBeLessThanOrEqual(375)
+  }
+  // The fixed expense form, with its two month pickers, stays inside the sheet.
+  await page.getByRole('button', { name: /Seguro del coche/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Editar gasto fijo' })
+  const sheetBox = await sheet.boundingBox()
+  for (const label of ['Primer mes', 'Último mes']) {
+    const box = await sheet.getByLabel(label).boundingBox()
+    expect(box!.x + box!.width).toBeLessThanOrEqual(sheetBox!.x + sheetBox!.width)
   }
 })
 

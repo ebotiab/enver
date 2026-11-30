@@ -10,6 +10,7 @@ import {
   movementDetail,
   movementEffect,
   movementsByDay,
+  plannedDetail,
 } from './month'
 
 // Intl separates the amount from the symbol with a no-break space.
@@ -123,6 +124,24 @@ describe('the movements of a month', () => {
     )
     expect(plain(movementAmount(movement(4, '2026-11-30', { kind: 'investment' }), 'EUR'))).toBe(
       '12,50 €',
+    )
+  })
+})
+
+describe('plannedDetail', () => {
+  const categories = [
+    { id: 4, name: 'Suscripciones', monthly_budget_cents: null, position: 0, archived: false },
+  ] satisfies Category[]
+
+  it('names the category, and says when it is yearly', () => {
+    expect(plannedDetail({ category_id: 4, frequency: 'monthly' }, categories)).toBe(
+      'Suscripciones',
+    )
+    expect(plannedDetail({ category_id: 4, frequency: 'yearly' }, categories)).toBe(
+      'Suscripciones · anual',
+    )
+    expect(plannedDetail({ category_id: null, frequency: 'monthly' }, categories)).toBe(
+      'Sin categoría',
     )
   })
 })

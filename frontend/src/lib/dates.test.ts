@@ -6,6 +6,7 @@ import {
   formatLongDay,
   formatMoment,
   formatMonth,
+  formatMonthName,
   formatRelativeDay,
   formatTime,
   formatWeek,
@@ -40,6 +41,7 @@ describe('dates', () => {
   it('writes days the way people say them in Spanish', () => {
     expect(formatLongDay('2026-11-30')).toBe('Lunes, 30 de noviembre')
     expect(formatMonth('2026-11')).toBe('Noviembre de 2026')
+    expect(formatMonthName('2026-03')).toBe('marzo')
     expect(formatWeek('2026-11-30')).toBe('Semana del 30 nov al 6 dic')
     expect(formatTime('14:05:00')).toBe('14:05')
   })

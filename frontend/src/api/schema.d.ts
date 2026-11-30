@@ -874,6 +874,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fixed-expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Fixed Expenses
+         * @description Fixed expenses and subscriptions, by name.
+         */
+        get: operations["list_fixed_expenses_api_fixed_expenses_get"];
+        put?: never;
+        /**
+         * Create Fixed Expense
+         * @description Add a fixed expense or a subscription. It is planned, never spent: record the movement.
+         */
+        post: operations["create_fixed_expense_api_fixed_expenses_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/fixed-expenses/{expense_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Fixed Expense */
+        put: operations["update_fixed_expense_api_fixed_expenses__expense_id__put"];
+        post?: never;
+        /**
+         * Delete Fixed Expense
+         * @description Delete a fixed expense. The movements already recorded for it stay.
+         */
+        delete: operations["delete_fixed_expense_api_fixed_expenses__expense_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notes": {
         parameters: {
             query?: never;
@@ -1130,6 +1175,8 @@ export interface components {
             categories?: components["schemas"]["Category"][];
             /** Transactions */
             transactions?: components["schemas"]["TransactionInput"][];
+            /** Fixed Expenses */
+            fixed_expenses?: components["schemas"]["FixedExpenseInput"][];
             /** Notes */
             notes?: components["schemas"]["NoteInput"][];
         };
@@ -1281,6 +1328,52 @@ export interface components {
             /** History */
             history: components["schemas"]["NetWorthPoint"][];
             spending: components["schemas"]["MonthSpending"];
+        };
+        /** FixedExpense */
+        FixedExpense: {
+            /** Name */
+            name: string;
+            /** Amount Cents */
+            amount_cents: number;
+            /** Category Id */
+            category_id?: number | null;
+            /**
+             * Frequency
+             * @default monthly
+             * @enum {string}
+             */
+            frequency: "monthly" | "yearly";
+            /**
+             * Start Month
+             * @example 2026-11
+             */
+            start_month: string;
+            /** End Month */
+            end_month?: string | null;
+            /** Id */
+            id: number;
+        };
+        /** FixedExpenseInput */
+        FixedExpenseInput: {
+            /** Name */
+            name: string;
+            /** Amount Cents */
+            amount_cents: number;
+            /** Category Id */
+            category_id?: number | null;
+            /**
+             * Frequency
+             * @default monthly
+             * @enum {string}
+             */
+            frequency: "monthly" | "yearly";
+            /**
+             * Start Month
+             * @example 2026-11
+             */
+            start_month: string;
+            /** End Month */
+            end_month?: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1547,6 +1640,10 @@ export interface components {
             budget_cents: number | null;
             /** By Category */
             by_category: components["schemas"]["CategorySpending"][];
+            /** Planned */
+            planned: components["schemas"]["PlannedExpense"][];
+            /** Planned Cents */
+            planned_cents: number;
         };
         /** NetWorthPoint */
         NetWorthPoint: {
@@ -1643,6 +1740,25 @@ export interface components {
             current_password: string;
             /** New Password */
             new_password: string;
+        };
+        /**
+         * PlannedExpense
+         * @description A fixed expense in a month it falls in: expected, not spent.
+         */
+        PlannedExpense: {
+            /** Fixed Expense Id */
+            fixed_expense_id: number;
+            /** Name */
+            name: string;
+            /** Amount Cents */
+            amount_cents: number;
+            /** Category Id */
+            category_id: number | null;
+            /**
+             * Frequency
+             * @enum {string}
+             */
+            frequency: "monthly" | "yearly";
         };
         /** Profile */
         Profile: {
@@ -4297,6 +4413,123 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["FinanceSummary"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_fixed_expenses_api_fixed_expenses_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixedExpense"][];
+                };
+            };
+        };
+    };
+    create_fixed_expense_api_fixed_expenses_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FixedExpenseInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixedExpense"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_fixed_expense_api_fixed_expenses__expense_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                expense_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FixedExpenseInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FixedExpense"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_fixed_expense_api_fixed_expenses__expense_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                expense_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

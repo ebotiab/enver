@@ -28,6 +28,7 @@ def without_volatile(document: dict[str, object]) -> dict[str, object]:
         ("workouts", "routine_id"),
         ("meals", "recipe_id"),
         ("transactions", "category_id"),
+        ("fixed_expenses", "category_id"),
     ):
         for row in comparable[section]:
             row[key] = row[key] is not None
@@ -47,12 +48,17 @@ async def test_an_export_imported_into_another_account_is_the_same_data(api: Api
     assert copied["profile"]["assistant_notes"] == demo["profile"]["assistant_notes"] != ""
     assert (await api.bob.get("/api/profile")).json()["assistant_notes"] != ""
     assert copied["notes"] == demo["notes"] != []
+    assert len(copied["fixed_expenses"]) == len(demo["fixed_expenses"]) > 0
     assert (await api.bob.get("/api/notes/como-trabajo")).json()["body"] == demo["notes"][0]["body"]
     # References are remapped, not copied: bob's meals point to bob's recipes.
     recipes = {recipe["id"] for recipe in (await api.bob.get("/api/recipes")).json()}
     week = f"start={TODAY}&end={TODAY + dt.timedelta(days=6)}"
     meals = (await api.bob.get(f"/api/meals?{week}")).json()
     assert {meal["recipe_id"] for meal in meals if meal["recipe_id"]} <= recipes
+    categories = {category["id"] for category in (await api.bob.get("/api/categories")).json()}
+    fixed = (await api.bob.get("/api/fixed-expenses")).json()
+    assert {f["category_id"] for f in fixed if f["category_id"]} <= categories
+    assert any(f["category_id"] for f in fixed)
     assert any(meal["recipe_name"] == "Lentejas con verduras" for meal in meals)
 
 
@@ -70,6 +76,39 @@ async def test_replace_empties_the_account_first_and_merge_does_not(api: Api) ->
     assert (await api.ada.post("/api/import?replace=true", json=document)).status_code == 200
     assert [task["title"] for task in (await api.ada.get("/api/tasks")).json()] == ["Importada"]
     assert (await api.ada.get("/api/export")).json()["categories"] == []
+
+
+async def test_fixed_expenses_travel_with_their_category(api: Api) -> None:
+    document = {
+        "categories": [{"id": 7, "name": "Deporte"}],
+        "fixed_expenses": [
+            {
+                "name": "Gimnasio",
+                "amount_cents": 3_500,
+                "category_id": 7,
+                "frequency": "yearly",
+                "start_month": "2026-09",
+                "end_month": "2028-09",
+            }
+        ],
+    }
+    imported = await api.ada.post("/api/import", json=document)
+    assert imported.json()["imported"]["fixed_expenses"] == 1
+    (category,) = [
+        c for c in (await api.ada.get("/api/categories")).json() if c["name"] == "Deporte"
+    ]
+    (expense,) = (await api.ada.get("/api/fixed-expenses")).json()
+    assert expense == {
+        **document["fixed_expenses"][0],
+        "category_id": category["id"],
+        "id": expense["id"],
+    }
+    assert (await api.ada.get("/api/export")).json()["fixed_expenses"] == [
+        {**document["fixed_expenses"][0], "category_id": category["id"]}
+    ]
+    # Replacing the account empties them too.
+    assert (await api.ada.post("/api/import?replace=true", json={})).status_code == 200
+    assert (await api.ada.get("/api/fixed-expenses")).json() == []
 
 
 async def test_merging_a_note_replaces_the_one_with_its_slug(api: Api) -> None:

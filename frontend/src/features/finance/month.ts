@@ -1,6 +1,6 @@
 // One month in words: how the spending stands against the budget, which categories deserve a
 // row, and the movements day by day with what each one did to the month.
-import type { Category, FinanceSummary, Transaction } from '../../api/client'
+import type { Category, FinanceSummary, PlannedExpense, Transaction } from '../../api/client'
 import { formatMoney } from '../../lib/money'
 import { KIND_LABELS } from './labels'
 
@@ -76,4 +76,14 @@ export function movementsByDay(transactions: readonly Transaction[]): MovementDa
   return [...days]
     .map(([day, movements]) => ({ day, movements }))
     .sort((a, b) => b.day.localeCompare(a.day))
+}
+
+/** The line under a planned expense: its category, and "anual" when it falls once a year. */
+export function plannedDetail(
+  expense: Pick<PlannedExpense, 'category_id' | 'frequency'>,
+  categories: readonly Category[],
+): string {
+  const category = categories.find((candidate) => candidate.id === expense.category_id)
+  const name = category?.name ?? 'Sin categoría'
+  return expense.frequency === 'yearly' ? `${name} · anual` : name
 }
