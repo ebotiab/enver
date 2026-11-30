@@ -90,6 +90,11 @@ export function formatMonth(month: string): string {
   )
 }
 
+/** "marzo": the name of a month (`YYYY-MM`) alone, as it goes inside a sentence. */
+export function formatMonthName(month: string): string {
+  return fromIso(`${month}-01`).toLocaleDateString(LOCALE, { month: 'long' })
+}
+
 /** "Hoy", "Mañana", "Ayer", or the short day. */
 export function formatRelativeDay(iso: string, reference: string = today()): string {
   if (iso === reference) return 'Hoy'

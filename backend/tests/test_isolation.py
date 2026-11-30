@@ -41,6 +41,11 @@ RESOURCES = {
         {"day": DAY, "description": "Privado", "amount_cents": 100},
         ["/api/transactions?month=2026-11"],
     ),
+    "fixed-expenses": (
+        "/api/fixed-expenses",
+        {"name": "Privado", "amount_cents": 100, "start_month": "2026-11"},
+        ["/api/fixed-expenses"],
+    ),
 }
 
 
@@ -77,6 +82,13 @@ async def test_rows_cannot_point_to_another_users_rows(api: Api) -> None:
         "category_id": category["id"],
     }
     assert (await api.bob.post("/api/transactions", json=movement)).status_code == 404
+    fixed = {
+        "name": "Ajeno",
+        "amount_cents": 1,
+        "start_month": "2026-11",
+        "category_id": category["id"],
+    }
+    assert (await api.bob.post("/api/fixed-expenses", json=fixed)).status_code == 404
     value = f"/api/accounts/{account['id']}/values/{DAY}"
     assert (await api.bob.put(value, json={"value_cents": 1})).status_code == 404
     assert (await api.bob.get(f"/api/accounts/{account['id']}/values")).status_code == 404
@@ -95,8 +107,16 @@ async def test_per_day_data_is_kept_per_user(api: Api) -> None:
     assert (await api.bob.get("/api/profile")).json()["display_name"] == ""
     assert (await api.bob.delete(f"/api/measurements/{DAY}")).status_code == 404
     assert (await api.bob.get(f"/api/today?date={DAY}")).json()["weight"] is None
+    # Someone else's fixed expenses are not planned in your month.
+    await api.ada.post(
+        "/api/fixed-expenses",
+        json={"name": "De Ada", "amount_cents": 100, "start_month": "2026-11"},
+    )
+    spending = (await api.bob.get("/api/finance/summary?month=2026-11")).json()["spending"]
+    assert (spending["planned"], spending["planned_cents"]) == ([], 0)
     # An export only carries the caller's data.
     assert (await api.bob.get("/api/export")).json()["meals"] == []
+    assert (await api.bob.get("/api/export")).json()["fixed_expenses"] == []
 
 
 async def test_another_user_cannot_see_change_or_delete_a_note(api: Api) -> None:

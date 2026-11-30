@@ -482,6 +482,45 @@ def demo_backup(today: dt.date | None = None) -> Backup:
         }
     )
 
+    # Fixed expenses and subscriptions: planned in the months they fall in, never spent by
+    # themselves (the movements above are what was spent).
+    year_start = f"{today.year - 1}-01"
+    fixed_expenses = [
+        {
+            "name": "Alquiler",
+            "amount_cents": 85_000,
+            "category_id": category_ref["Vivienda"],
+            "start_month": year_start,
+        },
+        {
+            "name": "Música en streaming",
+            "amount_cents": 1_099,
+            "category_id": category_ref["Suscripciones"],
+            "start_month": year_start,
+        },
+        {
+            "name": "Abono de transporte",
+            "amount_cents": 3_270,
+            "category_id": category_ref["Transporte"],
+            "start_month": year_start,
+        },
+        {
+            "name": "Seguro del coche",
+            "amount_cents": 38_000,
+            "category_id": category_ref["Transporte"],
+            "frequency": "yearly",
+            "start_month": f"{today.year - 1}-{today.month:02}",
+        },
+        {
+            "name": "Revista digital",
+            "amount_cents": 4_900,
+            "category_id": category_ref["Suscripciones"],
+            "frequency": "yearly",
+            "start_month": f"{today.year - 1}-03",
+            "end_month": f"{today.year + 1}-03",
+        },
+    ]
+
     return Backup.model_validate(
         {
             "profile": {
@@ -507,6 +546,7 @@ def demo_backup(today: dt.date | None = None) -> Backup:
             "accounts": accounts,
             "categories": categories,
             "transactions": transactions,
+            "fixed_expenses": fixed_expenses,
             "notes": [
                 {
                     "slug": "como-trabajo",

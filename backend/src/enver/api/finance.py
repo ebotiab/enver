@@ -13,13 +13,21 @@ from pydantic import BaseModel, Field
 
 from .. import bank_csv
 from ..auth.deps import CurrentUser
-from .common import MONTH_PATTERN, RowId, fetch_id, fetch_one, month_range, not_found
+from .common import (
+    MAX_CENTS,
+    MONTH_PATTERN,
+    RowId,
+    check_category,
+    fetch_id,
+    fetch_one,
+    month_range,
+    not_found,
+)
 from .deps import ConnectionDep
+from .plan import PlannedExpense, planned_expenses
 from .profile import ensure_profile, today_for
 
 router = APIRouter(tags=["finance"])
-
-_MAX_CENTS = 10**13
 
 AccountKind = Literal["cash", "investment", "pension", "crypto", "property", "debt", "other"]
 TransactionKind = Literal["expense", "income", "refund", "investment", "withdrawal", "transfer"]
@@ -46,7 +54,7 @@ class Account(AccountInput):
 
 
 class ValuationInput(BaseModel):
-    value_cents: int = Field(ge=0, le=_MAX_CENTS)
+    value_cents: int = Field(ge=0, le=MAX_CENTS)
     approximate: bool = False
 
 
@@ -193,7 +201,7 @@ async def delete_valuation(
 class CategoryInput(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     #: What you plan to spend on it each month; omit for no budget.
-    monthly_budget_cents: int | None = Field(default=None, ge=0, le=_MAX_CENTS)
+    monthly_budget_cents: int | None = Field(default=None, ge=0, le=MAX_CENTS)
     position: int = Field(default=0, ge=0, le=10_000)
     archived: bool = False
 
@@ -287,7 +295,7 @@ class TransactionInput(BaseModel):
     day: dt.date
     description: str = Field(min_length=1, max_length=200)
     #: Always positive: `kind` says what it means.
-    amount_cents: int = Field(gt=0, le=_MAX_CENTS)
+    amount_cents: int = Field(gt=0, le=MAX_CENTS)
     #: Only `expense` (minus `refund`) counts as spending; `investment`, `withdrawal` and
     #: `transfer` move money without spending it.
     kind: TransactionKind = "expense"
@@ -299,16 +307,6 @@ class TransactionInput(BaseModel):
 
 class Transaction(TransactionInput):
     id: int
-
-
-async def _check_category(conn: asyncpg.Connection, user_id: int, category_id: int | None) -> None:
-    if category_id is None:
-        return
-    owned = await conn.fetchval(
-        "SELECT id FROM categories WHERE id = $1 AND user_id = $2", category_id, user_id
-    )
-    if owned is None:
-        raise not_found("Category")
 
 
 @router.get("/transactions")
@@ -335,7 +333,7 @@ async def list_transactions(
 async def create_transaction(
     transaction: TransactionInput, user: CurrentUser, conn: ConnectionDep
 ) -> Transaction:
-    await _check_category(conn, user.id, transaction.category_id)
+    await check_category(conn, user.id, transaction.category_id)
     transaction_id = await fetch_id(
         conn,
         """
@@ -362,7 +360,7 @@ async def update_transaction(
     user: CurrentUser,
     conn: ConnectionDep,
 ) -> Transaction:
-    await _check_category(conn, user.id, transaction.category_id)
+    await check_category(conn, user.id, transaction.category_id)
     updated = await conn.fetchval(
         """
         UPDATE transactions
@@ -433,7 +431,7 @@ class ImportPreview(BaseModel):
 class ImportLine(BaseModel):
     day: dt.date
     description: str = Field(min_length=1, max_length=200)
-    amount_cents: int = Field(gt=0, le=_MAX_CENTS)
+    amount_cents: int = Field(gt=0, le=MAX_CENTS)
     kind: TransactionKind = "expense"
     category_id: int | None = None
     account: str = Field(default="", max_length=120)
@@ -577,6 +575,10 @@ class MonthSpending(BaseModel):
     #: Sum of the categories' monthly budgets; null when none has one.
     budget_cents: int | None
     by_category: list[CategorySpending]
+    #: The fixed expenses and subscriptions that fall in the month. Planned, not spent: only a
+    #: movement counts as spent.
+    planned: list[PlannedExpense]
+    planned_cents: int
 
 
 class FinanceSummary(BaseModel):
@@ -636,12 +638,15 @@ async def month_spending(conn: asyncpg.Connection, user_id: int, month: str) -> 
             )
         )
     budgets = [c.budget_cents for c in by_category if c.budget_cents is not None]
+    planned = await planned_expenses(conn, user_id, month)
     return MonthSpending(
         month=month,
         spent_cents=totals["spent"],
         income_cents=totals["income"],
         budget_cents=sum(budgets) if budgets else None,
         by_category=by_category,
+        planned=planned,
+        planned_cents=sum(expense.amount_cents for expense in planned),
     )
 
 
