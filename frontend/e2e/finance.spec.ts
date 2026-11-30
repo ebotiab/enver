@@ -107,12 +107,41 @@ const accounts = [
   account(6, 'Cartera', 'crypto', null),
 ]
 
+const EMPTY = {
+  spent_cents: null,
+  income_cents: null,
+  planned_cents: null,
+  planned_income_cents: null,
+}
+
+/** 2026: planned from February on, movements only in March and in November. */
+const year = {
+  year: 2026,
+  months: Array.from({ length: 12 }, (_, index) => {
+    const month = `2026-${String(index + 1).padStart(2, '0')}`
+    if (index === 0) return { ...EMPTY, month }
+    const planned = { planned_cents: 127369, planned_income_cents: 235000 }
+    if (month === '2026-03') {
+      return { month, ...planned, spent_cents: 141050, income_cents: 234000 }
+    }
+    if (month === '2026-11') return { month, ...planned, spent_cents: 41200, income_cents: 0 }
+    return { ...EMPTY, month, ...planned }
+  }),
+  totals: {
+    spent_cents: 182250,
+    income_cents: 234000,
+    planned_cents: 1401059,
+    planned_income_cents: 2585000,
+  },
+}
+
 const everything = {
   'GET /api/finance/summary': summary,
   'GET /api/transactions': movements,
   'GET /api/categories': categories,
   'GET /api/accounts': accounts,
   'GET /api/fixed-expenses': fixedExpenses,
+  'GET /api/finance/year': year,
   'GET /api/planned-incomes': [
     {
       id: 3,
@@ -633,12 +662,68 @@ test('deletes a fixed expense', async ({ page }) => {
   expect(api.sent('DELETE /api/fixed-expenses/8')).toHaveLength(1)
 })
 
+// The year ---------------------------------------------------------------------------------------
+
+test('shows the twelve months planned against real, with empty months left empty', async ({
+  page,
+}) => {
+  await mockApi(page, { 'GET /api/finance/year': year })
+  await page.goto('/dinero?v=anual')
+  await expect(page.getByRole('heading', { name: '2026' })).toBeVisible()
+  const months = page.getByRole('table').filter({ hasNot: page.getByText(/^Total de/) })
+  await expect(months).toHaveCount(12)
+
+  const total = page.getByRole('table', { name: 'Total de 2026' })
+  await expect(total.getByRole('row', { name: /Ingresos/ })).toHaveText(
+    /Ingresos\s*25\.850,00\s€\s*2\.340,00\s€/,
+  )
+  await expect(total.getByRole('row', { name: /Gastos/ })).toHaveText(
+    /Gastos\s*14\.010,59\s€\s*1\.822,50\s€/,
+  )
+
+  const march = page.getByRole('table', { name: 'Marzo' })
+  await expect(march.getByRole('row', { name: /Ingresos/ })).toHaveText(
+    /Ingresos\s*2\.350,00\s€\s*2\.340,00\s€/,
+  )
+  await expect(march.getByRole('row', { name: /Gastos/ })).toHaveText(
+    /Gastos\s*1\.273,69\s€\s*1\.410,50\s€/,
+  )
+  // Planned but nothing recorded: the real side is empty, not a zero spent.
+  const may = page.getByRole('table', { name: 'Mayo' })
+  await expect(may.getByRole('row', { name: /Gastos/ })).toHaveText(/1\.273,69\s€\s*—\s*Sin datos$/)
+  await expect(may.getByText('Sin datos')).toHaveCount(2)
+  // Nothing at all: every cell is empty.
+  const january = page.getByRole('table', { name: 'Enero' })
+  await expect(january.getByText('Sin datos')).toHaveCount(4)
+  await expect(january).not.toContainText('€')
+  // A real zero stays a zero.
+  await expect(
+    page.getByRole('table', { name: 'Noviembre' }).getByRole('row', { name: /Ingresos/ }),
+  ).toHaveText(/2\.350,00\s€\s*0,00\s€$/)
+
+  // Another year, kept in the URL, and back.
+  await page.getByRole('button', { name: 'Año anterior' }).click()
+  await expect(page.getByRole('heading', { name: '2025' })).toBeVisible()
+  await expect(page).toHaveURL(/anio=2025/)
+  await page.getByRole('button', { name: 'Este año' }).click()
+  await expect(page.getByRole('heading', { name: '2026' })).toBeVisible()
+})
+
+test('opens a month of the year in Mes', async ({ page }) => {
+  await mockApi(page, everything)
+  await page.goto('/dinero?v=anual')
+  await page.getByRole('link', { name: 'Marzo' }).click()
+  await expect(page.getByRole('heading', { name: 'Marzo de 2026' })).toBeVisible()
+  await expect(page).toHaveURL(/mes=2026-03/)
+})
+
 test('fits a phone 375 px wide', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 700 })
   await mockApi(page, everything)
   const views = [
     // The longest month name, with the button back to this month beside it.
     { url: '/dinero?mes=2026-09', shows: page.getByRole('heading', { name: 'Movimientos' }) },
+    { url: '/dinero?v=anual', shows: page.getByRole('heading', { name: 'Mes a mes' }) },
     { url: '/dinero?v=patrimonio', shows: page.getByRole('heading', { name: 'Deudas' }) },
     { url: '/dinero?v=presupuesto', shows: page.getByText('Total al mes') },
   ]

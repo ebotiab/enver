@@ -964,6 +964,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/year": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finance Year
+         * @description The twelve months of a year: planned income and fixed expenses against what movements say.
+         *
+         *     Each figure is the one the month's summary gives; a month without movements has no real
+         *     figures (null), and one where nothing is planned has no planned ones.
+         */
+        get: operations["finance_year_api_finance_year_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notes": {
         parameters: {
             query?: never;
@@ -2402,6 +2425,41 @@ export interface components {
              * @default
              */
             notes: string;
+        };
+        /**
+         * YearFigures
+         * @description Planned against real. A null is "nothing to say", never a zero.
+         */
+        YearFigures: {
+            /** Spent Cents */
+            spent_cents: number | null;
+            /** Income Cents */
+            income_cents: number | null;
+            /** Planned Cents */
+            planned_cents: number | null;
+            /** Planned Income Cents */
+            planned_income_cents: number | null;
+        };
+        /** YearMonth */
+        YearMonth: {
+            /** Spent Cents */
+            spent_cents: number | null;
+            /** Income Cents */
+            income_cents: number | null;
+            /** Planned Cents */
+            planned_cents: number | null;
+            /** Planned Income Cents */
+            planned_income_cents: number | null;
+            /** Month */
+            month: string;
+        };
+        /** YearSummary */
+        YearSummary: {
+            /** Year */
+            year: number;
+            /** Months */
+            months: components["schemas"]["YearMonth"][];
+            totals: components["schemas"]["YearFigures"];
         };
         /** ImportResult */
         enver__api__backup__ImportResult: {
@@ -4762,6 +4820,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    finance_year_api_finance_year_get: {
+        parameters: {
+            query?: {
+                /** @description Default: this year. */
+                year?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearSummary"];
+                };
             };
             /** @description Validation Error */
             422: {

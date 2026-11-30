@@ -11,7 +11,7 @@ to train, what to cook and buy, where the money goes. The interface is in Spanis
 | **Agenda** | The week with its plans, tasks with due dates, habits. |
 | **Deporte** | Routines with their exercises, each planned and logged on its own (pausing one never touches the others), the workouts done, weight and waist over time. |
 | **Comida** | Recipes, the week's menu, the pantry, and a shopping list computed from the menu minus the pantry. |
-| **Dinero** | Accounts with their value over time (net worth), movements, categories and monthly budgets, fixed expenses, subscriptions and planned income in their months. |
+| **Dinero** | Accounts with their value over time (net worth), movements, categories and monthly budgets, fixed expenses, subscriptions and planned income in their months, and the year planned against real. |
 
 A button that is always there, **Añadir**, writes down a task, an appointment, an expense, a
 workout or a weight in a few seconds.

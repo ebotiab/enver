@@ -124,6 +124,22 @@ async def test_per_day_data_is_kept_per_user(api: Api) -> None:
     spending = (await api.bob.get("/api/finance/summary?month=2026-11")).json()["spending"]
     assert (spending["planned"], spending["planned_cents"]) == ([], 0)
     assert (spending["planned_income"], spending["planned_income_cents"]) == ([], None)
+    await api.ada.post(
+        "/api/transactions",
+        json={"day": DAY, "description": "De Ada", "amount_cents": 100},
+    )
+    (november,) = [
+        m
+        for m in (await api.bob.get("/api/finance/year?year=2026")).json()["months"]
+        if m["month"] == "2026-11"
+    ]
+    assert november == {
+        "month": "2026-11",
+        "spent_cents": None,
+        "income_cents": None,
+        "planned_cents": None,
+        "planned_income_cents": None,
+    }
     # An export only carries the caller's data.
     assert (await api.bob.get("/api/export")).json()["meals"] == []
     assert (await api.bob.get("/api/export")).json()["fixed_expenses"] == []

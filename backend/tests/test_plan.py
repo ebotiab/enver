@@ -238,3 +238,88 @@ async def test_without_planned_income_the_months_budget_is_unknown_not_zero(api:
     assert april["planned_income_cents"] == 235_000
     # What the planned income leaves once the fixed expenses are paid.
     assert april["available_cents"] == 235_000 - 3_500
+
+
+# The year, planned against real ---------------------------------------------------------------
+
+
+async def test_the_year_has_twelve_months_whose_figures_match_each_month(api: Api) -> None:
+    category = (await api.ada.get("/api/categories")).json()[0]
+    gym = {**GYM, "category_id": category["id"], "start_month": "2026-03", "end_month": "2026-10"}
+    await api.ada.post("/api/fixed-expenses", json=gym)
+    insurance = {**GYM, "name": "Seguro", "amount_cents": 38_000, "frequency": "yearly"}
+    await api.ada.post("/api/fixed-expenses", json={**insurance, "start_month": "2025-06"})
+    await api.ada.post("/api/planned-incomes", json={**SALARY, "start_month": "2026-02"})
+    bonus = {**SALARY, "name": "Paga extra", "amount_cents": 120_000, "frequency": "yearly"}
+    await api.ada.post("/api/planned-incomes", json={**bonus, "start_month": "2026-12"})
+    for day, kind, cents in (
+        ("2026-03-02", "expense", 3_500),
+        ("2026-03-15", "expense", 6_000),
+        ("2026-03-20", "refund", 1_000),
+        ("2026-03-31", "income", 234_000),
+        ("2026-06-10", "income", 50_000),
+        ("2026-07-01", "investment", 30_000),
+        ("2025-12-31", "expense", 9_999),  # another year
+        ("2027-01-01", "expense", 9_999),
+    ):
+        movement = {"day": day, "description": "Movimiento", "amount_cents": cents, "kind": kind}
+        assert (await api.ada.post("/api/transactions", json=movement)).status_code == 201
+
+    response = await api.ada.get("/api/finance/year?year=2026")
+    assert response.status_code == 200
+    year = response.json()
+    assert year["year"] == 2026
+    assert [m["month"] for m in year["months"]] == [f"2026-{n:02}" for n in range(1, 13)]
+    with_movements = {"2026-03", "2026-06", "2026-07"}
+    for row in year["months"]:
+        month = await planned(api, row["month"])
+        # The same figures as the month's own summary; empty where it has nothing to say.
+        real = row["month"] in with_movements
+        assert row["spent_cents"] == (month["spent_cents"] if real else None), row
+        assert row["income_cents"] == (month["income_cents"] if real else None), row
+        assert row["planned_cents"] == (month["planned_cents"] or None), row
+        assert row["planned_income_cents"] == month["planned_income_cents"], row
+
+    by_month = {row["month"]: row for row in year["months"]}
+    assert by_month["2026-03"] == {
+        "month": "2026-03",
+        "spent_cents": 3_500 + 6_000 - 1_000,
+        "income_cents": 234_000,
+        "planned_cents": 3_500,
+        "planned_income_cents": 235_000,
+    }
+    assert by_month["2026-06"]["planned_cents"] == 3_500 + 38_000
+    # Money that only changes place is a movement, but nothing spent or collected.
+    assert (by_month["2026-07"]["spent_cents"], by_month["2026-07"]["income_cents"]) == (0, 0)
+    assert by_month["2026-12"]["planned_income_cents"] == 235_000 + 120_000
+    assert year["totals"] == {
+        "spent_cents": 8_500,
+        "income_cents": 284_000,
+        "planned_cents": 8 * 3_500 + 38_000,
+        "planned_income_cents": 11 * 235_000 + 120_000,
+    }
+
+
+async def test_a_month_without_data_is_empty_not_zero(api: Api) -> None:
+    year = (await api.ada.get("/api/finance/year?year=2026")).json()
+    empty = {
+        "spent_cents": None,
+        "income_cents": None,
+        "planned_cents": None,
+        "planned_income_cents": None,
+    }
+    assert [{k: v for k, v in m.items() if k != "month"} for m in year["months"]] == [empty] * 12
+    assert year["totals"] == empty
+
+    await api.ada.post("/api/fixed-expenses", json={**GYM, "start_month": "2026-11"})
+    november = (await api.ada.get("/api/finance/year?year=2026")).json()["months"][10]
+    # Planned, nothing recorded: what was spent is still unknown, not zero.
+    assert november == {**empty, "month": "2026-11", "planned_cents": 3_500}
+
+
+async def test_the_year_defaults_to_this_one_and_refuses_a_wrong_year(api: Api) -> None:
+    this_year = (await api.ada.get("/api/finance/year")).json()["year"]
+    today = (await api.ada.get("/api/today")).json()["date"]
+    assert this_year == int(today[:4])
+    for wrong in ("0", "10000", "dos mil"):
+        assert (await api.ada.get(f"/api/finance/year?year={wrong}")).status_code == 422

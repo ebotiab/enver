@@ -1,4 +1,5 @@
-"""The financial plan: fixed expenses, subscriptions and planned income, in the months they fall in.
+"""The financial plan: fixed expenses, subscriptions and planned income, in the months they fall in,
+and the year: what was planned against what happened, month by month.
 
 A planned amount is what is expected, not what happened: it never counts as spent or collected.
 The month's spending and income (`finance.month_spending`) still come only from movements; the
@@ -6,10 +7,11 @@ plan sits beside them. Months are `YYYY-MM` in the API and the first day of the 
 database.
 """
 
+import datetime as dt
 from typing import Annotated, Self
 
 import asyncpg
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Query, status
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from ..auth.deps import CurrentUser
@@ -24,6 +26,7 @@ from .common import (
     not_found,
 )
 from .deps import ConnectionDep
+from .profile import today_for
 
 router = APIRouter(tags=["plan"])
 
@@ -288,3 +291,91 @@ async def delete_planned_income(income_id: RowId, user: CurrentUser, conn: Conne
     )
     if deleted is None:
         raise not_found("Planned income")
+
+
+# The year ------------------------------------------------------------------------------------
+
+
+class YearFigures(BaseModel):
+    """Planned against real. A null is "nothing to say", never a zero."""
+
+    #: Expenses minus refunds, from movements (as `spent_cents` in the month's summary). Null
+    #: when the month has no movement at all.
+    spent_cents: int | None
+    #: Income collected, from movements. Null when the month has no movement at all.
+    income_cents: int | None
+    #: The fixed expenses that fall in the month (as `planned_cents`). Null when none does.
+    planned_cents: int | None
+    #: The planned income that falls in the month. Null when none does.
+    planned_income_cents: int | None
+
+
+class YearMonth(YearFigures):
+    month: str
+
+
+class YearSummary(BaseModel):
+    year: int
+    #: The twelve months, January first.
+    months: list[YearMonth]
+    #: The sum of each figure over the months that have it; null when none has.
+    totals: YearFigures
+
+
+def _total(values: list[int | None]) -> int | None:
+    present = [value for value in values if value is not None]
+    return sum(present) if present else None
+
+
+@router.get("/finance/year")
+async def finance_year(
+    user: CurrentUser,
+    conn: ConnectionDep,
+    year: Annotated[int | None, Query(ge=1, le=9998, description="Default: this year.")] = None,
+) -> YearSummary:
+    """The twelve months of a year: planned income and fixed expenses against what movements say.
+
+    Each figure is the one the month's summary gives; a month without movements has no real
+    figures (null), and one where nothing is planned has no planned ones.
+    """
+    year = year or (await today_for(conn, user.id)).year
+    rows = await conn.fetch(
+        """
+        SELECT to_char(day, 'YYYY-MM') AS month,
+               COALESCE(SUM(CASE kind WHEN 'expense' THEN amount_cents
+                                      WHEN 'refund' THEN -amount_cents END), 0)::BIGINT AS spent,
+               COALESCE(SUM(amount_cents) FILTER (WHERE kind = 'income'), 0)::BIGINT AS income
+        FROM transactions
+        WHERE user_id = $1 AND day >= $2 AND day < $3
+        GROUP BY 1
+        """,
+        user.id,
+        dt.date(year, 1, 1),
+        dt.date(year + 1, 1, 1),
+    )
+    real = {row["month"]: row for row in rows}
+    expenses = await fixed_expenses(conn, user.id)
+    incomes = await planned_incomes(conn, user.id)
+    months = []
+    for number in range(1, 13):
+        month = f"{year:04}-{number:02}"
+        moved = real.get(month)
+        months.append(
+            YearMonth(
+                month=month,
+                spent_cents=moved["spent"] if moved else None,
+                income_cents=moved["income"] if moved else None,
+                planned_cents=_total([e.amount_cents for e in expenses if e.falls_in(month)]),
+                planned_income_cents=_total([i.amount_cents for i in incomes if i.falls_in(month)]),
+            )
+        )
+    return YearSummary(
+        year=year,
+        months=months,
+        totals=YearFigures(
+            spent_cents=_total([m.spent_cents for m in months]),
+            income_cents=_total([m.income_cents for m in months]),
+            planned_cents=_total([m.planned_cents for m in months]),
+            planned_income_cents=_total([m.planned_income_cents for m in months]),
+        ),
+    )
