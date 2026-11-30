@@ -1,5 +1,5 @@
-// Presupuesto: the spending categories and what is planned for each one every month, and the
-// fixed expenses and subscriptions.
+// Presupuesto: the spending categories and what is planned for each one every month, the
+// planned income and the fixed expenses and subscriptions.
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 
@@ -13,6 +13,7 @@ import { budgetTotal, nextPosition } from './budget'
 import { CategoryForm } from './CategoryForm'
 import { FixedExpenses } from './FixedExpenses'
 import { formatBudget } from './month'
+import { PlannedIncomes } from './PlannedIncomes'
 
 export function BudgetView() {
   const currency = useCurrency()
@@ -58,6 +59,7 @@ export function BudgetView() {
         </Section>
       )}
 
+      <PlannedIncomes />
       <FixedExpenses categories={categories.data} />
 
       <Sheet

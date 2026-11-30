@@ -139,3 +139,102 @@ async def test_deleting_its_category_keeps_the_fixed_expense(api: Api) -> None:
 
     (expense,) = (await api.ada.get("/api/fixed-expenses")).json()
     assert (expense["name"], expense["category_id"]) == ("Gimnasio", None)
+
+
+# Planned income ------------------------------------------------------------------------------
+
+SALARY = {
+    "name": "Nómina",
+    "amount_cents": 235_000,
+    "frequency": "monthly",
+    "start_month": "2026-01",
+    "end_month": None,
+}
+
+
+async def test_planned_income_can_be_created_changed_and_deleted(api: Api) -> None:
+    created = await api.ada.post("/api/planned-incomes", json={**SALARY, "name": " Nómina "})
+    assert created.status_code == 201
+    income = created.json()
+    assert income == {**SALARY, "id": income["id"]}
+    assert (await api.ada.get("/api/planned-incomes")).json() == [income]
+
+    bonus = {**SALARY, "name": "Paga extra", "frequency": "yearly", "start_month": "2026-06"}
+    path = f"/api/planned-incomes/{income['id']}"
+    updated = await api.ada.put(path, json=bonus)
+    assert updated.status_code == 200
+    assert updated.json() == {**bonus, "id": income["id"]}
+
+    for wrong in ({"end_month": "2026-05"}, {"amount_cents": 0}, {"start_month": "0000-01"}):
+        assert (await api.ada.put(path, json={**bonus, **wrong})).status_code == 422, wrong
+        assert (
+            await api.ada.post("/api/planned-incomes", json={**bonus, **wrong})
+        ).status_code == 422
+    assert (await api.ada.get("/api/planned-incomes")).json() == [updated.json()]
+
+    assert (await api.ada.delete(path)).status_code == 204
+    assert (await api.ada.get("/api/planned-incomes")).json() == []
+    assert (await api.ada.delete(path)).status_code == 404
+    assert (await api.ada.put(path, json=SALARY)).status_code == 404
+
+
+async def test_planned_income_is_kept_apart_from_income_collected(api: Api) -> None:
+    salary_id = (await api.ada.post("/api/planned-incomes", json=SALARY)).json()["id"]
+    bonus = {**SALARY, "name": "Paga extra", "amount_cents": 120_000, "frequency": "yearly"}
+    await api.ada.post("/api/planned-incomes", json={**bonus, "start_month": "2026-06"})
+
+    june = await planned(api, "2026-06")
+    # Planned is not collected: no movement, no income.
+    assert (june["income_cents"], june["planned_income_cents"]) == (0, 235_000 + 120_000)
+    assert june["planned_income"] == [
+        {
+            "planned_income_id": salary_id,
+            "name": "Nómina",
+            "amount_cents": 235_000,
+            "frequency": "monthly",
+        },
+        {
+            "planned_income_id": june["planned_income"][1]["planned_income_id"],
+            "name": "Paga extra",
+            "amount_cents": 120_000,
+            "frequency": "yearly",
+        },
+    ]
+    assert (await planned(api, "2026-07"))["planned_income_cents"] == 235_000
+
+    movement = {
+        "day": "2026-06-30",
+        "description": "Nómina",
+        "amount_cents": 234_000,
+        "kind": "income",
+    }
+    assert (await api.ada.post("/api/transactions", json=movement)).status_code == 201
+    june = await planned(api, "2026-06")
+    # The movement is what was collected; the plan stays what it was.
+    assert (june["income_cents"], june["planned_income_cents"]) == (234_000, 355_000)
+
+
+async def test_without_planned_income_the_months_budget_is_unknown_not_zero(api: Api) -> None:
+    await api.ada.post("/api/fixed-expenses", json={**GYM, "start_month": "2026-01"})
+    await api.ada.post(
+        "/api/transactions",
+        json={
+            "day": "2026-03-01",
+            "description": "Nómina",
+            "amount_cents": 200_000,
+            "kind": "income",
+        },
+    )
+
+    march = await planned(api, "2026-03")
+    # Income collected is not a plan: with nothing planned, the budget is unknown.
+    assert (march["planned_income"], march["planned_income_cents"]) == ([], None)
+    assert march["available_cents"] is None
+    assert march["planned_cents"] == 3_500
+
+    await api.ada.post("/api/planned-incomes", json={**SALARY, "start_month": "2026-04"})
+    assert (await planned(api, "2026-03"))["available_cents"] is None
+    april = await planned(api, "2026-04")
+    assert april["planned_income_cents"] == 235_000
+    # What the planned income leaves once the fixed expenses are paid.
+    assert april["available_cents"] == 235_000 - 3_500

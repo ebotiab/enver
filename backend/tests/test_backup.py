@@ -49,6 +49,7 @@ async def test_an_export_imported_into_another_account_is_the_same_data(api: Api
     assert (await api.bob.get("/api/profile")).json()["assistant_notes"] != ""
     assert copied["notes"] == demo["notes"] != []
     assert len(copied["fixed_expenses"]) == len(demo["fixed_expenses"]) > 0
+    assert copied["planned_incomes"] == demo["planned_incomes"] != []
     assert (await api.bob.get("/api/notes/como-trabajo")).json()["body"] == demo["notes"][0]["body"]
     # References are remapped, not copied: bob's meals point to bob's recipes.
     recipes = {recipe["id"] for recipe in (await api.bob.get("/api/recipes")).json()}
@@ -109,6 +110,23 @@ async def test_fixed_expenses_travel_with_their_category(api: Api) -> None:
     # Replacing the account empties them too.
     assert (await api.ada.post("/api/import?replace=true", json={})).status_code == 200
     assert (await api.ada.get("/api/fixed-expenses")).json() == []
+
+
+async def test_planned_income_travels_in_the_backup(api: Api) -> None:
+    income = {
+        "name": "Paga extra",
+        "amount_cents": 120_000,
+        "frequency": "yearly",
+        "start_month": "2026-06",
+        "end_month": None,
+    }
+    imported = await api.ada.post("/api/import", json={"planned_incomes": [income]})
+    assert imported.json()["imported"]["planned_incomes"] == 1
+    (saved,) = (await api.ada.get("/api/planned-incomes")).json()
+    assert saved == {**income, "id": saved["id"]}
+    assert (await api.ada.get("/api/export")).json()["planned_incomes"] == [income]
+    assert (await api.ada.post("/api/import?replace=true", json={})).status_code == 200
+    assert (await api.ada.get("/api/planned-incomes")).json() == []
 
 
 async def test_merging_a_note_replaces_the_one_with_its_slug(api: Api) -> None:

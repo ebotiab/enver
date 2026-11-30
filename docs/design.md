@@ -69,9 +69,12 @@ a manual to be used.
 
 - Recording a movement never changes an account's value, and nothing moves money.
 - Only expenses minus refunds count as spending; investments, withdrawals and transfers do not.
-- A planned amount (a fixed expense, a subscription) is shown in the months it falls in and
-  never counts as spent or paid: only a movement does. A yearly one falls once a year, in the
-  month it started; none falls before its first month or after its last.
+- A planned amount (a fixed expense, a subscription, planned income) is shown in the months it
+  falls in and never counts as spent, paid or collected: only a movement does. A yearly one
+  falls once a year, in the month it started; none falls before its first month or after its
+  last.
+- Without planned income for a month, that month's budget is unknown, never zero: income
+  already collected is not taken for a plan.
 - The pantry is subtracted from the shopping list only when the unit matches: no conversion is
   guessed. A portion marked as prepared adds nothing to the list. Covered lines stay visible.
 - Routines are independent: each is planned, paused and logged on its own. Pausing one (an

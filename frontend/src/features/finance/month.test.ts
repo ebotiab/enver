@@ -9,7 +9,9 @@ import {
   movementAmount,
   movementDetail,
   movementEffect,
+  incomeDetail,
   movementsByDay,
+  plannedAmount,
   plannedDetail,
 } from './month'
 
@@ -143,5 +145,18 @@ describe('plannedDetail', () => {
     expect(plannedDetail({ category_id: null, frequency: 'monthly' }, categories)).toBe(
       'Sin categoría',
     )
+  })
+})
+
+describe('the month plan', () => {
+  it('says an unknown amount as unknown, not as zero', () => {
+    expect(plannedAmount(null, 'EUR')).toBe('Desconocido')
+    expect(plain(plannedAmount(0, 'EUR'))).toBe('0,00 €')
+    expect(plain(plannedAmount(-1250, 'EUR'))).toBe('-12,50 €')
+  })
+
+  it('says when planned income comes once a year', () => {
+    expect(incomeDetail({ frequency: 'monthly' })).toBe('Ingreso')
+    expect(incomeDetail({ frequency: 'yearly' })).toBe('Ingreso · anual')
   })
 })

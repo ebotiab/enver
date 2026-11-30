@@ -1,6 +1,12 @@
 // One month in words: how the spending stands against the budget, which categories deserve a
 // row, and the movements day by day with what each one did to the month.
-import type { Category, FinanceSummary, PlannedExpense, Transaction } from '../../api/client'
+import type {
+  Category,
+  ExpectedIncome,
+  FinanceSummary,
+  PlannedExpense,
+  Transaction,
+} from '../../api/client'
 import { formatMoney } from '../../lib/money'
 import { KIND_LABELS } from './labels'
 
@@ -86,4 +92,14 @@ export function plannedDetail(
   const category = categories.find((candidate) => candidate.id === expense.category_id)
   const name = category?.name ?? 'Sin categoría'
   return expense.frequency === 'yearly' ? `${name} · anual` : name
+}
+
+/** The line under planned income: "Ingreso", or "Ingreso · anual" when it comes once a year. */
+export function incomeDetail(income: Pick<ExpectedIncome, 'frequency'>): string {
+  return income.frequency === 'yearly' ? 'Ingreso · anual' : 'Ingreso'
+}
+
+/** A planned amount, or "Desconocido" when there is no plan to say it: never a zero. */
+export function plannedAmount(cents: number | null | undefined, currency: string): string {
+  return cents == null ? 'Desconocido' : formatMoney(cents, currency)
 }

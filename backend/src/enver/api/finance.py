@@ -24,7 +24,7 @@ from .common import (
     not_found,
 )
 from .deps import ConnectionDep
-from .plan import PlannedExpense, planned_expenses
+from .plan import ExpectedIncome, PlannedExpense, expected_income, planned_expenses
 from .profile import ensure_profile, today_for
 
 router = APIRouter(tags=["finance"])
@@ -579,6 +579,12 @@ class MonthSpending(BaseModel):
     #: movement counts as spent.
     planned: list[PlannedExpense]
     planned_cents: int
+    #: The planned income that falls in the month, apart from `income_cents` (collected).
+    planned_income: list[ExpectedIncome]
+    #: Null when no income is planned for the month: the month's budget is unknown, not zero.
+    planned_income_cents: int | None
+    #: What the planned income leaves once the fixed expenses are paid; null while unknown.
+    available_cents: int | None
 
 
 class FinanceSummary(BaseModel):
@@ -639,6 +645,9 @@ async def month_spending(conn: asyncpg.Connection, user_id: int, month: str) -> 
         )
     budgets = [c.budget_cents for c in by_category if c.budget_cents is not None]
     planned = await planned_expenses(conn, user_id, month)
+    planned_cents = sum(expense.amount_cents for expense in planned)
+    income = await expected_income(conn, user_id, month)
+    income_cents = sum(item.amount_cents for item in income) if income else None
     return MonthSpending(
         month=month,
         spent_cents=totals["spent"],
@@ -646,7 +655,10 @@ async def month_spending(conn: asyncpg.Connection, user_id: int, month: str) -> 
         budget_cents=sum(budgets) if budgets else None,
         by_category=by_category,
         planned=planned,
-        planned_cents=sum(expense.amount_cents for expense in planned),
+        planned_cents=planned_cents,
+        planned_income=income,
+        planned_income_cents=income_cents,
+        available_cents=None if income_cents is None else income_cents - planned_cents,
     )
 
 

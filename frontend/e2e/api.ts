@@ -51,6 +51,9 @@ export const emptySummary = {
     by_category: [],
     planned: [],
     planned_cents: 0,
+    planned_income: [],
+    planned_income_cents: null,
+    available_cents: null,
   },
 }
 
