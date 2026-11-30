@@ -1,0 +1,187 @@
+import { expect, test } from '@playwright/test'
+
+import { emptyToday, mockApi, TODAY } from './api'
+
+const event = {
+  id: 1,
+  title: 'Comida con el equipo',
+  starts_on: TODAY,
+  ends_on: null,
+  start_time: '14:00:00',
+  end_time: '15:30:00',
+  location: 'La Bodeguita',
+  notes: '',
+}
+
+function meal(id: number, slot: string, recipe_name: string) {
+  return {
+    id,
+    day: TODAY,
+    slot,
+    recipe_id: id,
+    recipe_name,
+    title: '',
+    servings: 1,
+    note: '',
+    prepared: false,
+  }
+}
+
+const task = {
+  id: 7,
+  title: 'Pedir cita con el dentista',
+  notes: '',
+  due_on: '2026-11-28',
+  done: false,
+  done_at: null,
+}
+
+const gym = {
+  id: 3,
+  name: 'Tren superior',
+  paused: false,
+  pause_note: '',
+  target_minutes: 45,
+  exercise_count: 6,
+  workout: null,
+}
+
+const full = {
+  ...emptyToday,
+  events: [event],
+  meals: [
+    meal(1, 'breakfast', 'Avena'),
+    meal(2, 'lunch', 'Lentejas'),
+    meal(3, 'dinner', 'Tortilla'),
+  ],
+  tasks: [task],
+  open_task_count: 4,
+  habits: [{ id: 5, name: 'Leer 20 minutos', position: 0, done: false }],
+  routines: [
+    gym,
+    { ...gym, id: 4, name: 'Pierna', paused: true, pause_note: 'En pausa por el fisio' },
+  ],
+  weight: { day: '2026-11-23', weight_kg: 73.1, waist_cm: null, note: '' },
+  spending: { month: '2026-11', spent_cents: 41250, budget_cents: 166500 },
+}
+
+test('draws the day as a line, in order, with now in its place', async ({ page }) => {
+  await mockApi(page, { 'GET /api/today': full })
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Buenos días, Ada' })).toBeVisible()
+  await expect(page.getByText('Lunes, 30 de noviembre')).toBeVisible()
+  // It is 10:00: breakfast is behind, the rest ahead.
+  const line = page.getByRole('list').filter({ hasText: 'Lentejas' })
+  await expect(line.getByRole('listitem')).toHaveText([
+    /Desayuno\s*Avena/,
+    /10:00\s*Ahora.*14:00\s*Comida con el equipo\s*La Bodeguita/s,
+    /Comida\s*Lentejas/,
+    /Cena\s*Tortilla/,
+  ])
+})
+
+test('logs a planned routine and leaves a paused one alone', async ({ page }) => {
+  const api = await mockApi(page, { 'GET /api/today': full })
+  await page.goto('/')
+  await expect(page.getByText('En pausa por el fisio')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Registrar' })).toHaveCount(1)
+  await page.getByRole('button', { name: 'Registrar' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Registrar entreno' })
+  await expect(sheet.getByLabel('Qué has hecho')).toHaveValue('Tren superior')
+  await sheet.getByRole('button', { name: 'Registrar' }).click()
+  expect(api.sent('POST /api/workouts')).toEqual([
+    {
+      routine_id: 3,
+      day: TODAY,
+      title: 'Tren superior',
+      status: 'done',
+      minutes: 45,
+      effort: null,
+      pain: null,
+      notes: '',
+    },
+  ])
+})
+
+test('ticks a task and a habit', async ({ page }) => {
+  const api = await mockApi(page, { 'GET /api/today': full })
+  await page.goto('/')
+  await expect(page.getByText('Era para el 28 nov')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Y 3 más' })).toBeVisible()
+  await page.getByRole('checkbox', { name: 'Pedir cita con el dentista' }).check()
+  await page.getByRole('checkbox', { name: 'Leer 20 minutos' }).check()
+  expect(api.sent('PUT /api/tasks/7')).toEqual([{ ...task, done: true }])
+  expect(api.sent(`PUT /api/habits/5/checks/${TODAY}`)).toHaveLength(1)
+})
+
+test('gives a glance at the month and the weight', async ({ page }) => {
+  await mockApi(page, { 'GET /api/today': full })
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: /Gastado este mes/ })).toContainText('413 €')
+  await expect(page.getByRole('link', { name: /Gastado este mes/ })).toContainText('1.665 €')
+  await expect(page.getByRole('link', { name: /Peso/ })).toContainText('73,1 kg')
+})
+
+test('says so on an empty day and offers the way to fill it', async ({ page }) => {
+  await mockApi(page)
+  await page.goto('/')
+  await expect(page.getByText('Hoy no hay citas ni menú')).toBeVisible()
+  await expect(page.getByText('Nada pendiente para hoy.')).toBeVisible()
+})
+
+test('adds a task from anywhere with the Añadir button', async ({ page }) => {
+  const api = await mockApi(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Añadir' }).first().click()
+  const sheet = page.getByRole('dialog', { name: 'Añadir' })
+  await sheet.getByLabel('Tarea', { exact: true }).fill('Renovar el abono')
+  await sheet.getByRole('button', { name: 'Añadir tarea' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('POST /api/tasks')).toEqual([
+    { title: 'Renovar el abono', notes: '', due_on: null, done: false },
+  ])
+})
+
+test('adds an expense from the Añadir button, reading a decimal comma', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/categories': [
+      { id: 2, name: 'Alimentación', monthly_budget_cents: null, position: 1, archived: false },
+    ],
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Añadir' }).first().click()
+  const sheet = page.getByRole('dialog', { name: 'Añadir' })
+  await sheet.getByRole('tab', { name: 'Gasto' }).click()
+  await sheet.getByLabel('Importe').fill('12,5')
+  await sheet.getByLabel('Concepto').fill('Frutería')
+  await sheet.getByLabel('Categoría').selectOption('Alimentación')
+  await sheet.getByRole('button', { name: 'Anotar' }).click()
+  expect(api.sent('POST /api/transactions')).toEqual([
+    {
+      day: TODAY,
+      description: 'Frutería',
+      amount_cents: 1250,
+      kind: 'expense',
+      category_id: 2,
+      account: '',
+      source: 'manual',
+    },
+  ])
+})
+
+test('reports the time zone once, when the profile has none', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/profile': {
+      email: 'ada@example.com',
+      display_name: '',
+      timezone: null,
+      currency: 'EUR',
+      height_cm: null,
+      target_weight_kg: null,
+    },
+  })
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Buenos días' })).toBeVisible()
+  await expect.poll(() => api.sent('PUT /api/profile')).toHaveLength(1)
+  expect(api.sent('PUT /api/profile')[0]).toMatchObject({ timezone: 'Europe/Madrid' })
+})

@@ -1,0 +1,97 @@
+# Design
+
+Why Enver is built the way it is. `AGENTS.md` says how to work on it; this says what it is for
+and which decisions shape it. Update it when a decision changes.
+
+## What it is for
+
+One person runs their days with it: what today holds, what to train, what to cook and buy, where
+the money goes. It replaces an earlier private app that only worked inside an AI assistant's
+hosting and kept its owner's data inside the code. Enver is an ordinary web app that anyone can
+deploy for themselves.
+
+Goals:
+
+- **Glanceable and quick to write in.** It is opened many times a day on a phone. Seeing today
+  and writing something down both take seconds.
+- **The code is public and holds nothing personal.** Data lives in a private database, one user
+  per row, and can leave as a document at any time.
+- **Other people can use it.** A new person gets an account (or their own deployment) and starts
+  from an empty app with sensible defaults, without editing code.
+- **Coding agents can work on it and with it.** The codebase is explicit and checked by machines;
+  the same API the visor uses is open to agents with a revocable key.
+
+Not goals, for now: collaboration between users (shared lists, households), native apps, and any
+automation that moves money or acts outside the app.
+
+What would make it a failure even if it works: personal data committed to the repository; an
+agent or a default silently inventing amounts, dates or medical allowances; a screen that needs
+a manual to be used.
+
+## Decisions
+
+### Data
+
+- **Relational tables, one user per row.** Every table carries `user_id` or hangs from a parent
+  that does, and every query filters by it. A row of someone else is indistinguishable from a
+  missing one (404). `tests/test_isolation.py` exercises every resource with two users.
+  *Considered:* one JSON document per user and section (what the earlier app did): simple to
+  save, but nothing can be queried, validated or charted without loading everything, and every
+  shape change needs a hand-written migration of blobs. *Considered:* PostgreSQL row-level
+  security on top: worth adding if the app ever gets more than one writer of SQL.
+- **Catalogs are data.** Recipes, routines, categories and habits belong to the user. The only
+  defaults in code are the starting spending categories (`defaults.py`); demo content is a
+  made-up backup (`demo.py`), never a real person's.
+- **A whole account is one document** (`api/backup.py`): export, import (merge or replace), the
+  demo data and migrations from other apps all use it. A migration from another system is a
+  private script that produces this document; it does not belong in the repository.
+- **Money is cents; a day is a date.** No floating point for money, no timestamps for things that
+  are calendar days. "Today" is computed in the profile's time zone, which the visor reports once.
+- **Derived things are computed, not stored.** The shopping list is the week's menu minus the
+  pantry (`shopping.py`, pure and unit-tested); only the person's own ticks and extra lines are
+  stored. Net worth is computed from valuations.
+- **History is kept where it has value.** Account values are a valuation per day, so the net
+  worth has a past; weight is a measurement per day.
+
+### Rules the code keeps
+
+- Recording a movement never changes an account's value, and nothing moves money.
+- Only expenses minus refunds count as spending; investments, withdrawals and transfers do not.
+- The pantry is subtracted from the shopping list only when the unit matches: no conversion is
+  guessed. A portion marked as prepared adds nothing to the list. Covered lines stay visible.
+- Routines are independent: each is planned, paused and logged on its own. Pausing one (an
+  injury, a physio's advice) never touches the others, and logging one never completes another.
+- Deleting a recipe or a routine keeps the meals and workouts that used it, with their name.
+
+### Interface
+
+- **Phone first.** A bottom bar with the five areas, one "Añadir" button always in reach, forms
+  in sheets with native date, time and number controls. Wide screens get a side rail.
+- **The day is a line.** The home screen is not a dashboard of cards per area: it is the day in
+  order, drawn as a transit line with a stop per appointment and meal and a marker for now.
+- **Colour means area.** Agenda, training, meals and money each have a colour, used only to say
+  which area something belongs to. Everything else is ink on paper, in light and dark.
+- **Spanish, plain.** Sentence case, the same verb on the button and in the confirmation,
+  empty screens that say what goes there. Another language is a matter of extracting the strings.
+- **Ajustes holds the escape hatches**: profile, a copy of the data, API keys, signing out.
+
+### How it is built
+
+Generated from [full-stack-blueprint](https://github.com/ebotiab/full-stack-blueprint) and kept
+updatable with `copier update`: FastAPI with plain SQL (asyncpg, numbered migrations), a React
+visor typed from the API's OpenAPI schema, accounts and API keys in the project's own
+PostgreSQL, one `make check` that the CI also runs. On top of the template:
+
+- One API module per area (`backend/src/enver/api/`), one screen per area
+  (`frontend/src/features/`), the same names on both sides.
+- Rows are replaced whole (`PUT`), so a form, a script and an agent all do the same thing: read,
+  change, send back. No partial updates to reason about.
+- The visor refetches what is on screen after every change instead of tracking dependencies
+  between areas: the data is small and the areas feed each other.
+
+## Roadmap
+
+The issues of the repository are the roadmap. The larger ones: importing bank movements from CSV,
+calendar feeds (iCal) in the agenda, a guided workout with timers, an assistant that turns a
+sentence into changes, an MCP server for agents, offline use as an installed app, and languages
+other than Spanish.

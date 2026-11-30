@@ -76,26 +76,30 @@ export async function mockApi(page: Page, answers: Answers = {}) {
   const all = { ...DEFAULTS, ...answers }
   const calls: { key: string; body: unknown }[] = []
   await page.clock.setFixedTime(NOW)
-  await page.route('**/api/**', async (route) => {
-    const request = route.request()
-    const key = `${request.method()} ${new URL(request.url()).pathname}`
-    const body: unknown = request.postDataJSON()
-    calls.push({ key, body })
-    // The most specific answer wins: an exact path before a pattern.
-    const found =
-      Object.keys(all).find((pattern) => pattern === key) ??
-      Object.keys(all).find((pattern) => matches(pattern, key))
-    if (found) {
-      const answer = all[found]
-      const json =
-        typeof answer === 'function' ? await (answer as (r: Route) => unknown)(route) : answer
-      return route.fulfill({ json })
-    }
-    // Anything not listed: an empty list for a read, "done" for a change that echoes its body.
-    if (request.method() === 'GET') return route.fulfill({ json: [] })
-    if (request.method() === 'DELETE') return route.fulfill({ status: 204 })
-    return route.fulfill({ json: { id: 999, ...(body as object) } })
-  })
+  // By path, not by glob: `**/api/**` would also catch the visor's own modules in /src/api/.
+  await page.route(
+    (url) => url.pathname.startsWith('/api/'),
+    async (route) => {
+      const request = route.request()
+      const key = `${request.method()} ${new URL(request.url()).pathname}`
+      const body: unknown = request.postDataJSON()
+      calls.push({ key, body })
+      // The most specific answer wins: an exact path before a pattern.
+      const found =
+        Object.keys(all).find((pattern) => pattern === key) ??
+        Object.keys(all).find((pattern) => matches(pattern, key))
+      if (found) {
+        const answer = all[found]
+        const json =
+          typeof answer === 'function' ? await (answer as (r: Route) => unknown)(route) : answer
+        return route.fulfill({ json })
+      }
+      // Anything not listed: an empty list for a read, "done" for a change that echoes its body.
+      if (request.method() === 'GET') return route.fulfill({ json: [] })
+      if (request.method() === 'DELETE') return route.fulfill({ status: 204 })
+      return route.fulfill({ json: { id: 999, ...(body as object) } })
+    },
+  )
   return {
     /** The bodies sent to `METHOD /path` (with `*` for one segment), in order. */
     sent: (pattern: string) =>

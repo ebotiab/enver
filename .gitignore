@@ -25,3 +25,6 @@ playwright-report/
 # Editors and OS
 .DS_Store
 .idea/
+
+# Per-agent Playwright output folders (npx playwright test --output test-results-<name>)
+test-results-*/

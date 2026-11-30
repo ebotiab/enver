@@ -7,21 +7,31 @@ Cursor and others read it directly). People start with the [README](README.md). 
 generated from the Copier template `full-stack-blueprint`; `.copier-answers.yml` records the
 answers and is only changed by `copier update` (see "Template updates").
 
+Read [docs/design.md](docs/design.md) before changing behaviour: it has the goals and the rules
+the code keeps. The two that matter most: **nothing personal ever enters the repository** (no
+real names, balances, schedules, recipes or health details in code, tests, fixtures, docs,
+commits or issues: tests and the demo use made-up data), and **every row belongs to a user**
+(a new table carries `user_id` or hangs from one that does, every query filters by it, and
+`tests/test_isolation.py` gets a case for it).
+
 ## Where things are
 
 - `backend/`: the API. Python 3.14 (`.python-version`) with uv, FastAPI, asyncpg (no ORM), pydantic-settings, Typer, Logfire.
-  - `src/enver/api/`: the app (`main.py`) and its routes (`routes.py`). Every route is under `/api`.
+  - `src/enver/api/`: the app (`main.py`), the system routes (`routes.py`) and one module per area: `profile.py`, `today.py` (the home screen in one call), `agenda.py` (tasks, events, habits), `training.py` (routines, workouts, measurements), `meals.py` (recipes, menu, pantry, shopping list), `finance.py` (accounts, categories, transactions, summary), `backup.py` (a whole account as one document). `common.py` has the shared helpers. Every route is under `/api`.
+  - `src/enver/shopping.py`: the shopping list's rules, pure code. `defaults.py`: what a new account starts with. `demo.py`: made-up data (`enver data demo`).
   - `src/enver/db/`: the connection pool (`pool.py`), the migration runner (`migrate.py`) and the SQL migrations (`migrations/NNNN_name.sql`).
   - `src/enver/auth/`: sign-in. Accounts, sessions and API keys in PostgreSQL (`0002_auth.sql`), the `CurrentUser`/`AdminUser` dependencies (`deps.py`) and `/api/auth/*` (`routes.py`). The package docstring lists its invariants.
   - `src/enver/settings.py`: configuration from environment variables prefixed `ENVER_`; defaults work locally.
   - `src/enver/observability.py`: Logfire set-up and the deployed commit. `obs.py`: production status from traces.
-  - `src/enver/cli.py`: the `enver` command (`migrate`, `users`, `api-keys`, `openapi`, `obs status`).
+  - `src/enver/cli.py`: the `enver` command (`migrate`, `users`, `api-keys`, `data export|import|demo`, `openapi`, `obs status`).
   - `openapi.json`: the API contract, generated (`make types`). Committed.
   - `tests/`: pytest; the integration tests use a real PostgreSQL database.
 - `frontend/`: the visor. Vite, React, TypeScript, Tailwind CSS 4 (Vite plugin, theme in `src/index.css`), oxlint (with type-aware rules), oxfmt, Vitest, Playwright.
-  - `src/api/client.ts`: the typed API client (`openapi-fetch`). `src/api/schema.d.ts` is generated from `backend/openapi.json`: never edit it.
+  - `src/api/client.ts`: the typed API client and its React hooks (`$api`), the query cache and the models' names. `src/api/schema.d.ts` is generated from `backend/openapi.json`: never edit it.
+  - `src/app/`: the frame around the screens (`Shell.tsx`), the areas and their colours (`areas.ts`), the quick-add sheet (`QuickAdd.tsx`), the signed-in user and profile (`session.ts`).
+  - `src/features/<area>/`: one folder per screen: `today`, `agenda`, `training`, `meals`, `finance`, `settings`. `src/ui/`: the shared primitives. `src/lib/`: dates, money.
   - `src/RequireSignIn.tsx`: the sign-in form, shown until `/api/auth/me` answers with a user; then `App`. The session cookie is HttpOnly: the visor never sees a token and never stores one.
-  - `src/**/*.test.ts`: unit tests (Vitest). `e2e/`: browser tests (Playwright); they answer `/api` themselves with `page.route`.
+  - `src/**/*.test.ts`: unit tests (Vitest). `e2e/`: browser tests (Playwright); they answer `/api` themselves through `e2e/api.ts` (`mockApi`).
 - `Makefile`: one target per task (below). `scripts/`: what the Makefile runs (`doctor.sh`, `steps.sh`, `db-name.sh`).
 - `docker-compose.yml`: the local PostgreSQL 18 on port 5434, one Compose project (`enver`) shared by every checkout of the repository.
 - `.github/workflows/ci.yml`: the CI; `.github/scripts/what-changed.sh` decides which half a pull request can affect. `make check` audits the workflows with zizmor: keep `persist-credentials: false` on checkouts and pinned actions. Its `ty preview` job is informational: it never fails. `.github/dependabot.yml`: weekly grouped dependency updates.
@@ -42,6 +52,7 @@ code, and the multi-step ones print a summary of what passed and failed.
 | `make doctor` | Checks uv, Node and Docker; says how to fix what is missing. |
 | `make setup` | Installs dependencies, starts PostgreSQL, migrates and generates the API schema and types. Safe to repeat. |
 | `make dev` | Runs the API on :8000 and the visor on :5173 with reload. |
+| `make demo` | Creates (or refills) a local demo account with made-up data and prints how to sign in. |
 | `make check` | Everything the CI checks. Must pass before a pull request. |
 | `make test` | pytest and Vitest. `make e2e` runs Playwright. |
 | `make coverage` | pytest with the backend lines no test runs. A report to read, with no threshold to pass. |

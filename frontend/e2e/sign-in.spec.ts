@@ -1,50 +1,55 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { mockApi, user } from './api'
+
 // The test answers /api itself: it checks the form and what it shows. The sign-in rules
 // (passwords, cookies, attempts) are pytest's job, in backend/tests/test_auth.py.
-const user = { id: 1, email: 'ada@example.com', is_admin: false }
-
-async function answerApi(page: Page, me: { status: number; json: object }) {
-  await page.route('**/api/auth/me', (route) => route.fulfill(me))
-  await page.route('**/api/messages', (route) =>
-    route.fulfill({ json: [{ id: 1, text: 'Hello', created_at: '2026-11-18T10:05:00Z' }] }),
+async function signedOut(page: Page, answers: Record<string, unknown> = {}) {
+  const api = await mockApi(page, answers)
+  // Registered after mockApi's catch-all, so it answers first.
+  await page.route('**/api/auth/me', (route) =>
+    route.fulfill({ status: 401, json: { detail: 'Not signed in.' } }),
   )
+  return api
 }
 
 async function fillAndSubmit(page: Page) {
-  await page.getByLabel('Email').fill(user.email)
-  await page.getByLabel('Password').fill('correct horse battery staple')
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByLabel('Correo').fill(user.email)
+  await page.getByLabel('Contraseña').fill('correct horse battery staple')
+  await page.getByRole('button', { name: 'Entrar' }).click()
 }
 
-test('signs in and shows the messages', async ({ page }) => {
-  await answerApi(page, { status: 401, json: { detail: 'Not signed in.' } })
-  let sent: unknown
-  await page.route('**/api/auth/login', (route) => {
-    sent = route.request().postDataJSON()
-    return route.fulfill({ json: user })
-  })
+test('signs in and shows today', async ({ page }) => {
+  const api = await signedOut(page, { 'POST /api/auth/login': user })
   await page.goto('/')
   await fillAndSubmit(page)
-  await expect(page.getByText(`Signed in as ${user.email}`)).toBeVisible()
-  await expect(page.getByRole('list', { name: 'Messages' })).toBeVisible()
-  expect(sent).toEqual({ email: user.email, password: 'correct horse battery staple' })
+  await expect(page.getByRole('heading', { name: 'Buenos días, Ada' })).toBeVisible()
+  expect(api.sent('POST /api/auth/login')).toEqual([
+    { email: user.email, password: 'correct horse battery staple' },
+  ])
 })
 
 test('says so when the password is wrong', async ({ page }) => {
-  await answerApi(page, { status: 401, json: { detail: 'Not signed in.' } })
+  await signedOut(page)
   await page.route('**/api/auth/login', (route) =>
     route.fulfill({ status: 401, json: { detail: 'Wrong email or password.' } }),
   )
   await page.goto('/')
   await fillAndSubmit(page)
-  await expect(page.getByRole('alert')).toHaveText('Wrong email or password.')
+  await expect(page.getByRole('alert')).toHaveText('El correo o la contraseña no son correctos.')
 })
 
-test('signs out', async ({ page }) => {
-  await answerApi(page, { status: 200, json: user })
-  await page.route('**/api/auth/logout', (route) => route.fulfill({ status: 204 }))
+test('says so when the API does not answer', async ({ page }) => {
+  await mockApi(page)
+  await page.route('**/api/auth/me', (route) => route.fulfill({ status: 503, json: {} }))
   await page.goto('/')
-  await page.getByRole('button', { name: 'Sign out' }).click()
-  await expect(page.getByRole('form', { name: 'Sign in' })).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('El servidor no responde')
+})
+
+test('signs out from settings', async ({ page }) => {
+  const api = await mockApi(page)
+  await page.goto('/ajustes')
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await expect(page.getByRole('form', { name: 'Iniciar sesión' })).toBeVisible()
+  expect(api.sent('POST /api/auth/logout')).toHaveLength(1)
 })

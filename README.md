@@ -2,6 +2,40 @@
 
 A private personal hub for your agenda, training, meals and money, in one web app.
 
+Enver is the app one person opens several times a day, mostly on a phone: what today holds, what
+to train, what to cook and buy, where the money goes. The interface is in Spanish.
+
+| Area | What it keeps |
+| --- | --- |
+| **Hoy** | The day as a line: appointments and meals in order, what to train, what is pending, the daily habits, and a glance at weight and the month's spending. |
+| **Agenda** | The week with its plans, tasks with due dates, habits. |
+| **Deporte** | Routines with their exercises, each planned and logged on its own (pausing one never touches the others), the workouts done, weight and waist over time. |
+| **Comida** | Recipes, the week's menu, the pantry, and a shopping list computed from the menu minus the pantry. |
+| **Dinero** | Accounts with their value over time (net worth), movements, categories and monthly budgets. |
+
+A button that is always there, **Añadir**, writes down a task, an appointment, an expense, a
+workout or a weight in a few seconds.
+
+## The code is public, the data is not
+
+Nothing personal lives in this repository: no names, no balances, no schedules, no recipes. Every
+row in the database belongs to a user, and the code only knows how to store and show it.
+
+- **Your data is in your database.** Locally a PostgreSQL container; in production a private
+  database (Neon) whose connection string is a secret of the deployment.
+- **Several people, one installation, nothing shared.** Each person has an account and sees only
+  their own rows; `backend/tests/test_isolation.py` checks it for every resource. Or each person
+  deploys their own copy: both work.
+- **Your data leaves when you want.** *Ajustes → Descargar una copia* (or `enver data export`)
+  writes the whole account as one JSON document, and *Cargar una copia* (or `enver data import`)
+  loads it into another account or installation. The format is the `Backup` model in
+  `backend/src/enver/api/backup.py`.
+- **Programs act as you, with a key you can revoke.** A script or a coding agent (Claude Code,
+  Codex…) reads and writes through the same API as the visor, with an API key: see
+  [docs/agents-api.md](docs/agents-api.md).
+
+[docs/design.md](docs/design.md) explains the decisions behind the app.
+
 - **API**: FastAPI on Python 3.14, PostgreSQL through asyncpg with plain SQL migrations, traces in Logfire.
 - **Visor**: Vite + React + TypeScript + Tailwind CSS 4, calling the API through a client typed from its OpenAPI schema.
 - **Deploy**: visor and API together on Vercel, the database on Neon.
@@ -18,6 +52,9 @@ make doctor   # checks the tools and says how to fix what is missing
 make setup    # installs everything, starts PostgreSQL on :5434, migrates
 make dev      # API on http://127.0.0.1:8000/api, visor on http://127.0.0.1:5173
 ```
+
+To look around with something on every screen, `make demo` creates a local account filled with
+made-up data and prints how to sign in (local database only: its password is public).
 
 The API documentation is at http://127.0.0.1:8000/docs while `make dev` runs. Nothing needs
 credentials locally: Logfire sends nothing without a token, and the database is the local container.
@@ -38,6 +75,7 @@ the new development database before running `make setup`. Custom connection URLs
 
 | Command | What it does |
 | --- | --- |
+| `make demo` | Creates (or refills) a local demo account with made-up data. |
 | `make check` | Formatting, lint, types, API contract, tests, build and Playwright: what the CI runs. |
 | `make test` | pytest and Vitest; `make e2e` runs Playwright. |
 | `make coverage` | The backend lines that no test runs (a report, no threshold). |
@@ -57,8 +95,9 @@ printf '%s\n' "$PASSWORD" | uv run enver users create --email you@example.com --
 uv run enver api-keys create --email you@example.com --name my-script   # printed once
 ```
 
-The visor shows a sign-in form until someone is signed in, and `/api/messages`, the example
-route, answers only signed-in users. A browser signs in with `POST /api/auth/login` and then holds an
+The visor shows a sign-in form until someone is signed in, and every route of the app answers
+only signed-in users, with their own data. A new account starts empty, with a few spending
+categories; `uv run enver data demo --email you@example.com` fills it with made-up data to try it. A browser signs in with `POST /api/auth/login` and then holds an
 HttpOnly session cookie (7 days without use or 30 in total end it). Scripts send an API key as
 `Authorization: Bearer <key>`.
 `users set-password`, `users deactivate`, `api-keys list` and `api-keys revoke` do the rest; `--help`
