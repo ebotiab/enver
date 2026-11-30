@@ -23,9 +23,10 @@ and keeps the full log in `/tmp/enver-cloud-setup.log`: fixing that comes before
 
 ## What a cloud session does not have
 
-- **Your private notes and data.** `CLAUDE.local.md`, the production connection strings and
-  anything else that is not in the repository stay on your computer. A cloud session works with
-  the demo data (`make demo`) and never touches production directly.
+- **Your private notes and the database.** `CLAUDE.local.md`, the production connection strings
+  and anything else that is not in the repository stay on your computer. A cloud session never
+  connects to the production database: it works with the demo data (`make demo`), and it reaches
+  your real account only through the app's API, and only if you give it a key (below).
 - **The `gh pr` and `gh issue` commands.** They use an API the session's GitHub access does
   not allow. Use the REST API through `gh api` (the `ship-a-change` skill shows how).
 - **Docker and a way to run several long services.** `make dev` works; commands that take longer
@@ -38,7 +39,39 @@ and keeps the full log in `/tmp/enver-cloud-setup.log`: fixing that comes before
 2. The default environment is enough: network access "Limited" with package managers allowed.
    Optional: add `cdn.playwright.dev` and `playwright.download.prss.microsoft.com` to the
    environment's allowed domains if you prefer Playwright's own browser.
-3. Do not put production secrets in the environment: a cloud session does not need them.
+3. Never put the database connection string or a deploy token in the environment: a cloud
+   session does not need them. The one thing it may get is an API key for your account, as a
+   network secret (next section).
+
+## Letting cloud sessions use your account
+
+So that you can ask a cloud session for things in your own Enver ("prepárame el menú de esta
+semana", "apunta 12 € en la frutería"), give its environment your installation's address and an
+API key. The key goes in as a **network secret**: the cloud's proxy adds it to the requests for
+your host after they leave the session, so the key itself is never inside the session, where a
+command could read it.
+
+1. Create a key for your account, against your production database (it is printed once):
+   `uv run enver api-keys create --email you@example.com --name cloud-sessions` in `backend/`,
+   with `DATABASE_URL` set to the production database.
+2. In claude.ai/code, open the environment's settings (the environment selector under the
+   message box, then the settings icon of the environment). Use an environment only for this
+   repository: every session that runs in it gets this access.
+3. **Network secrets → Add secret**: type *Bearer*, allowed website your installation's host
+   (`your-enver.vercel.app`), header `Authorization` with prefix `Bearer`, and the key as the
+   value. Listing the host here also lets sessions reach it.
+4. **Environment variables**: `ENVER_URL=https://your-enver.vercel.app`. The address is not a
+   secret; it tells the session where your installation is and that it may use it.
+
+What this gives a session is exactly what the app gives you: your data through `/api`, with the
+same validation, and nothing else. It is not a database connection, and it should never be
+one: a connection string in the environment could be read by any command and bypasses every
+rule the API keeps. To take the access away, revoke the key (`enver api-keys list` and
+`enver api-keys revoke --id …`) or remove the network secret.
+
+The session knows nothing about you that is not in your account: say in the task what it needs
+(how many people, which days, what you like), or keep it in your profile once the app has a
+place for it.
 
 ## Starting a session
 
@@ -55,7 +88,11 @@ the rules, `AGENTS.md` has the how.
 
 ## How a cloud session ends
 
-It pushes its branch and opens a pull request; it does not merge. Merging to `main` deploys to
-production, where the real data is, so that step is the owner's: read the pull request, check
-that the CI passed, and merge it (GitHub's app is enough). Then the deploy workflow migrates
-and deploys.
+It pushes its branch, opens a pull request, waits for the CI and merges it when the checks
+pass; the deploy workflow then migrates and deploys, and the session confirms that production
+serves the new commit. One thing waits for you: a migration that deletes or rewrites existing
+data. The session says so on the pull request and stops, because merging runs it on your real
+data.
+
+This is fast and it is only as safe as the checks: protect `main` so that GitHub itself refuses
+a merge while `Backend` or `Frontend` is failing (README, "Deploy"), and keep the tests honest.

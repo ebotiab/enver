@@ -47,8 +47,8 @@ This is the order.
 ## In a cloud session
 
 A session started from claude.ai/code or `claude --cloud` cannot use `gh pr …` or `gh issue …`
-(its GitHub access refuses the API they use), and it never merges: merging deploys to
-production, and that is the owner's call. Steps 1 to 4 are the same; then:
+(its GitHub access refuses the API they use): the REST API through `gh api` does the same.
+Steps 1 to 4 are the same; then:
 
 - **Pull request**, with the REST API (the title follows "Commit style"; write the body to a
   file first):
@@ -61,6 +61,22 @@ production, and that is the owner's call. Steps 1 to 4 are the same; then:
   "Create PR" button of the session.
 - **Checks**: `gh api "repos/{owner}/{repo}/commits/$(git rev-parse HEAD)/check-runs" --jq '.check_runs[] | "\(.name): \(.conclusion)"'`.
   Fix what fails and push again.
-- **Stop there.** Do not merge. End with the pull request's address, what it changes, which
-  checks passed and what deserves the owner's attention.
+  Wait until `Backend` and `Frontend` both say `success` (ask again after a minute or two;
+  run long waits in the background).
+- **Destructive migration?** If the change deletes or rewrites existing data (dropping a table
+  or a column, changing a type, an `UPDATE` or `DELETE` over existing rows), stop here: say so
+  in the pull request and wait for the owner's yes. Merging deploys to their real data.
+- **Merge**, squashed, with the pull request's title as the subject:
+
+  ```bash
+  gh api -X PUT "repos/{owner}/{repo}/pulls/<number>/merge" -f merge_method=squash -f commit_title="✨ Add habit streaks (#<number>)" --jq .sha
+  ```
+
+  Never merge with a check failing or still running, and never push to `main` directly.
+- **After the merge.** The deploy workflow migrates and deploys. Check its run
+  (`gh api "repos/{owner}/{repo}/actions/runs?branch=main&per_page=3" --jq '.workflow_runs[] | "\(.name): \(.status) \(.conclusion)"'`)
+  and, when `ENVER_URL` is set, that `$ENVER_URL/api/healthz` reports the merge commit. If the
+  deploy fails, say so at once: do not try again blindly.
+- **Report.** End with the pull request's address, what changed, which checks passed and
+  whether production serves it.
 

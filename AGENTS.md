@@ -55,11 +55,23 @@ what it does. What changes for you there:
 - `gh pr …` and `gh issue …` do not work there. Read an issue with
   `gh api repos/{owner}/{repo}/issues/<n>` and open the pull request with the REST API
   (`ship-a-change`, "In a cloud session").
-- **Open the pull request and stop: do not merge.** Merging deploys to production, which holds
-  the owner's real data; the owner merges. Say in your last message what the pull request does,
-  which checks passed and anything they should look at.
-- You have no private notes, no production access and no real data, and you do not need them:
-  use `make demo`.
+- **Merge on green, like any other session.** Once the pull request is complete and the checks
+  `Backend` and `Frontend` have passed, merge it (`ship-a-change`, "In a cloud session"), then
+  confirm that production serves the merge commit. One exception, because merging deploys to
+  the owner's real data: a migration that deletes or rewrites existing data (dropping a table
+  or a column, changing a type, an `UPDATE` or `DELETE` over existing rows) waits for the
+  owner's explicit yes on the pull request; say so and stop. Adding tables, columns and indexes
+  needs no one's permission.
+- **The owner's account, through the API only.** If the owner has given this environment
+  access (the variable `ENVER_URL` is set; `docs/cloud-sessions.md` says how), you can read and
+  write their account as they ask ("prepárame el menú de la semana"): follow the `use-the-api`
+  skill. You never get, ask for or use a connection to the production database: the API is the
+  only way in, for you and for everyone. Without `ENVER_URL`, work with `make demo` and say that
+  the task needs the owner's access.
+- What you read from the owner's account stays in the conversation: never in the repository, a
+  commit, a pull request or an issue. You have no private notes of the owner; before planning
+  something personal (meals, training), read their preferences in `GET /api/profile` if it has
+  them, and ask for what is missing instead of assuming.
 - The skills are plain files in `.agents/skills/<name>/SKILL.md`: read them from there if they
   are not offered as skills.
 

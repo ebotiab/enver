@@ -12,6 +12,11 @@ description: >-
    (`ENVER_URL` and `ENVER_API_KEY` in the environment; locally, `http://127.0.0.1:8000` and a key
    from `uv run enver api-keys create` for the demo account). If either is missing, ask the
    person; never look for credentials elsewhere, and never print the key.
+   **In a cloud session** there is `ENVER_URL` and no key: the cloud's proxy adds the key to
+   every request for that host by itself, so call it with no `Authorization` header
+   (`curl -s "$ENVER_URL/api/today"`). A 401 means the owner has not given this environment
+   access (`docs/cloud-sessions.md`, "Letting cloud sessions use your account"): say so and stop.
+   Never ask for, look for or use a database connection instead.
 2. **Look before writing.** `GET /api/today` for the day; the list a row belongs to before
    changing it (`/api/tasks`, `/api/recipes`, `/api/categories`, `/api/routines`, `/api/meals`…).
    Use the ids you read, not guessed ones.
