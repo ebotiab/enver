@@ -19,7 +19,7 @@
 import datetime as dt
 import gzip
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
@@ -27,10 +27,12 @@ import asyncpg
 import logfire
 import obstore
 from cryptography.fernet import Fernet
+from obstore.exceptions import BaseError as StorageError
 from obstore.exceptions import NotFoundError
 from obstore.store import LocalStore, ObjectStore, S3Store
 
 from .api.backup import Backup, export_user
+from .api.common import fetch_id
 from .settings import PREFIX, Settings, get_settings
 
 if TYPE_CHECKING:  # obstore's typed dicts exist only for type checkers
@@ -46,7 +48,7 @@ class Vault:
     """Where copies go and how they are sealed: a storage, a key and how many copies to keep."""
 
     store: ObjectStore
-    key: str
+    key: str = field(repr=False)
     keep: int
 
 
@@ -68,7 +70,13 @@ def open_vault(settings: Settings | None = None) -> Vault | None:
         raise BackupsMisconfiguredError(
             f"{PREFIX}BACKUP_KEY is not a valid key: make one with `enver backups new-key`."
         ) from None
-    return Vault(store=_store(url, settings), key=key, keep=settings.backup_keep)
+    try:
+        store = _store(url, settings)
+    except (StorageError, OSError, ValueError) as error:
+        raise BackupsMisconfiguredError(
+            f"{PREFIX}BACKUP_STORAGE cannot be used ({type(error).__name__}): {error}"
+        ) from None
+    return Vault(store=store, key=key, keep=settings.backup_keep)
 
 
 def _store(url: str, settings: Settings) -> ObjectStore:
@@ -76,7 +84,8 @@ def _store(url: str, settings: Settings) -> ObjectStore:
     if scheme == "file":
         return LocalStore.from_url(url, mkdir=True)
     if scheme == "s3":
-        # Everything explicit: the AWS_* variables of the platform (Vercel sets some) never apply.
+        # Credentials, region and endpoint given explicitly: they win over the AWS_* variables
+        # the platform may set (Vercel reserves some), which obstore would read otherwise.
         config: S3Config = {"region": settings.backup_s3_region}
         endpoint = settings.backup_s3_endpoint.strip()
         if endpoint:
@@ -113,23 +122,40 @@ def unseal(data: bytes, key: str) -> Backup:
     return Backup.model_validate_json(gzip.decompress(Fernet(key).decrypt(data)))
 
 
-async def back_up(conn: asyncpg.Connection, vault: Vault, user_id: int) -> int:
-    """Store a copy of the account, then keep only the newest `vault.keep`; returns its id."""
+async def back_up(
+    conn: asyncpg.Connection, vault: Vault, user_id: int, *, since: dt.datetime | None = None
+) -> int | None:
+    """Store a copy of the account, then keep only the newest `vault.keep`; returns its id.
+
+    `since` is when the nightly run was queued: if the account already has a copy from then on
+    (the job is being retried after it stored one), no second copy is made, so that retries do
+    not use up the copies kept. Returns None then.
+    """
+    if since is not None and await conn.fetchval(
+        "SELECT EXISTS (SELECT FROM backups WHERE user_id = $1 AND created_at >= $2)",
+        user_id,
+        since,
+    ):
+        await prune(conn, vault, user_id)
+        return None
     document = await export_user(conn, user_id)
     created_at = document.exported_at or dt.datetime.now(dt.UTC)
     data = seal(document, vault.key)
     object_key = f"user-{user_id}/{created_at:%Y%m%dT%H%M%S%fZ}-{secrets.token_hex(4)}.enver"
-    await obstore.put_async(vault.store, object_key, data)
-    backup_id: int = await conn.fetchval(
-        """
-        INSERT INTO backups (user_id, object_key, size_bytes, created_at)
-        VALUES ($1, $2, $3, $4) RETURNING id
-        """,
-        user_id,
-        object_key,
-        len(data),
-        created_at,
-    )
+    # The row and the file together: if storing fails, the row is rolled back.
+    async with conn.transaction():
+        backup_id = await fetch_id(
+            conn,
+            """
+            INSERT INTO backups (user_id, object_key, size_bytes, created_at)
+            VALUES ($1, $2, $3, $4) RETURNING id
+            """,
+            user_id,
+            object_key,
+            len(data),
+            created_at,
+        )
+        await obstore.put_async(vault.store, object_key, data)
     pruned = await prune(conn, vault, user_id)
     logfire.info(
         "backed up account {user_id}", user_id=user_id, size_bytes=len(data), pruned=pruned
@@ -147,14 +173,20 @@ async def prune(conn: asyncpg.Connection, vault: Vault, user_id: int) -> int:
         user_id,
         vault.keep,
     )
+    pruned = 0
     for row in old:
-        # The file first: if that fails, the row stays and the next run tries again.
+        # The file first. If deleting it fails, the row stays and the next run tries again; the
+        # new copy is already stored, so the job does not fail (and is not retried) for this.
         try:
             await obstore.delete_async(vault.store, row["object_key"])
         except NotFoundError:
             pass
+        except StorageError, OSError:
+            logfire.exception("could not delete old backup {backup_id}", backup_id=row["id"])
+            continue
         await conn.execute("DELETE FROM backups WHERE id = $1 AND user_id = $2", row["id"], user_id)
-    return len(old)
+        pruned += 1
+    return pruned
 
 
 async def read(vault: Vault, object_key: str) -> Backup:

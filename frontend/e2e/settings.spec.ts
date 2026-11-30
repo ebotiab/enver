@@ -111,7 +111,9 @@ test('shows the last automatic backup and restores one after confirming', async 
   // Cancelling sends nothing.
   await page.getByRole('button', { name: 'Restaurar la copia del 29 nov 2026, 3:04' }).click()
   const dialog = page.getByRole('dialog', { name: 'Restaurar copia' })
-  await expect(dialog.getByText('Tu cuenta volverá a estar como el 29 nov 2026, 3:04.')).toBeVisible()
+  await expect(
+    dialog.getByText('Tu cuenta volverá a estar como el 29 nov 2026, 3:04.'),
+  ).toBeVisible()
   await dialog.getByRole('button', { name: 'Cancelar' }).click()
   await expect(dialog).toBeHidden()
   expect(api.sent('POST /api/backups/*/restore')).toHaveLength(0)

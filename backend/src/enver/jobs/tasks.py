@@ -39,7 +39,8 @@ async def back_up_accounts(conn: asyncpg.Connection, payload: dict[str, Any]) ->
     await conn.execute(
         """
         INSERT INTO jobs (task, payload)
-        SELECT 'back_up_account', jsonb_build_object('user_id', id) FROM users WHERE is_active
+        SELECT 'back_up_account', jsonb_build_object('user_id', id, 'queued_at', now())
+        FROM users WHERE is_active
         """
     )
 
@@ -52,7 +53,9 @@ async def back_up_account(conn: asyncpg.Connection, payload: dict[str, Any]) -> 
         "SELECT is_active FROM users WHERE id = $1", user_id
     ):
         return
-    await backups.back_up(conn, vault, user_id)
+    queued_at = payload.get("queued_at")
+    since = dt.datetime.fromisoformat(queued_at) if queued_at else None
+    await backups.back_up(conn, vault, user_id, since=since)
 
 
 TASKS: dict[str, Task] = {

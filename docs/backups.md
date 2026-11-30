@@ -27,6 +27,12 @@ each account (14 by default); a new copy beyond that deletes the oldest. The cod
 - **Where it goes**: `user-<id>/<date and time>-<random>.enver` under `ENVER_BACKUP_STORAGE`. The
   database table `backups` indexes the copies, so that each person lists and restores only their
   own.
+- **What stays in the bucket**: deleting an account removes its rows from the index but not its
+  files: delete its `user-<id>/` folder in the bucket by hand. The same goes for copies made
+  after the moment a Neon restore goes back to.
+- **Retries**: a failed copy is retried up to five times; a retry after the copy was stored does
+  not store a second one. An old copy that cannot be deleted (a key without delete permission)
+  is logged and tried again the next night, without failing the new copy.
 - **Off until configured**: without `ENVER_BACKUP_STORAGE` the nightly job does nothing and fails
   nothing, and Ajustes says that this installation does not make copies yet. A storage without a
   valid key makes the job fail, so that Logfire shows what is missing.
@@ -72,7 +78,8 @@ key in `backend/.env`, then `cd backend && uv run enver jobs run` runs what is d
   lost (download a copy first to keep it). It is the same import as loading a manual copy with
   "Vaciar la cuenta antes de cargar", all or nothing: a copy that cannot be read changes nothing.
 - **Without the database** (it was lost): download the account's newest file from the bucket
-  (`user-<id>/…`), then, with the key in the environment:
+  (`user-<id>/…`, the newest name sorts last; with several accounts, the profile's name inside a
+  decrypted copy tells whose folder it is), then, with the key in the environment:
 
   ```bash
   cd backend && ENVER_BACKUP_KEY='<the key>' uv run enver backups decrypt <file> -o copia.json
@@ -98,8 +105,10 @@ figures). Within that window:
 - **To put the whole database back**: open the production branch and restore it to the point in
   time (Restore, or "Backup & restore"). Neon keeps the state it replaces as a backup branch, so
   the restore can be undone. Everything after that moment is lost for every account, including
-  sign-ins: people may have to sign in again. The migration history is part of the database, so
-  the next deploy applies again whatever migration came after that point.
+  sign-ins: people may have to sign in again. The migration history is part of the database: if
+  the point is older than a migration, the running API expects a schema the database no longer
+  has, so run the deploy workflow by hand straight away (GitHub → Actions → Deploy → Run
+  workflow), which applies the missing migrations again.
 - Neon can also take **snapshots** of a branch on a schedule, on the plans that offer them. They
   stay inside Neon: they do not replace the automatic copies in another provider.
 

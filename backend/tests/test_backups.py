@@ -16,6 +16,7 @@ from typer.testing import CliRunner
 
 from enver import backups
 from enver.api.backup import Backup
+from enver.api.common import fetch_id
 from enver.cli import app as cli
 from enver.db.pool import connect
 from enver.demo import demo_backup
@@ -50,7 +51,7 @@ async def conn(api: Api, db_url: str) -> AsyncIterator[asyncpg.Connection]:
 
 
 async def user_id(conn: asyncpg.Connection, email: str) -> int:
-    return await conn.fetchval("SELECT id FROM users WHERE email = $1", email)
+    return await fetch_id(conn, "SELECT id FROM users WHERE email = $1", email)
 
 
 async def run_nightly(conn: asyncpg.Connection) -> int:
@@ -242,3 +243,61 @@ async def test_the_cli_makes_a_key_and_reads_a_copy_without_the_app(
     assert result.exit_code == 0, result.output
     document = Backup.model_validate(json.loads(output.read_text()))
     assert [task.title for task in document.tasks] == ["Guardada"]
+
+
+async def test_a_retried_nightly_job_does_not_store_a_second_copy(
+    api: Api, conn: asyncpg.Connection, storage: Path
+) -> None:
+    ada = await user_id(conn, "ada@example.com")
+    queued_at = dt.datetime.now(dt.UTC).isoformat()
+    job = {"user_id": ada, "queued_at": queued_at}
+    await TASKS["back_up_account"](conn, job)
+    # The same job again, as after a failure once the copy was stored: nothing new.
+    await TASKS["back_up_account"](conn, job)
+    assert len(files(storage / f"user-{ada}")) == 1
+    # The next night's job does store one.
+    await TASKS["back_up_account"](conn, {**job, "queued_at": dt.datetime.now(dt.UTC).isoformat()})
+    assert len(files(storage / f"user-{ada}")) == 2
+
+
+async def test_a_copy_that_cannot_be_pruned_does_not_fail_the_new_one(
+    api: Api, conn: asyncpg.Connection, storage: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ada = await user_id(conn, "ada@example.com")
+
+    async def refuse(*args: object) -> None:
+        raise PermissionError("no delete permission")
+
+    monkeypatch.setattr(backups.obstore, "delete_async", refuse)
+    for _ in range(4):
+        await TASKS["back_up_account"](conn, {"user_id": ada})
+    # Four stored and listed; the oldest stays until it can be deleted.
+    assert len(files(storage / f"user-{ada}")) == 4
+    assert len((await api.ada.get("/api/backups")).json()["backups"]) == 4
+
+    monkeypatch.undo()
+    monkeypatch.setenv(f"{PREFIX}BACKUP_STORAGE", storage.as_uri())
+    monkeypatch.setenv(f"{PREFIX}BACKUP_KEY", KEY)
+    monkeypatch.setenv(f"{PREFIX}BACKUP_KEEP", "3")
+    get_settings.cache_clear()
+    await TASKS["back_up_account"](conn, {"user_id": ada})
+    assert len(files(storage / f"user-{ada}")) == 3
+
+
+@pytest.mark.parametrize("url", ["s3://", "file://relative/folder"])
+async def test_a_storage_address_that_cannot_be_used_turns_backups_off_on_screen(
+    api: Api, storage: Path, monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    monkeypatch.setenv(f"{PREFIX}BACKUP_STORAGE", url)
+    get_settings.cache_clear()
+    with pytest.raises(backups.BackupsMisconfiguredError):
+        backups.open_vault()
+    listing = await api.ada.get("/api/backups")
+    assert listing.status_code == 200
+    assert listing.json()["enabled"] is False
+
+
+def test_the_key_does_not_show_in_logs_or_errors(storage: Path) -> None:
+    vault = backups.open_vault()
+    assert vault is not None
+    assert KEY not in repr(vault)

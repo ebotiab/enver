@@ -4,6 +4,7 @@ Every resource is created by `ada`; `bob` then tries to read, change and delete 
 someone else looks exactly like a row that does not exist: 404, and nothing in any list.
 """
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -104,12 +105,17 @@ async def test_the_areas_need_credentials(api: Api) -> None:
         assert response.status_code == 401, path
 
 
-async def test_another_user_cannot_see_or_restore_a_backup(
-    api: Api, db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+@pytest.fixture
+def backups_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv(f"{PREFIX}BACKUP_STORAGE", (tmp_path / "copias").as_uri())
     monkeypatch.setenv(f"{PREFIX}BACKUP_KEY", Fernet.generate_key().decode())
     get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.mark.usefixtures("backups_on")
+async def test_another_user_cannot_see_or_restore_a_backup(api: Api, db_url: str) -> None:
     await api.ada.post("/api/tasks", json={"title": "De Ada"})
     await api.bob.post("/api/tasks", json={"title": "De Bob"})
     async with connect(db_url) as conn:
@@ -122,4 +128,3 @@ async def test_another_user_cannot_see_or_restore_a_backup(
     # Bob's account is untouched, and ada's copy is still hers.
     assert [task["title"] for task in (await api.bob.get("/api/tasks")).json()] == ["De Bob"]
     assert (await api.ada.get("/api/backups")).json()["backups"] == [copy]
-    get_settings.cache_clear()

@@ -75,7 +75,12 @@ async def restore_backup(backup_id: int, user: CurrentUser, conn: ConnectionDep)
         raise HTTPException(status.HTTP_409_CONFLICT, "Automatic backups are off.")
     try:
         document = await backups.read(vault, object_key)
-    except StorageError, InvalidToken, OSError, ValidationError:
-        logfire.exception("backup {backup_id} could not be read", backup_id=backup_id)
+    except (StorageError, InvalidToken, OSError, ValidationError) as error:
+        # The kind of error only: a validation error's message quotes the copy's content.
+        logfire.error(
+            "backup {backup_id} could not be read: {reason}",
+            backup_id=backup_id,
+            reason=type(error).__name__,
+        )
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "The backup could not be read.") from None
     return ImportResult(imported=await import_user(conn, user.id, document, replace=True))
