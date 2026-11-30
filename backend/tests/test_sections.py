@@ -231,3 +231,52 @@ async def test_sections_and_assignments_travel_in_the_backup(api: Api) -> None:
     assert emptied.status_code == 200
     again = (await api.bob.get("/api/shopping-sections")).json()
     assert [s["name"] for s in again] == list(DEFAULT_SHOPPING_SECTIONS)
+
+
+async def test_a_bought_line_goes_to_the_end_of_its_section_and_comes_back(api: Api) -> None:
+    salad = {
+        "name": "Ensalada de huerta",
+        "ingredients": [
+            {"name": "Tomate", "quantity": 2, "unit": "ud"},
+            {"name": "Lechuga", "quantity": 1, "unit": "ud"},
+            {"name": "Pepino", "quantity": 1, "unit": "ud"},
+        ],
+    }
+    recipe = (await api.ada.post("/api/recipes", json=salad)).json()
+    await api.ada.put(f"/api/meals/{MONDAY}/lunch", json={"recipe_id": recipe["id"]})
+    fruit = section_id(await sections(api), "Fruta y verdura")
+    for name in ("Tomate", "Lechuga", "Pepino"):
+        await assign(api, name, fruit)
+
+    def walk(listed: dict[str, Any]) -> list[str]:
+        (group,) = listed["groups"]
+        return [line["name"] for line in group["lines"]]
+
+    before = walk(await shopping(api))
+    first = before[0]
+    key = next(line["key"] for line in (await shopping(api))["lines"] if line["name"] == first)
+    await api.ada.put(f"/api/shopping/{MONDAY}/checks", json={"key": key, "checked": True})
+    assert walk(await shopping(api)) == [*before[1:], first]
+    await api.ada.put(f"/api/shopping/{MONDAY}/checks", json={"key": key, "checked": False})
+    assert walk(await shopping(api)) == before
+
+
+async def test_things_added_by_hand_go_in_their_section(api: Api) -> None:
+    await plan_salad(api)
+    fruit = section_id(await sections(api), "Fruta y verdura")
+    await assign(api, "Tomate", fruit)
+    await assign(api, "Limones", fruit)
+    lemons = (await api.ada.post(f"/api/shopping/{MONDAY}/extras", json={"name": "Limones"})).json()
+    await api.ada.post(f"/api/shopping/{MONDAY}/extras", json={"name": "Pilas"})
+    bought = (
+        await api.ada.post(
+            f"/api/shopping/{MONDAY}/extras", json={"name": "Limones", "checked": True}
+        )
+    ).json()
+
+    listed = await shopping(api)
+    (fruit_group,) = [g for g in listed["groups"] if g["section_id"] == fruit]
+    # Bought ones last here too; "Pilas" has no section and stays out of the groups.
+    assert [e["id"] for e in fruit_group["extras"]] == [lemons["id"], bought["id"]]
+    assert all(e["name"] != "Pilas" for g in listed["groups"] for e in g["extras"])
+    assert [e["name"] for e in listed["extras"]] == ["Limones", "Pilas", "Limones"]

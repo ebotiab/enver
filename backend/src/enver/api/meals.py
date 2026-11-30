@@ -8,7 +8,15 @@ from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field, model_validator
 
 from ..auth.deps import CurrentUser
-from ..shopping import Need, Section, Stock, group_by_section, name_key, shopping_list
+from ..shopping import (
+    Need,
+    Section,
+    Stock,
+    bought_last,
+    group_by_section,
+    name_key,
+    shopping_list,
+)
 from .common import RowId, fetch_id, fetch_one, not_found
 from .deps import ConnectionDep
 from .sections import ShoppingSection, assignments_for, section_of, sections_for
@@ -379,7 +387,11 @@ class ShoppingGroup(BaseModel):
     section_id: int | None
     #: The section's name, or "Sin sección".
     name: str
+    #: What is still to buy first, then what is bought; each in the list's order.
     lines: list[ShoppingLine]
+    #: The things added by hand that are filed under this section, bought last. Those with no
+    #: section are only in `extras`.
+    extras: list[ShoppingExtra]
 
 
 class ShoppingList(BaseModel):
@@ -389,8 +401,9 @@ class ShoppingList(BaseModel):
     extras: list[ShoppingExtra]
     #: The account's sections, in the order of its route.
     sections: list[ShoppingSection]
-    #: What is left to buy (the lines the pantry does not cover) by section, in the order of the
-    #: route, with what has no section last. Sections with nothing are left out.
+    #: What to buy (the lines the pantry does not cover, and the extras filed under a section) by
+    #: section, in the order of the route, with the lines that have no section last. Within a
+    #: section, what is bought goes last. Sections with nothing are left out.
     groups: list[ShoppingGroup]
 
 
@@ -470,28 +483,50 @@ async def get_shopping_list(week: dt.date, user: CurrentUser, conn: ConnectionDe
         )
         for line in lines
     ]
-    groups = group_by_section(
-        [line for line in shopping_lines if not line.covered],
-        lambda line: line.name,
-        route,
-        assigned,
-    )
+    shopping_extras = [
+        ShoppingExtra(**dict(row), section_id=assigned.get(name_key(row["name"]))) for row in extras
+    ]
+    filed_extras = [extra for extra in shopping_extras if extra.section_id is not None]
+    line_groups = {
+        None if section is None else section.id: group
+        for section, group in group_by_section(
+            [line for line in shopping_lines if not line.covered],
+            lambda line: line.name,
+            route,
+            assigned,
+        )
+    }
+    extra_groups = {
+        None if section is None else section.id: group
+        for section, group in group_by_section(
+            filed_extras, lambda extra: extra.name, route, assigned
+        )
+    }
+    groups = [
+        ShoppingGroup(
+            section_id=section.id,
+            name=section.name,
+            lines=bought_last(line_groups.get(section.id, []), lambda line: line.checked),
+            extras=bought_last(extra_groups.get(section.id, []), lambda extra: extra.checked),
+        )
+        for section in sections
+        if section.id in line_groups or section.id in extra_groups
+    ]
+    if None in line_groups:
+        groups.append(
+            ShoppingGroup(
+                section_id=None,
+                name="Sin sección",
+                lines=bought_last(line_groups[None], lambda line: line.checked),
+                extras=[],
+            )
+        )
     return ShoppingList(
         week_start=week,
         lines=shopping_lines,
-        extras=[
-            ShoppingExtra(**dict(row), section_id=assigned.get(name_key(row["name"])))
-            for row in extras
-        ],
+        extras=shopping_extras,
         sections=sections,
-        groups=[
-            ShoppingGroup(
-                section_id=None if section is None else section.id,
-                name="Sin sección" if section is None else section.name,
-                lines=group,
-            )
-            for section, group in groups
-        ],
+        groups=groups,
     )
 
 

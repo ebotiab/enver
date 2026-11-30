@@ -2,7 +2,16 @@
 
 from decimal import Decimal
 
-from enver.shopping import Need, Section, Stock, group_by_section, item_key, name_key, shopping_list
+from enver.shopping import (
+    Need,
+    Section,
+    Stock,
+    bought_last,
+    group_by_section,
+    item_key,
+    name_key,
+    shopping_list,
+)
 
 
 def need(name: str, quantity: str | None, unit: str = "g", recipe: str = "Lentejas") -> Need:
@@ -93,3 +102,17 @@ def test_a_section_is_never_guessed_and_empty_sections_are_left_out() -> None:
 def test_an_assignment_to_a_section_that_no_longer_exists_counts_as_none() -> None:
     groups = group_by_section(["Queso"], lambda name: name, [FRUIT], {"queso": 99})
     assert groups == [(None, ["Queso"])]
+
+
+def test_what_is_bought_goes_last_and_comes_back_to_its_place() -> None:
+    items = [("Ajo", False), ("Brócoli", True), ("Cebolla", False), ("Dátiles", True)]
+    walked = bought_last(items, lambda item: item[1])
+    assert [name for name, _ in walked] == ["Ajo", "Cebolla", "Brócoli", "Dátiles"]
+    # Unticked, each one is back where it was.
+    unticked = [(name, False) for name, _ in items]
+    assert [name for name, _ in bought_last(unticked, lambda item: item[1])] == [
+        "Ajo",
+        "Brócoli",
+        "Cebolla",
+        "Dátiles",
+    ]

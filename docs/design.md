@@ -89,7 +89,8 @@ a manual to be used.
 - The shopping list is grouped by the sections of the supermarket, in the order of the person's
   route. A thing goes in the section its name was filed under (ignoring case and spaces), for
   every recipe and week; a section is never guessed, and what has none goes last. Deleting a
-  section takes nothing off the list.
+  section takes nothing off the list. Within a section, what is bought goes last, and back to
+  its place when unticked. The progress and the shared text leave out what is at home.
 - Routines are independent: each is planned, paused and logged on its own. Pausing one (an
   injury, a physio's advice) never touches the others, and logging one never completes another.
 - Deleting a recipe or a routine keeps the meals and workouts that used it, with their name.

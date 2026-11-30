@@ -83,8 +83,8 @@ const shopping = {
   sections,
   // As the API gives them: by section in the order of the route, without a section last.
   groups: [
-    { section_id: 1, name: 'Fruta y verdura', lines: [carrot] },
-    { section_id: null, name: 'Sin sección', lines: [lentils_] },
+    { section_id: 1, name: 'Fruta y verdura', lines: [carrot], extras: [] },
+    { section_id: null, name: 'Sin sección', lines: [lentils_], extras: [] },
   ],
 }
 
@@ -410,7 +410,10 @@ test('lists what to buy with its amount, and what is already at home', async ({ 
   await expect(page.getByText('Necesitas 180 g, tienes 100 g')).toBeVisible()
   await expect(page.getByRole('checkbox', { name: 'Zanahoria' })).toBeChecked()
 
+  // Folded, with how many there are; a tap unfolds it.
   await expect(page.getByRole('heading', { name: 'Ya en casa' })).toBeVisible()
+  await expect(page.getByText('Sal', { exact: true })).toBeHidden()
+  await page.getByText('1 cosa que ya tienes').click()
   await expect(page.getByText('Sal', { exact: true })).toBeVisible()
   await expect(page.getByText('Hay en la despensa')).toBeVisible()
   await expect(page.getByRole('checkbox', { name: 'Sal' })).toHaveCount(0)
@@ -501,6 +504,107 @@ test('adds, renames, moves and deletes the sections of the supermarket', async (
   expect(api.sent('DELETE /api/shopping-sections/2')).toEqual([])
   await sheet.getByRole('button', { name: 'Sí, borrar' }).click()
   await expect.poll(() => api.sent('DELETE /api/shopping-sections/2')).toHaveLength(1)
+})
+
+// Walking the shop and sharing the list ---------------------------------------------------------
+
+const walk = {
+  ...shopping,
+  lines: [
+    line('Ajo', { key: 'ajo|', unit: '', to_buy: 2, section_id: 1 }),
+    line('Berza', { key: 'berza|', unit: '', to_buy: 1, section_id: 1, checked: true }),
+    lentils_,
+    line('Sal', { key: 'sal|', unit: '', covered: true }),
+    line('Pimentón', { key: 'pimentón|', unit: '', covered: true }),
+  ],
+  extras: [
+    { id: 7, name: 'Limones', checked: false, section_id: 1 },
+    { id: 8, name: 'Pilas', checked: false, section_id: null },
+  ],
+  groups: [
+    {
+      section_id: 1,
+      name: 'Fruta y verdura',
+      // As the API gives them: what is bought last.
+      lines: [
+        line('Ajo', { key: 'ajo|', unit: '', to_buy: 2, section_id: 1 }),
+        line('Berza', { key: 'berza|', unit: '', to_buy: 1, section_id: 1, checked: true }),
+      ],
+      extras: [{ id: 7, name: 'Limones', checked: false, section_id: 1 }],
+    },
+    { section_id: null, name: 'Sin sección', lines: [lentils_], extras: [] },
+  ],
+}
+
+test('walks a section with what is bought at its end, and things of your own inside it', async ({
+  page,
+}) => {
+  await mockApi(page, { 'GET /api/shopping/*': walk })
+  await page.goto('/comida?v=compra')
+  // Ajo and Limones are still to buy; Berza is bought and goes last in its section. Pilas has
+  // no section and stays in «Otras cosas».
+  await expect(page.getByRole('checkbox', { name: 'Pilas' })).toBeVisible()
+  const names = await page
+    .getByRole('checkbox')
+    .evaluateAll((ticks) => ticks.map((tick) => tick.getAttribute('aria-label')))
+  expect(names).toEqual(['Ajo', 'Limones', 'Berza', 'Lentejas', 'Pilas'])
+  await expect(page.getByRole('heading', { name: 'Otras cosas' })).toBeVisible()
+})
+
+test('shows how much is bought as a bar, without what is at home', async ({ page }) => {
+  await mockApi(page, { 'GET /api/shopping/*': walk })
+  await page.goto('/comida?v=compra')
+  // Ajo, Berza, Lentejas, Limones and Pilas: 1 bought of 5. Sal and Pimentón are at home.
+  await expect(page.getByText('1 de 5 comprado')).toBeVisible()
+  const bar = page.getByRole('meter', { name: 'Comprado de la lista' })
+  await expect(bar).toHaveAttribute('aria-valuenow', '1')
+  await expect(bar).toHaveAttribute('aria-valuemax', '5')
+  await expect(page.getByText('2 cosas que ya tienes')).toBeVisible()
+})
+
+const sharedText = [
+  'Lista de la compra (semana del 30 nov al 6 dic)',
+  'Fruta y verdura\n- Ajo: 2\n- Limones',
+  'Sin sección\n- Lentejas: 80 g',
+  'Otras cosas\n- Pilas',
+].join('\n\n')
+
+test('shares what is left to buy with the system share', async ({ page }) => {
+  await page.addInitScript(() => {
+    const shared: unknown[] = []
+    ;(globalThis as unknown as { shared: unknown[] }).shared = shared
+    Object.defineProperty(navigator, 'share', {
+      value: (data: unknown) => {
+        shared.push(data)
+        return Promise.resolve()
+      },
+    })
+  })
+  await mockApi(page, { 'GET /api/shopping/*': walk })
+  await page.goto('/comida?v=compra')
+  await page.getByRole('button', { name: 'Compartir lista' }).click()
+  const shared = await page.evaluate(
+    () => (globalThis as unknown as { shared: { text: string }[] }).shared,
+  )
+  expect(shared.map((data) => data.text.replace(/\u00a0/g, ' '))).toEqual([sharedText])
+})
+
+test('copies the list when the system cannot share it', async ({ page, context }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined })
+    const copied: string[] = []
+    ;(globalThis as unknown as { copied: string[] }).copied = copied
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: (text: string) => (copied.push(text), Promise.resolve()) },
+    })
+  })
+  void context
+  await mockApi(page, { 'GET /api/shopping/*': walk })
+  await page.goto('/comida?v=compra')
+  await page.getByRole('button', { name: 'Compartir lista' }).click()
+  await expect(page.getByText('Lista copiada. Pégala donde quieras.')).toBeVisible()
+  const copied = await page.evaluate(() => (globalThis as unknown as { copied: string[] }).copied)
+  expect(copied.map((text) => text.replace(/\u00a0/g, ' '))).toEqual([sharedText])
 })
 
 test('points to the menu when the week has nothing to buy', async ({ page }) => {

@@ -10,6 +10,7 @@ Rules (`tests/test_shopping.py` pins each one):
 - Nothing is hidden: a line that the pantry covers is still returned, marked `covered`.
 - A thing goes in the section of the supermarket the person filed its name under; a section is
   never guessed. What has none goes last, in "no section".
+- Within a section, what is bought goes last; unticked, it goes back to its place.
 """
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -127,3 +128,11 @@ def group_by_section[T](
     if None in by_section:
         groups.append((None, by_section[None]))
     return groups
+
+
+def bought_last[T](items: Iterable[T], is_bought: Callable[[T], bool]) -> list[T]:
+    """What is still to buy first, then what is bought; each in the order given (stable)."""
+    items = list(items)
+    return [item for item in items if not is_bought(item)] + [
+        item for item in items if is_bought(item)
+    ]

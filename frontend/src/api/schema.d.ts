@@ -2456,6 +2456,8 @@ export interface components {
             name: string;
             /** Lines */
             lines: components["schemas"]["ShoppingLine"][];
+            /** Extras */
+            extras: components["schemas"]["ShoppingExtra"][];
         };
         /** ShoppingLine */
         ShoppingLine: {

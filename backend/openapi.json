@@ -7952,13 +7952,21 @@
             },
             "type": "array",
             "title": "Lines"
+          },
+          "extras": {
+            "items": {
+              "$ref": "#/components/schemas/ShoppingExtra"
+            },
+            "type": "array",
+            "title": "Extras"
           }
         },
         "type": "object",
         "required": [
           "section_id",
           "name",
-          "lines"
+          "lines",
+          "extras"
         ],
         "title": "ShoppingGroup"
       },
