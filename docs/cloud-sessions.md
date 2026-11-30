@@ -73,6 +73,23 @@ The session knows nothing about you that is not in your account: say in the task
 (how many people, which days, what you like), or keep it in your profile once the app has a
 place for it.
 
+## Letting cloud sessions see production
+
+Logfire is what lets an agent see what production is doing (README, "Deploy"). On your computer
+the Logfire MCP server signs in through the browser the first time (`/mcp` in Claude Code). A
+cloud session cannot do that, so it uses a Logfire **API key**, again as a network secret:
+
+1. In Logfire, the project's Settings → API Keys → New API Key, with the scopes `project:read`
+   (queries) and `project:read_alert` (issues). Read-only: a session never needs more.
+2. In the environment's **Network secrets → Add secret**: type *Bearer*, allowed website your
+   region's Logfire host (`logfire-eu.pydantic.dev` or `logfire-us.pydantic.dev`), header
+   `Authorization` with prefix `Bearer`, and the key as the value.
+3. If your project is in the US region, also add the environment variable
+   `LOGFIRE_MCP_URL=https://logfire-us.pydantic.dev/mcp` (`.mcp.json` defaults to the EU one).
+
+With that, a session can answer "is the new commit live and without errors?" and "what failed
+at 21:40?" by looking, and so can a session on your computer.
+
 ## Starting a session
 
 - **From the browser or the phone**: claude.ai/code, choose this repository and the `main`
