@@ -150,6 +150,16 @@ async def test_per_day_data_is_kept_per_user(api: Api) -> None:
         "planned_cents": None,
         "planned_income_cents": None,
     }
+    # Someone else's shared expenses are not in your shared summary, nor their module setting.
+    await api.ada.post(
+        "/api/transactions",
+        json={"day": DAY, "description": "Piso de Ada", "amount_cents": 900, "split_count": 3},
+    )
+    profile = (await api.ada.get("/api/profile")).json()
+    await api.ada.put("/api/profile", json={**profile, "shared_expenses": True})
+    shared = (await api.bob.get("/api/finance/shared?month=2026-11")).json()
+    assert (shared["transactions"], shared["total_cents"], shared["to_collect_cents"]) == ([], 0, 0)
+    assert (await api.bob.get("/api/profile")).json()["shared_expenses"] is False
     # An export only carries the caller's data.
     assert (await api.bob.get("/api/export")).json()["meals"] == []
     assert (await api.bob.get("/api/export")).json()["fixed_expenses"] == []

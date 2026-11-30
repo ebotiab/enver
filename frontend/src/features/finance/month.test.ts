@@ -28,6 +28,10 @@ function movement(id: number, day: string, extra: Partial<Transaction> = {}): Tr
     category_id: null,
     account: '',
     source: 'manual',
+    split_count: null,
+    paid_by_me: true,
+    settled: false,
+    own_cents: extra.amount_cents ?? 1250,
     ...extra,
   }
 }

@@ -69,6 +69,10 @@ a manual to be used.
 
 - Recording a movement never changes an account's value, and nothing moves money.
 - Only expenses minus refunds count as spending; investments, withdrawals and transfers do not.
+- An expense shared in equal parts keeps its whole amount, and only one's own share (rounded to
+  the cent) counts as spending, everywhere spending is counted. Unsharing it makes it count whole
+  again. Sharing is an optional module, off until turned on in the profile: off, the visor shows
+  nothing of it, and a movement already shared keeps counting only one's share.
 - A planned amount (a fixed expense, a subscription, planned income) is shown in the months it
   falls in and never counts as spent, paid or collected: only a movement does. A yearly one
   falls once a year, in the month it started; none falls before its first month or after its

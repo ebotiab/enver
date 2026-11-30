@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Route } from '@playwright/test'
 
 import { mockApi, profile } from './api.ts'
 
@@ -17,6 +17,7 @@ test('saves the profile, reading decimal commas', async ({ page }) => {
       height_cm: 170,
       target_weight_kg: 67.5,
       assistant_notes: '',
+      shared_expenses: false,
     },
   ])
 })
@@ -40,6 +41,7 @@ test('keeps notes for assistants in the profile', async ({ page }) => {
       height_cm: 170,
       target_weight_kg: 68,
       assistant_notes: 'Cocino para dos. Sin gluten.',
+      shared_expenses: false,
     },
   ])
 })
@@ -182,4 +184,40 @@ test('deletes a note after asking', async ({ page }) => {
   await page.getByRole('button', { name: 'Sí, eliminar' }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
   expect(api.sent('DELETE /api/notes/como-trabajo')).toHaveLength(1)
+})
+
+/** An API that keeps the profile it is sent, as the real one does. */
+function savedProfile() {
+  let current = { ...profile }
+  return {
+    'GET /api/profile': () => current,
+    'PUT /api/profile': (route: Route) => {
+      current = { ...current, ...(route.request().postDataJSON() as object) }
+      return current
+    },
+  }
+}
+
+test('a profile saved right after the module keeps the module on', async ({ page }) => {
+  const api = await mockApi(page, savedProfile())
+  await page.goto('/ajustes')
+  await page.getByRole('checkbox', { name: /Gastos compartidos del piso/ }).check()
+  await page.getByLabel('Cómo te llamas').fill('Ada L.')
+  await page.getByRole('button', { name: 'Guardar perfil' }).click()
+  await expect.poll(() => api.sent('PUT /api/profile')).toHaveLength(2)
+  expect(api.sent('PUT /api/profile')[1]).toMatchObject({
+    display_name: 'Ada L.',
+    shared_expenses: true,
+  })
+})
+
+test('turns the shared-expenses module on, keeping the rest of the profile', async ({ page }) => {
+  const api = await mockApi(page, savedProfile())
+  await page.goto('/ajustes')
+  const module = page.getByRole('checkbox', { name: /Gastos compartidos del piso/ })
+  await expect(module).not.toBeChecked()
+  await module.check()
+  await expect.poll(() => api.sent('PUT /api/profile')).toHaveLength(1)
+  const { email: _email, ...rest } = profile
+  expect(api.sent('PUT /api/profile')).toEqual([{ ...rest, shared_expenses: true }])
 })

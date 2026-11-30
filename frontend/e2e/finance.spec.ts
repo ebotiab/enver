@@ -1,6 +1,6 @@
 import { expect, test, type Route } from '@playwright/test'
 
-import { emptySummary, mockApi, TODAY } from './api.ts'
+import { emptySummary, mockApi, profile, TODAY } from './api.ts'
 
 function category(id: number, name: string, monthly_budget_cents: number | null) {
   return { id, name, monthly_budget_cents, position: id - 1, archived: false }
@@ -14,7 +14,20 @@ function movement(
   kind = 'expense',
   category_id: number | null = null,
 ) {
-  return { id, day, description, amount_cents, kind, category_id, account: '', source: 'manual' }
+  return {
+    id,
+    day,
+    description,
+    amount_cents,
+    kind,
+    category_id,
+    account: '',
+    source: 'manual',
+    split_count: null as number | null,
+    paid_by_me: true,
+    settled: false,
+    own_cents: amount_cents,
+  }
 }
 
 function account(id: number, name: string, kind: string, value_cents: number | null, extra = {}) {
@@ -248,6 +261,9 @@ test('lists the movements by day and opens one to change it', async ({ page }) =
       category_id: 1,
       account: '',
       source: 'manual',
+      split_count: null,
+      paid_by_me: true,
+      settled: false,
     },
   ])
 })
@@ -271,6 +287,9 @@ test('records a movement', async ({ page }) => {
       category_id: 2,
       account: '',
       source: 'manual',
+      split_count: null,
+      paid_by_me: true,
+      settled: false,
     },
   ])
 })
@@ -1020,4 +1039,173 @@ test('the import preview fits a phone 375 px wide', async ({ page }) => {
     const edge = await select.boundingBox()
     expect(edge && edge.x + edge.width).toBeLessThanOrEqual(375)
   }
+})
+
+// Shared expenses (the module in Ajustes) ---------------------------------------------------------
+
+const sharedOn = { 'GET /api/profile': { ...profile, shared_expenses: true } }
+
+const rent = {
+  ...movement(20, '2026-11-02', 'Alquiler del piso', 90000, 'expense', 1),
+  split_count: 3,
+  own_cents: 30000,
+}
+const gas = {
+  ...movement(21, '2026-11-12', 'Gas', 6000),
+  split_count: 2,
+  paid_by_me: false,
+  own_cents: 3000,
+}
+
+const sharedMonth = {
+  month: '2026-11',
+  total_cents: 96000,
+  own_cents: 33000,
+  to_collect_cents: 60000,
+  to_pay_cents: 3000,
+  transactions: [rent, gas],
+}
+
+test('with the module off, nothing of shared expenses shows', async ({ page }) => {
+  const api = await mockApi(page, {
+    ...everything,
+    'GET /api/transactions': [rent],
+    'GET /api/finance/shared': sharedMonth,
+  })
+  await page.goto('/dinero')
+  await expect(page.getByRole('button', { name: /Alquiler del piso/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Compartido' })).toBeHidden()
+  await expect(page.getByText(/Compartido entre/)).toBeHidden()
+  expect(api.sent('GET /api/finance/shared')).toEqual([])
+
+  // Editing keeps how it was shared, without showing it.
+  await page.getByRole('button', { name: /Alquiler del piso/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Editar movimiento' })
+  await expect(sheet.getByLabel('Gasto compartido')).toBeHidden()
+  await sheet.getByRole('button', { name: 'Guardar' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('PUT /api/transactions/20')).toMatchObject([
+    { amount_cents: 90000, split_count: 3, paid_by_me: true, settled: false },
+  ])
+
+  await page.getByRole('button', { name: 'Anotar movimiento' }).click()
+  await expect(page.getByLabel('Gasto compartido')).toBeHidden()
+})
+
+test('records an expense shared between three that someone else paid', async ({ page }) => {
+  const api = await mockApi(page, { ...sharedOn, 'GET /api/categories': categories })
+  await page.goto('/dinero')
+  await page.getByRole('button', { name: 'Anotar movimiento' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Anotar movimiento' })
+  await sheet.getByLabel('Importe').fill('900')
+  await sheet.getByLabel('Concepto').fill('Alquiler')
+  await sheet.getByLabel('Gasto compartido').check()
+  await sheet.getByLabel('Personas').fill('3')
+  await sheet.getByLabel('Lo pagó').selectOption('Otra persona')
+  await sheet.getByRole('button', { name: 'Anotar', exact: true }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('POST /api/transactions')).toEqual([
+    {
+      day: TODAY,
+      description: 'Alquiler',
+      amount_cents: 90000,
+      kind: 'expense',
+      category_id: null,
+      account: '',
+      source: 'manual',
+      split_count: 3,
+      paid_by_me: false,
+      settled: false,
+    },
+  ])
+})
+
+test('only an expense can be shared', async ({ page }) => {
+  await mockApi(page, sharedOn)
+  await page.goto('/dinero')
+  await page.getByRole('button', { name: 'Anotar movimiento' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Anotar movimiento' })
+  await expect(sheet.getByLabel('Gasto compartido')).toBeVisible()
+  await sheet.getByLabel('Tipo').selectOption('Ingreso')
+  await expect(sheet.getByLabel('Gasto compartido')).toBeHidden()
+})
+
+test('shows what is shared in the month and marks an expense settled', async ({ page }) => {
+  const api = await mockApi(page, {
+    ...everything,
+    ...sharedOn,
+    'GET /api/transactions': [rent, gas],
+    'GET /api/finance/shared': sharedMonth,
+  })
+  await page.goto('/dinero')
+  await expect(
+    page.getByRole('button', { name: /Alquiler del piso.*Compartido entre 3, tu parte 300,00/ }),
+  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Compartido' })).toBeVisible()
+  for (const [label, amount] of [
+    ['Total compartido', '960,00'],
+    ['Tu parte', '330,00'],
+    ['Te deben', '600,00'],
+    ['Debes', '30,00'],
+  ]) {
+    await expect(page.getByText(label, { exact: true }).locator('..')).toContainText(amount)
+  }
+  await expect(page.getByText(/Te deben 600,00/)).toBeVisible()
+  await expect(page.getByText(/Debes 30,00/)).toBeVisible()
+
+  await page.getByRole('checkbox', { name: 'Saldado: Alquiler del piso' }).check()
+  await expect.poll(() => api.sent('PUT /api/transactions/20')).toHaveLength(1)
+  const { id: _id, own_cents: _own, ...body } = rent
+  expect(api.sent('PUT /api/transactions/20')).toEqual([{ ...body, settled: true }])
+})
+
+test('the shared expenses fit a phone 375 px wide', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 })
+  await mockApi(page, {
+    ...everything,
+    ...sharedOn,
+    'GET /api/transactions': [rent, gas],
+    'GET /api/finance/shared': sharedMonth,
+  })
+  await page.goto('/dinero')
+  await expect(page.getByRole('heading', { name: 'Compartido' })).toBeVisible()
+  const width = await page.evaluate<number>('document.documentElement.scrollWidth')
+  expect(width).toBeLessThanOrEqual(375)
+  await page.getByRole('button', { name: /Alquiler del piso/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Editar movimiento' })
+  const sheetBox = await sheet.boundingBox()
+  const paidBox = await sheet.getByLabel('Lo pagó').boundingBox()
+  expect(paidBox!.x + paidBox!.width).toBeLessThanOrEqual(sheetBox!.x + sheetBox!.width)
+})
+
+test('says when the month has nothing shared', async ({ page }) => {
+  await mockApi(page, {
+    ...sharedOn,
+    'GET /api/finance/shared': { ...sharedMonth, transactions: [], total_cents: 0 },
+  })
+  await page.goto('/dinero')
+  await expect(page.getByText(/No hay gastos compartidos en noviembre/)).toBeVisible()
+})
+
+test('unsharing an expense sends it to count whole again', async ({ page }) => {
+  const api = await mockApi(page, {
+    ...everything,
+    ...sharedOn,
+    'GET /api/transactions': [{ ...rent, settled: true }],
+    'GET /api/finance/shared': sharedMonth,
+  })
+  await page.goto('/dinero')
+  await page
+    .getByRole('button', { name: /Alquiler del piso/ })
+    .first()
+    .click()
+  const sheet = page.getByRole('dialog', { name: 'Editar movimiento' })
+  await expect(sheet.getByLabel('Personas')).toHaveValue('3')
+  await expect(sheet.getByLabel('Saldado')).toBeChecked()
+  await sheet.getByLabel('Gasto compartido').uncheck()
+  await sheet.getByRole('button', { name: 'Guardar' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('PUT /api/transactions/20')).toMatchObject([
+    { amount_cents: 90000, split_count: null, paid_by_me: true, settled: false },
+  ])
 })

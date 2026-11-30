@@ -342,8 +342,8 @@ async def finance_year(
     rows = await conn.fetch(
         """
         SELECT to_char(day, 'YYYY-MM') AS month,
-               COALESCE(SUM(CASE kind WHEN 'expense' THEN amount_cents
-                                      WHEN 'refund' THEN -amount_cents END), 0)::BIGINT AS spent,
+               COALESCE(SUM(CASE kind WHEN 'expense' THEN own_amount_cents
+                                      WHEN 'refund' THEN -own_amount_cents END), 0)::BIGINT AS spent,
                COALESCE(SUM(amount_cents) FILTER (WHERE kind = 'income'), 0)::BIGINT AS income
         FROM transactions
         WHERE user_id = $1 AND day >= $2 AND day < $3

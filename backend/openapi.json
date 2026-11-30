@@ -3491,6 +3491,66 @@
         }
       }
     },
+    "/api/finance/shared": {
+      "get": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "Shared Summary",
+        "description": "The month's shared expenses: their total, one's own part and what is pending.",
+        "operationId": "shared_summary_api_finance_shared_get",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                  "description": "`YYYY-MM`. Default: this month."
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/fixed-expenses": {
       "get": {
         "tags": [
@@ -6578,6 +6638,11 @@
             "title": "Assistant Notes",
             "default": ""
           },
+          "shared_expenses": {
+            "type": "boolean",
+            "title": "Shared Expenses",
+            "default": false
+          },
           "email": {
             "type": "string",
             "title": "Email"
@@ -6646,6 +6711,11 @@
             "maxLength": 8000,
             "title": "Assistant Notes",
             "default": ""
+          },
+          "shared_expenses": {
+            "type": "boolean",
+            "title": "Shared Expenses",
+            "default": false
           }
         },
         "type": "object",
@@ -7055,6 +7125,47 @@
           "target_day"
         ],
         "title": "SavingsGoalInput"
+      },
+      "SharedSummary": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "total_cents": {
+            "type": "integer",
+            "title": "Total Cents"
+          },
+          "own_cents": {
+            "type": "integer",
+            "title": "Own Cents"
+          },
+          "to_collect_cents": {
+            "type": "integer",
+            "title": "To Collect Cents"
+          },
+          "to_pay_cents": {
+            "type": "integer",
+            "title": "To Pay Cents"
+          },
+          "transactions": {
+            "items": {
+              "$ref": "#/components/schemas/Transaction"
+            },
+            "type": "array",
+            "title": "Transactions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "total_cents",
+          "own_cents",
+          "to_collect_cents",
+          "to_pay_cents",
+          "transactions"
+        ],
+        "title": "SharedSummary"
       },
       "ShoppingCheck": {
         "properties": {
@@ -7673,9 +7784,36 @@
             "title": "Source",
             "default": "manual"
           },
+          "split_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 20.0,
+                "minimum": 2.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Split Count"
+          },
+          "paid_by_me": {
+            "type": "boolean",
+            "title": "Paid By Me",
+            "default": true
+          },
+          "settled": {
+            "type": "boolean",
+            "title": "Settled",
+            "default": false
+          },
           "id": {
             "type": "integer",
             "title": "Id"
+          },
+          "own_cents": {
+            "type": "integer",
+            "title": "Own Cents"
           }
         },
         "type": "object",
@@ -7683,7 +7821,8 @@
           "day",
           "description",
           "amount_cents",
-          "id"
+          "id",
+          "own_cents"
         ],
         "title": "Transaction"
       },
@@ -7741,6 +7880,29 @@
             "maxLength": 40,
             "title": "Source",
             "default": "manual"
+          },
+          "split_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 20.0,
+                "minimum": 2.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Split Count"
+          },
+          "paid_by_me": {
+            "type": "boolean",
+            "title": "Paid By Me",
+            "default": true
+          },
+          "settled": {
+            "type": "boolean",
+            "title": "Settled",
+            "default": false
           }
         },
         "type": "object",

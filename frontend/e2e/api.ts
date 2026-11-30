@@ -21,6 +21,7 @@ export const profile = {
   height_cm: 170,
   target_weight_kg: 68,
   assistant_notes: '',
+  shared_expenses: false,
 }
 
 /** An empty day: override the parts a test cares about. */
@@ -57,6 +58,16 @@ export const emptySummary = {
   },
 }
 
+/** A month with nothing shared (the shared-expenses module). */
+export const emptyShared = {
+  month: '2026-11',
+  total_cents: 0,
+  own_cents: 0,
+  to_collect_cents: 0,
+  to_pay_cents: 0,
+  transactions: [],
+}
+
 /** The JSON to answer with, or a function of the request's route that returns it. */
 type Answer = unknown
 
@@ -68,6 +79,7 @@ const DEFAULTS: Answers = {
   'GET /api/profile': profile,
   'GET /api/today': emptyToday,
   'GET /api/finance/summary': emptySummary,
+  'GET /api/finance/shared': emptyShared,
   'GET /api/shopping/*': { week_start: TODAY, lines: [], extras: [] },
   'GET /api/export': { format: 'enver', version: 1 },
   'GET /api/backups': { enabled: false, keep: 14, backups: [] },

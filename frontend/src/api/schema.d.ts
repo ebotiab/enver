@@ -874,6 +874,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/finance/shared": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Shared Summary
+         * @description The month's shared expenses: their total, one's own part and what is pending.
+         */
+        get: operations["shared_summary_api_finance_shared_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fixed-expenses": {
         parameters: {
             query?: never;
@@ -1967,6 +1987,11 @@ export interface components {
              * @default
              */
             assistant_notes: string;
+            /**
+             * Shared Expenses
+             * @default false
+             */
+            shared_expenses: boolean;
             /** Email */
             email: string;
         };
@@ -1993,6 +2018,11 @@ export interface components {
              * @default
              */
             assistant_notes: string;
+            /**
+             * Shared Expenses
+             * @default false
+             */
+            shared_expenses: boolean;
         };
         /** Recipe */
         Recipe: {
@@ -2149,6 +2179,21 @@ export interface components {
              * @default 0
              */
             saved_cents: number;
+        };
+        /** SharedSummary */
+        SharedSummary: {
+            /** Month */
+            month: string;
+            /** Total Cents */
+            total_cents: number;
+            /** Own Cents */
+            own_cents: number;
+            /** To Collect Cents */
+            to_collect_cents: number;
+            /** To Pay Cents */
+            to_pay_cents: number;
+            /** Transactions */
+            transactions: components["schemas"]["Transaction"][];
         };
         /** ShoppingCheck */
         ShoppingCheck: {
@@ -2377,8 +2422,22 @@ export interface components {
              * @default manual
              */
             source: string;
+            /** Split Count */
+            split_count?: number | null;
+            /**
+             * Paid By Me
+             * @default true
+             */
+            paid_by_me: boolean;
+            /**
+             * Settled
+             * @default false
+             */
+            settled: boolean;
             /** Id */
             id: number;
+            /** Own Cents */
+            own_cents: number;
         };
         /** TransactionInput */
         TransactionInput: {
@@ -2409,6 +2468,18 @@ export interface components {
              * @default manual
              */
             source: string;
+            /** Split Count */
+            split_count?: number | null;
+            /**
+             * Paid By Me
+             * @default true
+             */
+            paid_by_me: boolean;
+            /**
+             * Settled
+             * @default false
+             */
+            settled: boolean;
         };
         /**
          * User
@@ -4679,6 +4750,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FinanceSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    shared_summary_api_finance_shared_get: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedSummary"];
                 };
             };
             /** @description Validation Error */

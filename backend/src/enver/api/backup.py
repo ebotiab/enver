@@ -214,7 +214,8 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
         )
         transactions = await conn.fetch(
             """
-            SELECT day, description, amount_cents, kind, category_id, account, source
+            SELECT day, description, amount_cents, kind, category_id, account, source,
+                   split_count, paid_by_me, settled
             FROM transactions WHERE user_id = $1 ORDER BY day, id
             """,
             user_id,
@@ -279,7 +280,8 @@ async def ensure_profile_readonly(
 ) -> dict[str, object] | None:
     row = await conn.fetchrow(
         """
-        SELECT display_name, timezone, currency, height_cm, target_weight_kg, assistant_notes
+        SELECT display_name, timezone, currency, height_cm, target_weight_kg, assistant_notes,
+               shared_expenses
         FROM profiles WHERE user_id = $1
         """,
         user_id,
@@ -334,7 +336,7 @@ async def import_user(
                 """
                 UPDATE profiles
                 SET display_name = $2, timezone = $3, currency = $4, height_cm = $5,
-                    target_weight_kg = $6, assistant_notes = $7
+                    target_weight_kg = $6, assistant_notes = $7, shared_expenses = $8
                 WHERE user_id = $1
                 """,
                 user_id,
@@ -344,6 +346,7 @@ async def import_user(
                 p.height_cm,
                 p.target_weight_kg,
                 p.assistant_notes,
+                p.shared_expenses,
             )
         await conn.executemany(
             "INSERT INTO tasks (user_id, title, notes, due_on, done_at) VALUES ($1, $2, $3, $4, $5)",
@@ -555,8 +558,9 @@ async def import_user(
             )
         await conn.executemany(
             """
-            INSERT INTO transactions (user_id, day, description, amount_cents, kind, category_id, account, source)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            INSERT INTO transactions (user_id, day, description, amount_cents, kind, category_id,
+                                      account, source, split_count, paid_by_me, settled)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
             """,
             [
                 (
@@ -568,6 +572,9 @@ async def import_user(
                     category_ids.get(t.category_id) if t.category_id is not None else None,
                     t.account,
                     t.source,
+                    t.split_count,
+                    t.paid_by_me,
+                    t.settled,
                 )
                 for t in backup.transactions
             ],

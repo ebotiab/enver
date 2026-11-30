@@ -1,11 +1,12 @@
 // Mes: what was spent in one month against its budgets, category by category, what is planned
-// for it (fixed expenses and subscriptions), and every movement of the month by day.
+// for it (fixed expenses and subscriptions), what is shared (when that module is on), and every
+// movement of the month by day.
 import { ChevronLeft, ChevronRight, Plus, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 
 import { $api, type Category, type FinanceSummary, type Transaction } from '../../api/client'
-import { useCurrency } from '../../app/session'
+import { useCurrency, useProfile } from '../../app/session'
 import { cx } from '../../lib/cx'
 import { addMonths, formatMonth, formatRelativeDay, monthOf, today } from '../../lib/dates'
 import { formatMoney } from '../../lib/money'
@@ -24,6 +25,8 @@ import {
 } from './month'
 import { MonthPlan } from './MonthPlan'
 import { ImportForm } from './ImportForm'
+import { sharedNote } from './shared'
+import { SharedExpenses } from './SharedExpenses'
 import { TransactionForm } from './TransactionForm'
 
 /** The month on screen, kept in the URL (`?mes=YYYY-MM`); the current month leaves it clean. */
@@ -53,6 +56,8 @@ export function MonthView() {
   const summary = $api.useQuery('get', '/api/finance/summary', query)
   const transactions = $api.useQuery('get', '/api/transactions', query)
   const categories = $api.useQuery('get', '/api/categories')
+  const sharing = useProfile().data?.shared_expenses ?? false
+  const currency = useCurrency()
 
   return (
     <>
@@ -85,15 +90,17 @@ export function MonthView() {
         />
       ) : (
         // On a wide screen the movements take the main column and the summary sits beside them.
-        <div className="grid gap-x-12 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="grid grid-cols-1 gap-x-12 lg:grid-cols-[minmax(0,1fr)_21rem]">
           <div className="lg:col-start-2 lg:row-start-1">
             <Spending spending={summary.data.spending} categories={categories.data} />
+            {sharing && <SharedExpenses month={month} currency={currency} />}
           </div>
           <div className="mt-8 lg:col-start-1 lg:row-start-1 lg:mt-0">
             <Movements
               month={month}
               transactions={transactions.data}
               categories={categories.data}
+              sharing={sharing}
               onEdit={setEditing}
               onAdd={() => setEditing('new')}
               onImport={() => setImporting(true)}
@@ -218,6 +225,7 @@ function Movements({
   month,
   transactions,
   categories,
+  sharing,
   onEdit,
   onAdd,
   onImport,
@@ -225,6 +233,8 @@ function Movements({
   month: string
   transactions: Transaction[]
   categories: Category[]
+  /** The shared-expenses module is on: say which movements are shared. */
+  sharing: boolean
   onEdit: (transaction: Transaction) => void
   onAdd: () => void
   onImport: () => void
@@ -268,7 +278,12 @@ function Movements({
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{transaction.description}</span>
                   <span className="block truncate text-sm text-ink-soft">
-                    {movementDetail(transaction, categories)}
+                    {[
+                      movementDetail(transaction, categories),
+                      sharing && sharedNote(transaction, currency),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </span>
                 </span>
                 <span
