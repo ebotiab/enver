@@ -29,8 +29,10 @@ commits or issues: tests and the demo use made-up data), and **every row belongs
   deployed by hand. A migration therefore runs against real data: make it safe to apply once,
   never destructive without the owner's say, and covered by a test.
 - **What to work on.** The repository's issues are the roadmap (`gh issue list`): each says what
-  to build, the rules to keep and the level of agent it needs ("Issues", below). One issue, one
-  branch, one pull request (`ship-a-change`).
+  to build, the rules to keep, when it is done and the level of agent it needs ("Issues",
+  below). The owner approves what gets built and in which order; you take an approved issue
+  from start to verified production without asking ("How the work flows", below). One issue (or
+  one part of it), one branch, one pull request (`ship-a-change`).
 - **Looking at it.** `make demo` gives a local account with made-up data and prints how to sign
   in; `make dev` serves it. After changing a screen, look at it on a phone-sized and a wide
   viewport, in light and dark. `make screenshots` retakes the pictures in `docs/` (with
@@ -110,6 +112,64 @@ which only carry the level. Whatever the level, the work ends the same way: `mak
 and the change is shipped with `ship-a-change`. If an issue turns out harder than its level
 (the checks keep failing, the design is not clear), stop and tell the owner instead of pushing
 through: they can raise the level.
+
+**Every issue says when it is done**, so that the session working on it can tell by itself,
+and so that it is not the one that decides what "done" means:
+
+- `**Hecho cuando**`: a short list of behaviours someone could observe, each one checkable by a
+  test (pytest for a rule or a route, Playwright for what a person sees) or, when no test can,
+  by a look of a few seconds that the criterion describes. Write them when creating the issue,
+  before any code exists.
+- `**Fuera de alcance**`: what the issue does not include, even if it is close.
+- `**Partes**`, in a wide issue: each part has its own criteria and is its own pull request, in
+  the order given. Only the last one closes the issue.
+
+## How the work flows
+
+The owner works only through coding agents and wants to be asked as little as possible. Each
+task runs in a new session that knows nothing of earlier conversations: what matters is written
+here, in the skills or in the issue. If you learn something the next session will need, write
+it there in the same pull request.
+
+- **The queue.** The label `listo` means the owner has approved the issue: take it without
+  asking. The pinned issue "Cola de trabajo" (#36) gives the order: take the first open one
+  that no open pull request or branch is already working on. An issue without `listo` is an
+  idea, not a task: do not start it on your own. `aparcada` means not for now. An issue of
+  level `exigente` is never taken from the queue: it is worked with the owner, with the plan
+  reviewed first.
+- **At most two at a time**, in different areas, and only one that adds a migration or changes
+  the API: migration numbers and the generated API files collide otherwise. If `main` moved
+  while you worked, update your branch, renumber your migration if its number was taken and
+  regenerate the types (`make types`) instead of merging them by hand.
+- **Decide; do not ask.** Yours to decide, without asking: the implementation, names, the
+  layout and wording of a screen within the design rules below, tests, a migration that only
+  adds, and merging on green. When the issue leaves something open, choose the simplest option
+  that fits the app, and say so in the pull request under "Decisions made" (what you chose,
+  what the alternative was): the owner reads it afterwards and changes it with another issue
+  if they disagree.
+- **Ask first, and stop until answered**, only for: a migration that deletes or rewrites
+  existing data; a new cloud service, account or cost; an exemption to the dependency rules; a
+  change to how sign-in, sessions, keys or the isolation between users work; anything that
+  would send the owner's data somewhere new; and a doubt about what the issue is for that
+  would be expensive to undo. Ask as a comment on the issue or the pull request, with the
+  options and the one you recommend.
+- **Done is the issue's "Hecho cuando", not your impression.** Write the test of a rule before
+  the code that keeps it, and see it fail first. The pull request lists each criterion with
+  the test that covers it. Never weaken or delete a test, or a criterion, to get to green: if
+  a criterion turns out wrong or impossible, say so and stop.
+- **Stay inside the issue.** Something else you notice (a bug, an improvement) becomes a new
+  issue in Spanish with its level, without `listo`: the owner decides. Fix it in passing only
+  if it blocks the task.
+- **When to stop.** If after three real attempts the same check still fails, or the task
+  needs something from the list above, stop: leave the branch pushed, write on the issue what
+  you tried, what fails and what you would do next, and end the session. A clear stop is
+  worth more than a forced merge.
+- **A second pair of eyes** for an issue that adds a migration or says so: before merging, have
+  the diff reviewed by an agent that did not write it (a fresh subagent or another tool) and
+  told only what the issue asks; fix what it finds that is real.
+- **What the owner looks at** is the result, not the code. End the pull request with "How to
+  see it": the screen, the tab and the steps, so that they can find the change in the app in
+  a few seconds.
 
 ## Where things are
 

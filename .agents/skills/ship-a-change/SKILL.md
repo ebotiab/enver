@@ -19,7 +19,12 @@ This is the order.
    (for example, `🐛 Reject expired sessions`). Include lockfiles when dependencies changed.
 5. **Pull request.** `gh pr create` with a description that says what changes, why, what to look at
    in review and which checks passed. The title uses the same commit style and summarizes the
-   whole change. If the task closes an issue, add `Closes #N`.
+   whole change. If the task closes an issue, add `Closes #N` (for a part of an issue with
+   "Partes" that is not the last, `Part of #N` instead). For work on an issue, the description
+   also has (`AGENTS.md`, "How the work flows"): **Done when**, each criterion of the issue's
+   "Hecho cuando" with the test that covers it; **Decisions made**, what you chose where the
+   issue left it open, and the alternative; **How to see it**, the screen, tab and steps to
+   find the change in the app.
 6. **Merge on green.** When nothing is left to decide. `--auto` waits for the CI only if `main`
    requires its checks, and merging is deploying. First normalize the final PR title to the
    selected style, including bot PRs, then read `pr_title=$(gh pr view --json title --jq .title)`.
