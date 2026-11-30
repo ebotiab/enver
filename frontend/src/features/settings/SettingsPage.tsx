@@ -10,6 +10,7 @@ import { CheckField, FormActions, TextAreaField, TextField } from '../../ui/Fiel
 import { LoadError, Loading, PageHeader, Panel, Section } from '../../ui/Page'
 import { toast } from '../../ui/toast'
 import { AutomaticBackups } from './AutomaticBackups'
+import { ContextNotes } from './ContextNotes'
 
 export function SettingsPage() {
   const profile = useProfile()
@@ -27,6 +28,7 @@ export function SettingsPage() {
           <ProfileForm profile={profile.data} />
         )}
       </Section>
+      <ContextNotes />
       <Backup />
       <AutomaticBackups />
       <Section title="Otros programas">

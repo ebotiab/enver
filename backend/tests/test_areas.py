@@ -334,3 +334,57 @@ async def test_today_gathers_every_area(api: Api) -> None:
     assert [workout["title"] for workout in today["other_workouts"]] == ["Paseo"]
     assert today["weight"]["weight_kg"] == 73
     assert today["spending"] == {"month": "2026-11", "spent_cents": 150, "budget_cents": None}
+
+
+# Context notes -------------------------------------------------------------------------------
+
+NOTE = {"slug": "como-trabajo", "title": " Cómo trabajo ", "body": "# Horario\n\nDe 8 a 15."}
+
+
+async def test_a_note_is_created_read_replaced_and_deleted_by_its_slug(api: Api) -> None:
+    created = await api.ada.post("/api/notes", json=NOTE)
+    assert created.status_code == 201
+    note = created.json()
+    assert (note["slug"], note["title"], note["body"]) == (
+        "como-trabajo",
+        "Cómo trabajo",
+        NOTE["body"],
+    )
+
+    assert (await api.ada.get("/api/notes/como-trabajo")).json() == note
+    renamed = {**NOTE, "slug": "horario", "body": "De 9 a 17."}
+    replaced = await api.ada.put("/api/notes/como-trabajo", json=renamed)
+    assert replaced.status_code == 200
+    assert replaced.json()["body"] == "De 9 a 17."
+    assert replaced.json()["updated_at"] >= note["updated_at"]
+    assert (await api.ada.get("/api/notes/como-trabajo")).status_code == 404
+    assert (await api.ada.get("/api/notes/horario")).json()["slug"] == "horario"
+
+    assert (await api.ada.delete("/api/notes/horario")).status_code == 204
+    assert (await api.ada.get("/api/notes/horario")).status_code == 404
+    assert (await api.ada.delete("/api/notes/horario")).status_code == 404
+    assert (await api.ada.put("/api/notes/horario", json=NOTE)).status_code == 404
+
+
+async def test_a_slug_is_unique_per_account_and_well_formed(api: Api) -> None:
+    assert (await api.ada.post("/api/notes", json=NOTE)).status_code == 201
+    assert (await api.ada.post("/api/notes", json=NOTE)).status_code == 409
+    other = {**NOTE, "slug": "otra"}
+    assert (await api.ada.post("/api/notes", json=other)).status_code == 201
+    assert (await api.ada.put("/api/notes/otra", json=NOTE)).status_code == 409
+    # Another account may use the same slug.
+    assert (await api.bob.post("/api/notes", json=NOTE)).status_code == 201
+    for slug in ("Con-Mayusculas", "dos--guiones", "-borde", "con espacio", ""):
+        assert (await api.ada.post("/api/notes", json={**NOTE, "slug": slug})).status_code == 422
+    assert (await api.ada.get("/api/notes/No_Valido")).status_code == 422
+    blank = {**NOTE, "slug": "en-blanco", "title": "   "}
+    assert (await api.ada.post("/api/notes", json=blank)).status_code == 422
+    assert (await api.ada.post("/api/import", json={"notes": [blank]})).status_code == 422
+
+
+async def test_the_list_of_notes_leaves_their_text_out(api: Api) -> None:
+    await api.ada.post("/api/notes", json={**NOTE, "slug": "b", "title": "Plan"})
+    await api.ada.post("/api/notes", json={**NOTE, "slug": "a", "title": "Contrato"})
+    listed = (await api.ada.get("/api/notes")).json()
+    assert [(n["slug"], n["title"]) for n in listed] == [("a", "Contrato"), ("b", "Plan")]
+    assert all(set(n) == {"slug", "title", "updated_at"} for n in listed)

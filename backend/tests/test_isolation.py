@@ -99,8 +99,28 @@ async def test_per_day_data_is_kept_per_user(api: Api) -> None:
     assert (await api.bob.get("/api/export")).json()["meals"] == []
 
 
+async def test_another_user_cannot_see_change_or_delete_a_note(api: Api) -> None:
+    note = {"slug": "privada", "title": "Privada", "body": "Solo de Ada."}
+    assert (await api.ada.post("/api/notes", json=note)).status_code == 201
+
+    assert (await api.bob.get("/api/notes")).json() == []
+    assert (await api.bob.get("/api/notes/privada")).status_code == 404
+    assert (await api.bob.put("/api/notes/privada", json=note)).status_code == 404
+    assert (await api.bob.delete("/api/notes/privada")).status_code == 404
+    assert (await api.bob.get("/api/export")).json()["notes"] == []
+    # Still there, unchanged, for its owner.
+    assert (await api.ada.get("/api/notes/privada")).json()["body"] == "Solo de Ada."
+
+
 async def test_the_areas_need_credentials(api: Api) -> None:
-    for path in ("/api/today", "/api/tasks", "/api/routines", "/api/recipes", "/api/accounts"):
+    for path in (
+        "/api/today",
+        "/api/tasks",
+        "/api/routines",
+        "/api/recipes",
+        "/api/accounts",
+        "/api/notes",
+    ):
         response = await api.ada.get(path, headers={"Authorization": "Bearer nope.nope"})
         assert response.status_code == 401, path
 
