@@ -808,6 +808,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/transactions/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Import
+         * @description Read a bank's CSV and say what importing it would add. Saves nothing.
+         *
+         *     A file that cannot be imported answers 422 with `detail.code`: `unreadable`, `empty`,
+         *     `missing_columns` (`detail.missing` names them), `too_many_rows`, `bad_date` or `bad_amount`
+         *     (`detail.line` points at the line).
+         */
+        post: operations["preview_import_api_transactions_import_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/transactions/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Transactions
+         * @description Save the chosen rows of a preview as movements with `source = "csv"`: all or none.
+         *
+         *     No account's value changes: valuations are only entered on their own.
+         */
+        post: operations["import_transactions_api_transactions_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/finance/summary": {
         parameters: {
             query?: never;
@@ -1141,6 +1187,11 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** CsvFile */
+        CsvFile: {
+            /** Text */
+            text: string;
+        };
         /** Event */
         Event: {
             /** Title */
@@ -1278,12 +1329,71 @@ export interface components {
             /** Commit */
             commit: string | null;
         };
-        /** ImportResult */
-        ImportResult: {
-            /** Imported */
-            imported: {
-                [key: string]: number;
-            };
+        /** ImportCandidate */
+        ImportCandidate: {
+            /** Line */
+            line: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Description */
+            description: string;
+            /** Amount Cents */
+            amount_cents: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "expense" | "income" | "refund" | "investment" | "withdrawal" | "transfer";
+            /** Category Id */
+            category_id: number | null;
+            /** Currency */
+            currency: string | null;
+            /** Other Currency */
+            other_currency: boolean;
+            /** Duplicate */
+            duplicate: boolean;
+            /** Selected */
+            selected: boolean;
+        };
+        /** ImportLine */
+        ImportLine: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Description */
+            description: string;
+            /** Amount Cents */
+            amount_cents: number;
+            /**
+             * Kind
+             * @default expense
+             * @enum {string}
+             */
+            kind: "expense" | "income" | "refund" | "investment" | "withdrawal" | "transfer";
+            /** Category Id */
+            category_id?: number | null;
+            /**
+             * Account
+             * @default
+             */
+            account: string;
+        };
+        /** ImportPreview */
+        ImportPreview: {
+            /** Rows */
+            rows: components["schemas"]["ImportCandidate"][];
+            /** Skipped */
+            skipped: number;
+        };
+        /** ImportRequest */
+        ImportRequest: {
+            /** Rows */
+            rows: components["schemas"]["ImportLine"][];
         };
         /** Ingredient */
         Ingredient: {
@@ -2061,6 +2171,18 @@ export interface components {
              * @default
              */
             notes: string;
+        };
+        /** ImportResult */
+        enver__api__backup__ImportResult: {
+            /** Imported */
+            imported: {
+                [key: string]: number;
+            };
+        };
+        /** ImportResult */
+        enver__api__finance__ImportResult: {
+            /** Imported */
+            imported: number;
         };
     };
     responses: never;
@@ -4090,6 +4212,72 @@ export interface operations {
             };
         };
     };
+    preview_import_api_transactions_import_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CsvFile"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_transactions_api_transactions_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["enver__api__finance__ImportResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     finance_summary_api_finance_summary_get: {
         parameters: {
             query?: {
@@ -4311,7 +4499,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ImportResult"];
+                    "application/json": components["schemas"]["enver__api__backup__ImportResult"];
                 };
             };
             /** @description Validation Error */
@@ -4362,7 +4550,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ImportResult"];
+                    "application/json": components["schemas"]["enver__api__backup__ImportResult"];
                 };
             };
             /** @description Validation Error */

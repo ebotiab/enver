@@ -148,3 +148,19 @@ async def test_another_user_cannot_see_or_restore_a_backup(api: Api, db_url: str
     # Bob's account is untouched, and ada's copy is still hers.
     assert [task["title"] for task in (await api.bob.get("/api/tasks")).json()] == ["De Bob"]
     assert (await api.ada.get("/api/backups")).json()["backups"] == [copy]
+
+
+async def test_imported_movements_belong_only_to_who_imports_them(api: Api) -> None:
+    csv = "Fecha;Concepto;Importe\n30/11/2026;Importada;-1,00\n"
+    preview = await api.ada.post("/api/transactions/import/preview", json={"text": csv})
+    rows = preview.json()["rows"]
+    assert (await api.ada.post("/api/transactions/import", json={"rows": rows})).status_code == 201
+
+    assert (await api.bob.get("/api/transactions?month=2026-11")).json() == []
+    # And bob's preview does not see ada's movement as a duplicate of his.
+    (row,) = (await api.bob.post("/api/transactions/import/preview", json={"text": csv})).json()[
+        "rows"
+    ]
+    assert row["duplicate"] is False
+    (saved,) = (await api.ada.get("/api/transactions?month=2026-11")).json()
+    assert saved["source"] == "csv"
