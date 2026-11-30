@@ -987,6 +987,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/savings-goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Savings Goals
+         * @description Savings goals, the nearest day first, with how much is left.
+         */
+        get: operations["list_savings_goals_api_savings_goals_get"];
+        put?: never;
+        /** Create Savings Goal */
+        post: operations["create_savings_goal_api_savings_goals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/savings-goals/{goal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Savings Goal */
+        put: operations["update_savings_goal_api_savings_goals__goal_id__put"];
+        post?: never;
+        /**
+         * Delete Savings Goal
+         * @description Delete a goal. Its account and what it is worth stay.
+         */
+        delete: operations["delete_savings_goal_api_savings_goals__goal_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notes": {
         parameters: {
             query?: never;
@@ -1186,6 +1228,8 @@ export interface components {
              * @default false
              */
             archived: boolean;
+            /** Id */
+            id?: number | null;
             /** Values */
             values?: components["schemas"]["Valuation"][];
         };
@@ -1247,6 +1291,8 @@ export interface components {
             fixed_expenses?: components["schemas"]["FixedExpenseInput"][];
             /** Planned Incomes */
             planned_incomes?: components["schemas"]["PlannedIncomeInput"][];
+            /** Savings Goals */
+            savings_goals?: components["schemas"]["SavingsGoalInput"][];
             /** Notes */
             notes?: components["schemas"]["NoteInput"][];
         };
@@ -2055,6 +2101,54 @@ export interface components {
             position: number;
             /** Exercises */
             exercises?: components["schemas"]["Exercise"][];
+        };
+        /** SavingsGoal */
+        SavingsGoal: {
+            /** Name */
+            name: string;
+            /** Target Cents */
+            target_cents: number;
+            /**
+             * Target Day
+             * Format: date
+             */
+            target_day: string;
+            /** Account Id */
+            account_id?: number | null;
+            /**
+             * Saved Cents
+             * @default 0
+             */
+            saved_cents: number;
+            /** Id */
+            id: number;
+            /** Current Cents */
+            current_cents: number;
+            /** Remaining Cents */
+            remaining_cents: number;
+            /** Months Left */
+            months_left: number | null;
+            /** Monthly Cents */
+            monthly_cents: number | null;
+        };
+        /** SavingsGoalInput */
+        SavingsGoalInput: {
+            /** Name */
+            name: string;
+            /** Target Cents */
+            target_cents: number;
+            /**
+             * Target Day
+             * Format: date
+             */
+            target_day: string;
+            /** Account Id */
+            account_id?: number | null;
+            /**
+             * Saved Cents
+             * @default 0
+             */
+            saved_cents: number;
         };
         /** ShoppingCheck */
         ShoppingCheck: {
@@ -4852,6 +4946,123 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["YearSummary"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_savings_goals_api_savings_goals_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavingsGoal"][];
+                };
+            };
+        };
+    };
+    create_savings_goal_api_savings_goals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavingsGoalInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavingsGoal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_savings_goal_api_savings_goals__goal_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavingsGoalInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavingsGoal"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_savings_goal_api_savings_goals__goal_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

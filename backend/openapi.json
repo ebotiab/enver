@@ -3929,6 +3929,193 @@
         }
       }
     },
+    "/api/savings-goals": {
+      "get": {
+        "tags": [
+          "goals"
+        ],
+        "summary": "List Savings Goals",
+        "description": "Savings goals, the nearest day first, with how much is left.",
+        "operationId": "list_savings_goals_api_savings_goals_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SavingsGoal"
+                  },
+                  "type": "array",
+                  "title": "Response List Savings Goals Api Savings Goals Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "goals"
+        ],
+        "summary": "Create Savings Goal",
+        "operationId": "create_savings_goal_api_savings_goals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavingsGoalInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavingsGoal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
+    "/api/savings-goals/{goal_id}": {
+      "put": {
+        "tags": [
+          "goals"
+        ],
+        "summary": "Update Savings Goal",
+        "operationId": "update_savings_goal_api_savings_goals__goal_id__put",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "goal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Goal Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavingsGoalInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavingsGoal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "goals"
+        ],
+        "summary": "Delete Savings Goal",
+        "description": "Delete a goal. Its account and what it is worth stay.",
+        "operationId": "delete_savings_goal_api_savings_goals__goal_id__delete",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "goal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Goal Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/notes": {
       "get": {
         "tags": [
@@ -4492,6 +4679,17 @@
             "title": "Archived",
             "default": false
           },
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
           "values": {
             "items": {
               "$ref": "#/components/schemas/Valuation"
@@ -4679,6 +4877,13 @@
             },
             "type": "array",
             "title": "Planned Incomes"
+          },
+          "savings_goals": {
+            "items": {
+              "$ref": "#/components/schemas/SavingsGoalInput"
+            },
+            "type": "array",
+            "title": "Savings Goals"
           },
           "notes": {
             "items": {
@@ -6719,6 +6924,137 @@
           "name"
         ],
         "title": "RoutineInput"
+      },
+      "SavingsGoal": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "target_cents": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Target Cents"
+          },
+          "target_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Target Day"
+          },
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "saved_cents": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Saved Cents",
+            "default": 0
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "current_cents": {
+            "type": "integer",
+            "title": "Current Cents"
+          },
+          "remaining_cents": {
+            "type": "integer",
+            "title": "Remaining Cents"
+          },
+          "months_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Months Left"
+          },
+          "monthly_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Cents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "target_cents",
+          "target_day",
+          "id",
+          "current_cents",
+          "remaining_cents",
+          "months_left",
+          "monthly_cents"
+        ],
+        "title": "SavingsGoal"
+      },
+      "SavingsGoalInput": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "target_cents": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Target Cents"
+          },
+          "target_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Target Day"
+          },
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "saved_cents": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Saved Cents",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "target_cents",
+          "target_day"
+        ],
+        "title": "SavingsGoalInput"
       },
       "ShoppingCheck": {
         "properties": {

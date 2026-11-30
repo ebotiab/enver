@@ -1,4 +1,5 @@
-// Patrimonio: the net worth today, how it has moved, and the accounts it is made of.
+// Patrimonio: the net worth today, how it has moved, the accounts it is made of, and the
+// savings goals.
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 
@@ -14,6 +15,7 @@ import { Sheet } from '../../ui/Sheet'
 import { AccountForm } from './AccountForm'
 import { accountValue, groupAccounts, worthInWords } from './accounts'
 import { AccountSheet } from './AccountSheet'
+import { SavingsGoals } from './SavingsGoals'
 
 export function WorthView() {
   const currency = useCurrency()
@@ -104,6 +106,8 @@ export function WorthView() {
           )}
         </>
       )}
+
+      <SavingsGoals accounts={accounts.data} />
 
       <Sheet open={adding} onClose={() => setAdding(false)} title="Nueva cuenta">
         <AccountForm onDone={() => setAdding(false)} />

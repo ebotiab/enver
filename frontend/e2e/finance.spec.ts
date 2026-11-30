@@ -135,6 +135,45 @@ const year = {
   },
 }
 
+function goal(id: number, name: string, extra = {}) {
+  return {
+    id,
+    name,
+    target_cents: 500000,
+    target_day: '2027-05-31',
+    account_id: null,
+    saved_cents: 80000,
+    current_cents: 80000,
+    remaining_cents: 420000,
+    months_left: 7,
+    monthly_cents: 60000,
+    ...extra,
+  }
+}
+
+const goals = [
+  goal(1, 'Viaje a Japón'),
+  goal(2, 'Fondo de emergencia', {
+    target_cents: 600000,
+    target_day: '2026-12-31',
+    account_id: 1,
+    saved_cents: 0,
+    current_cents: 750000,
+    remaining_cents: 0,
+    months_left: 2,
+    monthly_cents: null,
+  }),
+  goal(3, 'Ordenador', {
+    target_cents: 150000,
+    target_day: '2026-10-31',
+    saved_cents: 50000,
+    current_cents: 50000,
+    remaining_cents: 100000,
+    months_left: null,
+    monthly_cents: null,
+  }),
+]
+
 const everything = {
   'GET /api/finance/summary': summary,
   'GET /api/transactions': movements,
@@ -142,6 +181,7 @@ const everything = {
   'GET /api/accounts': accounts,
   'GET /api/fixed-expenses': fixedExpenses,
   'GET /api/finance/year': year,
+  'GET /api/savings-goals': goals,
   'GET /api/planned-incomes': [
     {
       id: 3,
@@ -273,7 +313,7 @@ test('shows the net worth and the accounts grouped by kind', async ({ page }) =>
   await expect(page.getByText('Tienes 32.400 € y debes 4.720 €')).toBeVisible()
   await expect(page.getByRole('img', { name: /Evolución del patrimonio/ })).toBeVisible()
   await expect(page.getByText(/Los valores se actualizan a mano/)).toBeVisible()
-  // What you have first, what you owe after it, and the archived accounts last.
+  // What you have first, what you owe after it, the archived accounts, and then the goals.
   await expect(page.getByRole('heading', { level: 2 })).toHaveText([
     'Cuentas y efectivo',
     'Inversiones',
@@ -281,6 +321,7 @@ test('shows the net worth and the accounts grouped by kind', async ({ page }) =>
     'Inmuebles',
     'Deudas',
     'Archivadas',
+    'Objetivos de ahorro',
   ])
 
   const group = (name: string) =>
@@ -310,7 +351,7 @@ test('records what an account is worth today and removes an old value', async ({
     ],
   })
   await page.goto('/dinero?v=patrimonio')
-  await page.getByRole('button', { name: /Cuenta corriente/ }).click()
+  await page.getByRole('button', { name: /^Cuenta corriente/ }).click()
   const sheet = page.getByRole('dialog', { name: 'Cuenta corriente' })
   // The past values, newest first.
   await expect(sheet.getByRole('listitem')).toHaveText([
@@ -662,6 +703,100 @@ test('deletes a fixed expense', async ({ page }) => {
   expect(api.sent('DELETE /api/fixed-expenses/8')).toHaveLength(1)
 })
 
+// Savings goals ----------------------------------------------------------------------------------
+
+test('shows how much is left of each goal and what to put aside each month', async ({ page }) => {
+  await mockApi(page, everything)
+  await page.goto('/dinero?v=patrimonio')
+  const section = page.locator('section', {
+    has: page.getByRole('heading', { name: 'Objetivos de ahorro' }),
+  })
+  const trip = section.getByRole('button', { name: /Viaje a Japón/ })
+  await expect(trip).toContainText('Para el 31 may 2027')
+  await expect(trip).toContainText(/Faltan 4\.200\s€ de 5\.000\s€/)
+  await expect(trip).toContainText(/Aparta 600\s€ al mes hasta mayo de 2027/)
+  await expect(section.getByRole('meter', { name: 'Ahorrado para Viaje a Japón' })).toHaveAttribute(
+    'aria-valuenow',
+    '80000',
+  )
+  // Saved in an account, and past its target: reached, the bar full but not over.
+  const fund = section.getByRole('button', { name: /Fondo de emergencia/ })
+  await expect(fund).toContainText(/Conseguido: 6\.000\s€ · en Cuenta corriente/)
+  await expect(fund).not.toContainText('Aparta')
+  await expect(
+    section.getByRole('meter', { name: 'Ahorrado para Fondo de emergencia' }),
+  ).toHaveAttribute('aria-valuenow', '600000')
+  // Its day has passed: what is left is still said.
+  const computer = section.getByRole('button', { name: /Ordenador/ })
+  await expect(computer).toContainText(/Faltan 1\.000\s€ de 1\.500\s€/)
+  await expect(computer).toContainText('La fecha ya pasó')
+})
+
+test('adds a goal by hand, then keeps it in an account', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/accounts': accounts,
+    'GET /api/savings-goals': [],
+  })
+  await page.goto('/dinero?v=patrimonio')
+  await expect(page.getByText(/Todavía no tienes objetivos/)).toBeVisible()
+  await page.getByRole('button', { name: 'Nuevo objetivo' }).click()
+  let sheet = page.getByRole('dialog', { name: 'Nuevo objetivo' })
+  await sheet.getByLabel('Nombre').fill('Viaje a Japón')
+  await sheet.getByLabel('Importe').fill('5.000')
+  await sheet.getByLabel('Para el').fill('2027-05-31')
+  await sheet.getByLabel('Ahorrado hasta ahora').fill('800')
+  await sheet.getByRole('button', { name: 'Añadir objetivo' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('POST /api/savings-goals')).toEqual([
+    {
+      name: 'Viaje a Japón',
+      target_cents: 500000,
+      target_day: '2027-05-31',
+      account_id: null,
+      saved_cents: 80000,
+    },
+  ])
+
+  api.answer('GET /api/savings-goals', [goal(1, 'Viaje a Japón')])
+  await page.reload()
+  await page.getByRole('button', { name: /Viaje a Japón/ }).click()
+  sheet = page.getByRole('dialog', { name: 'Editar objetivo' })
+  await expect(sheet.getByLabel('Ahorrado hasta ahora')).toHaveValue('800,00')
+  // Only accounts that can hold savings are offered: no debts, nothing archived.
+  const options = sheet.getByLabel('Dónde lo ahorras').locator('option')
+  await expect(options).toHaveText([
+    'En ninguna cuenta: lo anoto a mano',
+    'Cuenta corriente',
+    'Fondo indexado',
+    'Piso',
+    'Cartera',
+  ])
+  await sheet.getByLabel('Dónde lo ahorras').selectOption('Fondo indexado')
+  await expect(sheet.getByLabel('Ahorrado hasta ahora')).toHaveCount(0)
+  await sheet.getByRole('button', { name: 'Guardar' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('PUT /api/savings-goals/1')).toEqual([
+    {
+      name: 'Viaje a Japón',
+      target_cents: 500000,
+      target_day: '2027-05-31',
+      account_id: 2,
+      saved_cents: 80000,
+    },
+  ])
+})
+
+test('deletes a goal', async ({ page }) => {
+  const api = await mockApi(page, everything)
+  await page.goto('/dinero?v=patrimonio')
+  await page.getByRole('button', { name: /Ordenador/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Editar objetivo' })
+  await sheet.getByRole('button', { name: 'Eliminar' }).click()
+  await sheet.getByRole('button', { name: 'Sí, eliminar' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('DELETE /api/savings-goals/3')).toHaveLength(1)
+})
+
 // The year ---------------------------------------------------------------------------------------
 
 test('shows the twelve months planned against real, with empty months left empty', async ({
@@ -734,6 +869,15 @@ test('fits a phone 375 px wide', async ({ page }) => {
     const width = await page.evaluate<number>('document.documentElement.scrollWidth')
     expect(width).toBeLessThanOrEqual(375)
   }
+  // The goal form, with its date picker, stays inside the sheet.
+  await page.goto('/dinero?v=patrimonio')
+  await page.getByRole('button', { name: /Viaje a Japón/ }).click()
+  const goalSheet = page.getByRole('dialog', { name: 'Editar objetivo' })
+  const goalBox = await goalSheet.boundingBox()
+  const dayBox = await goalSheet.getByLabel('Para el').boundingBox()
+  expect(dayBox!.x + dayBox!.width).toBeLessThanOrEqual(goalBox!.x + goalBox!.width)
+  await page.goto('/dinero?v=presupuesto')
+
   // The fixed expense form, with its two month pickers, stays inside the sheet.
   await page.getByRole('button', { name: /Seguro del coche/ }).click()
   const sheet = page.getByRole('dialog', { name: 'Editar gasto fijo' })

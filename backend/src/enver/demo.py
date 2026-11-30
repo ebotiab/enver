@@ -377,6 +377,8 @@ def demo_backup(today: dt.date | None = None) -> Backup:
             "values": monthly(310_000, 4_000, 60_000),
         },
         {
+            # The emergency fund below points to this account by its id in the document.
+            "id": 2,
             "name": "Cuenta de ahorro",
             "institution": "Banco Ejemplo",
             "kind": "cash",
@@ -547,6 +549,20 @@ def demo_backup(today: dt.date | None = None) -> Backup:
             "categories": categories,
             "transactions": transactions,
             "fixed_expenses": fixed_expenses,
+            "savings_goals": [
+                {
+                    "name": "Fondo de emergencia",
+                    "target_cents": 1_500_000,
+                    "target_day": dt.date(today.year + 1, 6, 30),
+                    "account_id": 2,
+                },
+                {
+                    "name": "Vacaciones de verano",
+                    "target_cents": 200_000,
+                    "target_day": dt.date(today.year + 1, 7, 31),
+                    "saved_cents": 60_000,
+                },
+            ],
             "planned_incomes": [
                 {"name": "Nómina", "amount_cents": 235_000, "start_month": year_start},
                 {

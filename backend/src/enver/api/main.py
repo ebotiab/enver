@@ -16,7 +16,20 @@ from ..jobs import queue as jobs_queue
 from ..jobs import routes as jobs_routes
 from ..observability import configure_logfire, instrument_api
 from ..settings import get_settings
-from . import agenda, backup, backups, finance, meals, notes, plan, profile, routes, today, training
+from . import (
+    agenda,
+    backup,
+    backups,
+    finance,
+    goals,
+    meals,
+    notes,
+    plan,
+    profile,
+    routes,
+    today,
+    training,
+)
 
 
 @asynccontextmanager
@@ -75,7 +88,19 @@ def create_app() -> FastAPI:
     app.include_router(auth_routes.router, prefix="/api")
     app.include_router(jobs_routes.router, prefix="/api")
     # One module per area of the app; each route takes `user: CurrentUser` and filters by it.
-    for module in (profile, today, agenda, training, meals, finance, plan, notes, backup, backups):
+    for module in (
+        profile,
+        today,
+        agenda,
+        training,
+        meals,
+        finance,
+        plan,
+        goals,
+        notes,
+        backup,
+        backups,
+    ):
         app.include_router(module.router, prefix="/api")
     return app
 

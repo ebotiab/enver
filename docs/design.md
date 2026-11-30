@@ -75,6 +75,8 @@ a manual to be used.
   last.
 - Without planned income for a month, that month's budget is unknown, never zero: income
   already collected is not taken for a plan.
+- A savings goal only reads what is saved (its account's latest value, or what the person notes
+  by hand) and says what is left and what to put aside each month; it never moves money.
 - The year shows, month by month, the same figures as each month's summary. A month without
   movements has no real figures and one with nothing planned no planned ones: they stay empty,
   never zero.
