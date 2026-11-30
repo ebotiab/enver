@@ -25,6 +25,7 @@ import {
   workoutResult,
   type PlannedRoutine,
 } from './week'
+import { StartButton } from './GuidedWorkout'
 import { WorkoutForm } from './WorkoutForm'
 
 type Editing = { workout: Workout } | { routine: Routine; day: string } | null
@@ -32,9 +33,11 @@ type Editing = { workout: Workout } | { routine: Routine; day: string } | null
 type Props = {
   /** Go to where routines are created, offered when there is nothing to plan with. */
   onPlan: () => void
+  /** Start a guided workout of a routine. */
+  onStart: (routine: Routine) => void
 }
 
-export function WeekView({ onPlan }: Props) {
+export function WeekView({ onPlan, onStart }: Props) {
   const date = today()
   const [monday, setMonday] = useState(() => mondayOf(date))
   const [editing, setEditing] = useState<Editing>(null)
@@ -80,6 +83,7 @@ export function WeekView({ onPlan }: Props) {
           days={weekPlan(monday, routines.data, workouts.data, date)}
           date={date}
           onEdit={setEditing}
+          onStart={onStart}
         />
       )}
 
@@ -107,10 +111,12 @@ function Days({
   days,
   date,
   onEdit,
+  onStart,
 }: {
   days: ReturnType<typeof weekPlan>
   date: string
   onEdit: (editing: Editing) => void
+  onStart: (routine: Routine) => void
 }) {
   return (
     <>
@@ -129,7 +135,7 @@ function Days({
               <ul className="grid content-start gap-1.5">
                 {planned.map((entry) => (
                   <li key={entry.routine.id}>
-                    <Planned entry={entry} day={day} onEdit={onEdit} />
+                    <Planned entry={entry} day={day} onEdit={onEdit} onStart={onStart} />
                   </li>
                 ))}
                 {others.map((workout) => (
@@ -154,10 +160,12 @@ function Planned({
   entry: { routine, state, workout },
   day,
   onEdit,
+  onStart,
 }: {
   entry: PlannedRoutine
   day: string
   onEdit: (editing: Editing) => void
+  onStart: (routine: Routine) => void
 }) {
   if (workout) return <Logged workout={workout} onEdit={onEdit} />
   if (state === 'paused') {
@@ -183,12 +191,20 @@ function Planned({
   }
   const plan = routinePlan(routine)
   return (
-    <div className="flex items-center gap-2 py-0.5 pl-3">
-      <div className="min-w-0 flex-1">
+    // The buttons go below the name when the row is too narrow for both.
+    <div className="flex flex-wrap items-center gap-2 py-0.5 pl-3">
+      <div className="min-w-0 flex-[1_1_10rem]">
         <span className="block font-medium">{routine.name}</span>
         {plan && <span className="block text-sm text-ink-soft">{plan}</span>}
       </div>
-      {state === 'due' && <Button onClick={() => onEdit({ routine, day })}>Registrar</Button>}
+      {state === 'due' && (
+        <div className="flex gap-2">
+          <StartButton routine={routine} onStart={onStart} />
+          <Button variant="outline" onClick={() => onEdit({ routine, day })}>
+            Registrar
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

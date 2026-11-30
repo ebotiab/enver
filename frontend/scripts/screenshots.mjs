@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url'
 
 import { chromium } from '@playwright/test'
 
-const BASE = process.env.ENVER_URL ?? 'http://localhost:5173'
+// Not ENVER_URL: in a cloud session that names the owner's own app, which is never photographed.
+const BASE = process.env.ENVER_SCREENSHOTS_URL ?? 'http://localhost:5173'
 // The demo account of scripts/demo.sh: public, local only.
 const EMAIL = process.env.ENVER_DEMO_EMAIL ?? 'demo@example.com'
 const PASSWORD = process.env.ENVER_DEMO_PASSWORD ?? 'enver-demo-local'
@@ -57,7 +58,11 @@ async function capture(browser, { viewport, colorScheme, suffix, shots }) {
 }
 
 await mkdir(OUT, { recursive: true })
-const browser = await chromium.launch()
+// Where Playwright cannot download its own browser (a cloud coding session), ENVER_CHROME_PATH
+// names a Chrome that is already installed, as in playwright.config.ts.
+const browser = await chromium.launch(
+  process.env.ENVER_CHROME_PATH ? { executablePath: process.env.ENVER_CHROME_PATH } : {},
+)
 try {
   await capture(browser, {
     viewport: PHONE,

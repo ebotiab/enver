@@ -7,9 +7,15 @@ import { Button, IconButton } from '../../ui/Button'
 import { Empty, LoadError, Loading, Panel } from '../../ui/Page'
 import { Sheet } from '../../ui/Sheet'
 import { exerciseDetail, nextPosition, weekdaysLabel } from './routine'
+import { StartButton } from './GuidedWorkout'
 import { RoutineForm } from './RoutineForm'
 
-export function RoutinesView() {
+type Props = {
+  /** Start a guided workout of a routine. */
+  onStart: (routine: Routine) => void
+}
+
+export function RoutinesView({ onStart }: Props) {
   const routines = $api.useQuery('get', '/api/routines')
   const [editing, setEditing] = useState<Routine | 'new' | null>(null)
 
@@ -26,7 +32,12 @@ export function RoutinesView() {
         <>
           <Panel className="divide-y divide-line">
             {routines.data.map((routine) => (
-              <RoutineRow key={routine.id} routine={routine} onEdit={() => setEditing(routine)} />
+              <RoutineRow
+                key={routine.id}
+                routine={routine}
+                onEdit={() => setEditing(routine)}
+                onStart={onStart}
+              />
             ))}
           </Panel>
           <Button className="mt-4" onClick={() => setEditing('new')}>
@@ -52,7 +63,15 @@ export function RoutinesView() {
   )
 }
 
-function RoutineRow({ routine, onEdit }: { routine: Routine; onEdit: () => void }) {
+function RoutineRow({
+  routine,
+  onEdit,
+  onStart,
+}: {
+  routine: Routine
+  onEdit: () => void
+  onStart: (routine: Routine) => void
+}) {
   const exercises = routine.exercises ?? []
   const facts = [weekdaysLabel(routine.weekdays)]
   if (routine.target_minutes) facts.push(`${routine.target_minutes} min`)
@@ -101,6 +120,7 @@ function RoutineRow({ routine, onEdit }: { routine: Routine; onEdit: () => void 
               })}
             </ol>
           )}
+          <StartButton routine={routine} onStart={onStart} className="mt-4" />
         </div>
       </details>
       <IconButton

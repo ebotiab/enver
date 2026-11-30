@@ -1,8 +1,12 @@
 // Deporte: the plan of the week, the log of what was done, the routines and the body's numbers.
+import { useSearchParams } from 'react-router'
+
+import { $api, type Routine } from '../../api/client'
 import { PageHeader } from '../../ui/Page'
 import { Tabs } from '../../ui/Tabs'
 import { useView } from '../../ui/useView'
 import { BodyView } from './BodyView'
+import { GuidedWorkout } from './GuidedWorkout'
 import { LogView } from './LogView'
 import { RoutinesView } from './RoutinesView'
 import { WeekView } from './WeekView'
@@ -18,16 +22,41 @@ const VIEW_OPTIONS = [
 
 export function TrainingPage() {
   const [view, setView] = useView(VIEWS)
+  const [guided, guide] = useGuided()
   return (
     <>
       <PageHeader title="Deporte" />
       <Tabs label="Vistas de deporte" value={view} onChange={setView} options={VIEW_OPTIONS} />
       <div className="pt-5">
-        {view === 'semana' && <WeekView onPlan={() => setView('rutinas')} />}
+        {view === 'semana' && <WeekView onPlan={() => setView('rutinas')} onStart={guide} />}
         {view === 'registro' && <LogView />}
-        {view === 'rutinas' && <RoutinesView />}
+        {view === 'rutinas' && <RoutinesView onStart={guide} />}
         {view === 'cuerpo' && <BodyView />}
       </div>
+      {guided && <GuidedWorkout key={guided.id} routine={guided} onClose={() => guide(null)} />}
     </>
   )
+}
+
+/**
+ * The routine being done in a guided workout, kept in the URL (`?entreno=<id>`) so that a reload
+ * comes back to it.
+ */
+function useGuided(): [Routine | undefined, (routine: Routine | null) => void] {
+  const [params, setParams] = useSearchParams()
+  const routines = $api.useQuery('get', '/api/routines')
+  const id = Number(params.get('entreno'))
+  const routine = routines.data?.find((candidate) => candidate.id === id)
+  const guide = (next: Routine | null) => {
+    setParams(
+      (current) => {
+        const updated = new URLSearchParams(current)
+        if (next) updated.set('entreno', String(next.id))
+        else updated.delete('entreno')
+        return updated
+      },
+      { replace: true },
+    )
+  }
+  return [routine, guide]
 }
