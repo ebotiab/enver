@@ -133,7 +133,10 @@ it there in the same pull request.
 
 - **The queue.** The label `listo` means the owner has approved the issue: take it without
   asking. The pinned issue "Cola de trabajo" (#36) gives the order: take the first open one
-  that no open pull request or branch is already working on. An issue without `listo` is an
+  that does not carry the label `en curso`. When you take an issue, add `en curso` to it
+  (`gh api -X POST "repos/{owner}/{repo}/issues/<n>/labels" -f "labels[]=en curso"`) before
+  anything else, and remove it when your pull request is merged or you stop: it is how other
+  sessions, and the notice the owner gets, know what is free. An issue without `listo` is an
   idea, not a task: do not start it on your own. `aparcada` means not for now. An issue of
   level `exigente` is never taken from the queue: it is worked with the owner, with the plan
   reviewed first.
@@ -168,8 +171,10 @@ it there in the same pull request.
 - **Telling the owner.** The owner does not watch sessions: they act when GitHub notifies
   them. You work with their own account, and GitHub notifies no one of what they did
   themselves, so two workflows speak for you as the Actions bot. `deploy.yml` comments on the
-  merged pull request when production has the change (or the deploy failed): nothing for you
-  to do. `blocked.yml` mentions the owner when an issue or a pull request gets the label
+  merged pull request when production has the change (or the deploy failed), and names the
+  next free issue of the queue (it reads the open issue labelled `cola` and the labels `listo`
+  and `en curso`) with the level its first line recommends: nothing for you to do, other than
+  keeping those labels true. `blocked.yml` mentions the owner when an issue or a pull request gets the label
   `bloqueada`: write your comment first, then add the label
   (`gh api -X POST "repos/{owner}/{repo}/issues/<n>/labels" -f "labels[]=bloqueada"`, which
   works for pull requests too and in a cloud session). Remove the label when you take the
