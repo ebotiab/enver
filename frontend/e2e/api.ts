@@ -65,6 +65,7 @@ const DEFAULTS: Answers = {
   'GET /api/finance/summary': emptySummary,
   'GET /api/shopping/*': { week_start: TODAY, lines: [], extras: [] },
   'GET /api/export': { format: 'enver', version: 1 },
+  'GET /api/backups': { enabled: false, keep: 14, backups: [] },
 }
 
 function matches(pattern: string, key: string): boolean {

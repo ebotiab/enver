@@ -124,6 +124,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/jobs/tick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tick
+         * @description Queue the periodic tasks that are due and run due jobs for up to 50 seconds.
+         *
+         *     The secret replaces a user: nothing else can call it, and no browser can be tricked into it.
+         */
+        get: operations["tick_api_jobs_tick_get"];
+        put?: never;
+        /**
+         * Tick
+         * @description Queue the periodic tasks that are due and run due jobs for up to 50 seconds.
+         *
+         *     The secret replaces a user: nothing else can call it, and no browser can be tricked into it.
+         */
+        post: operations["tick_api_jobs_tick_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/profile": {
         parameters: {
             query?: never;
@@ -840,6 +868,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Backups
+         * @description Your automatic backups, and whether this installation makes them.
+         */
+        get: operations["list_backups_api_backups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backups/{backup_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Backup
+         * @description Replace everything in your account with one of its automatic backups.
+         *
+         *     All or nothing: a copy that cannot be read (missing, damaged, another key) changes nothing.
+         */
+        post: operations["restore_backup_api_backups__backup_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -916,6 +986,15 @@ export interface components {
             archived: boolean;
             /** Values */
             values?: components["schemas"]["Valuation"][];
+        };
+        /** AutomaticBackups */
+        AutomaticBackups: {
+            /** Enabled */
+            enabled: boolean;
+            /** Keep */
+            keep: number;
+            /** Backups */
+            backups: components["schemas"]["StoredBackup"][];
         };
         /** Backup */
         Backup: {
@@ -1614,6 +1693,18 @@ export interface components {
             /** Extras */
             extras: components["schemas"]["ShoppingExtra"][];
         };
+        /** StoredBackup */
+        StoredBackup: {
+            /** Id */
+            id: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
         /** Task */
         Task: {
             /** Id */
@@ -1659,6 +1750,11 @@ export interface components {
             due_on?: string | null;
             /** Done At */
             done_at?: string | null;
+        };
+        /** Tick */
+        Tick: {
+            /** Ran */
+            ran: number;
         };
         /** Today */
         Today: {
@@ -2028,6 +2124,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["User"];
+                };
+            };
+        };
+    };
+    tick_api_jobs_tick_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tick"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tick_api_jobs_tick_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tick"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3915,6 +4073,57 @@ export interface operations {
                 "application/json": components["schemas"]["Backup"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_backups_api_backups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutomaticBackups"];
+                };
+            };
+        };
+    };
+    restore_backup_api_backups__backup_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backup_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

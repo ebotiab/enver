@@ -22,6 +22,10 @@ data_app = typer.Typer(help="An account's data: export, import, demo.", no_args_
 app.add_typer(data_app, name="data")
 jobs_app = typer.Typer(help="Background jobs: run them, list failed ones.", no_args_is_help=True)
 app.add_typer(jobs_app, name="jobs")
+backups_app = typer.Typer(
+    help="Automatic backups: make their key, read a copy (docs/backups.md).", no_args_is_help=True
+)
+app.add_typer(backups_app, name="backups")
 
 
 def _with_connection[T](work: Callable[[asyncpg.Connection], Awaitable[T]]) -> T:
@@ -305,6 +309,48 @@ def data_demo(email: EmailOption, replace: ReplaceOption = False) -> None:
     except ValueError as error:
         raise _fail(error) from None
     typer.echo("Demo data: " + ", ".join(f"{count} {name}" for name, count in imported.items()))
+
+
+@backups_app.command("new-key")
+def backups_new_key() -> None:
+    """Print a new key for ENVER_BACKUP_KEY. Keep it apart from the copies: without it they cannot be read."""
+    from . import backups
+
+    typer.echo(backups.new_key())
+
+
+@backups_app.command("decrypt")
+def backups_decrypt(
+    file: Annotated[Path, typer.Argument(help="A copy downloaded from the backup storage.")],
+    output: Annotated[
+        Path | None, typer.Option("--output", "-o", help="File to write; stdout when omitted.")
+    ] = None,
+) -> None:
+    """Decrypt a copy with ENVER_BACKUP_KEY into the document that `data import` takes.
+
+    For when the database itself is lost: the copies in the storage are still readable.
+    """
+    from cryptography.fernet import InvalidToken
+
+    from . import backups
+    from .settings import PREFIX, get_settings
+
+    key = get_settings().backup_key.get_secret_value().strip()
+    if not key:
+        typer.echo(f"Set {PREFIX}BACKUP_KEY to the key the copy was made with.", err=True)
+        raise typer.Exit(1)
+    try:
+        document = backups.unseal(file.read_bytes(), key)
+    except (OSError, ValueError, InvalidToken) as error:
+        reason = "wrong key or damaged file" if isinstance(error, InvalidToken) else error
+        typer.echo(f"Cannot read {file}: {reason}", err=True)
+        raise typer.Exit(1) from None
+    text = document.model_dump_json(indent=2) + "\n"
+    if output is None:
+        typer.echo(text, nl=False)
+    else:
+        output.write_text(text, encoding="utf-8")
+        typer.echo(f"Wrote {output}")
 
 
 @app.command()

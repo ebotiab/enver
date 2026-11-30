@@ -4,7 +4,14 @@ Every resource is created by `ada`; `bob` then tries to read, change and delete 
 someone else looks exactly like a row that does not exist: 404, and nothing in any list.
 """
 
+from pathlib import Path
+
 import pytest
+from cryptography.fernet import Fernet
+
+from enver.db.pool import connect
+from enver.jobs.tasks import TASKS
+from enver.settings import PREFIX, get_settings
 
 from .conftest import Api
 
@@ -95,3 +102,24 @@ async def test_the_areas_need_credentials(api: Api) -> None:
     for path in ("/api/today", "/api/tasks", "/api/routines", "/api/recipes", "/api/accounts"):
         response = await api.ada.get(path, headers={"Authorization": "Bearer nope.nope"})
         assert response.status_code == 401, path
+
+
+async def test_another_user_cannot_see_or_restore_a_backup(
+    api: Api, db_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(f"{PREFIX}BACKUP_STORAGE", (tmp_path / "copias").as_uri())
+    monkeypatch.setenv(f"{PREFIX}BACKUP_KEY", Fernet.generate_key().decode())
+    get_settings.cache_clear()
+    await api.ada.post("/api/tasks", json={"title": "De Ada"})
+    await api.bob.post("/api/tasks", json={"title": "De Bob"})
+    async with connect(db_url) as conn:
+        ada = await conn.fetchval("SELECT id FROM users WHERE email = 'ada@example.com'")
+        await TASKS["back_up_account"](conn, {"user_id": ada})
+    (copy,) = (await api.ada.get("/api/backups")).json()["backups"]
+
+    assert (await api.bob.get("/api/backups")).json()["backups"] == []
+    assert (await api.bob.post(f"/api/backups/{copy['id']}/restore")).status_code == 404
+    # Bob's account is untouched, and ada's copy is still hers.
+    assert [task["title"] for task in (await api.bob.get("/api/tasks")).json()] == ["De Bob"]
+    assert (await api.ada.get("/api/backups")).json()["backups"] == [copy]
+    get_settings.cache_clear()

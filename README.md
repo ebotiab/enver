@@ -155,6 +155,12 @@ None of them is needed to develop locally.
 `ENVER_CRON_SECRET` on the API's platform (or `CRON_SECRET`, the name Vercel Cron reads) and as the repository secret `CRON_SECRET` in GitHub; add the repository
 variable `API_URL` with the address that serves `/api`. `jobs-tick.yml` then runs every 10 minutes.
 
+**Automatic backups.** Off until configured: a nightly encrypted copy of each account in a private
+bucket of your choice (any S3-compatible storage), kept for the last 14 nights. It needs the
+background jobs above, a key (`cd backend && uv run enver backups new-key`) and the bucket's
+variables in Vercel: [docs/backups.md](docs/backups.md) lists them, and explains how to restore an
+account and how to recover the whole database with Neon.
+
 **Logfire.** Its main purpose here is to let a coding agent see what production is doing: the
 API traces every request and the visor reports the browser's errors, and the agent reads them
 through the Logfire MCP server (`.mcp.json`, EU region by default; set `LOGFIRE_MCP_URL` for

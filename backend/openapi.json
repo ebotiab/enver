@@ -180,6 +180,104 @@
         ]
       }
     },
+    "/api/jobs/tick": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Tick",
+        "description": "Queue the periodic tasks that are due and run due jobs for up to 50 seconds.\n\nThe secret replaces a user: nothing else can call it, and no browser can be tricked into it.",
+        "operationId": "tick_api_jobs_tick_post",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tick"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Tick",
+        "description": "Queue the periodic tasks that are due and run due jobs for up to 50 seconds.\n\nThe secret replaces a user: nothing else can call it, and no browser can be tricked into it.",
+        "operationId": "tick_api_jobs_tick_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tick"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/profile": {
       "get": {
         "tags": [
@@ -3386,6 +3484,87 @@
           }
         }
       }
+    },
+    "/api/backups": {
+      "get": {
+        "tags": [
+          "backup"
+        ],
+        "summary": "List Backups",
+        "description": "Your automatic backups, and whether this installation makes them.",
+        "operationId": "list_backups_api_backups_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomaticBackups"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
+    "/api/backups/{backup_id}/restore": {
+      "post": {
+        "tags": [
+          "backup"
+        ],
+        "summary": "Restore Backup",
+        "description": "Replace everything in your account with one of its automatic backups.\n\nAll or nothing: a copy that cannot be read (missing, damaged, another key) changes nothing.",
+        "operationId": "restore_backup_api_backups__backup_id__restore_post",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "backup_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Backup Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3551,6 +3730,32 @@
           "name"
         ],
         "title": "AccountRecord"
+      },
+      "AutomaticBackups": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "keep": {
+            "type": "integer",
+            "title": "Keep"
+          },
+          "backups": {
+            "items": {
+              "$ref": "#/components/schemas/StoredBackup"
+            },
+            "type": "array",
+            "title": "Backups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "keep",
+          "backups"
+        ],
+        "title": "AutomaticBackups"
       },
       "Backup": {
         "properties": {
@@ -5301,6 +5506,30 @@
         ],
         "title": "ShoppingList"
       },
+      "StoredBackup": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "size_bytes"
+        ],
+        "title": "StoredBackup"
+      },
       "Task": {
         "properties": {
           "id": {
@@ -5437,6 +5666,19 @@
           "title"
         ],
         "title": "TaskRecord"
+      },
+      "Tick": {
+        "properties": {
+          "ran": {
+            "type": "integer",
+            "title": "Ran"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ran"
+        ],
+        "title": "Tick"
       },
       "Today": {
         "properties": {

@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Annotated
 
-from pydantic import AliasChoices, Field, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 #: Prefix of this project's environment variables.
@@ -43,6 +43,19 @@ class Settings(BaseSettings):
     cron_secret: str = Field(
         default="", validation_alias=AliasChoices(f"{PREFIX}CRON_SECRET", "CRON_SECRET")
     )
+    #: Where automatic backups go (backups.py, docs/backups.md): `s3://bucket/prefix` for any
+    #: S3-compatible storage, or `file:///absolute/folder`. Empty: no automatic backups.
+    backup_storage: str = ""
+    #: The key that encrypts them (`enver backups new-key`). Without it, nothing is backed up.
+    backup_key: SecretStr = SecretStr("")
+    #: How many backups of each account are kept; a new one beyond that deletes the oldest.
+    backup_keep: int = Field(default=14, ge=1)
+    #: For `s3://`: the storage's credentials, endpoint (empty for Amazon S3) and region. Not the
+    #: usual AWS_* variables, which Vercel reserves for itself.
+    backup_s3_access_key_id: str = ""
+    backup_s3_secret_access_key: SecretStr = SecretStr("")
+    backup_s3_endpoint: str = ""
+    backup_s3_region: str = "us-east-1"
     #: The visor's origins, comma-separated (`https://my-app.vercel.app`). Only browsers that do not
     #: send `Sec-Fetch-Site` (from before 2023) need them: see `auth/deps.py`, `check_same_origin`.
     auth_public_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
