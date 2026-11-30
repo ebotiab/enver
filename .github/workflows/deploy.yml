@@ -1,0 +1,70 @@
+# Production deploy on Vercel: migrate the database, then deploy (visor and API together).
+#
+# vercel.json turns off Vercel's automatic production deploys from main
+# ("git.deploymentEnabled"), so the schema is always migrated before the code that needs it goes
+# live. Pull requests still get their preview deployments from the Git integration.
+#
+# Repository secrets: DATABASE_URL (Neon *direct* connection string, without -pooler: migrations
+# need a session), VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID (from `vercel link`,
+# .vercel/project.json). Without them this workflow skips the deploy and says so.
+name: Deploy
+
+on:
+  # zizmor flags every workflow_run trigger; the job's `if` below is what makes this one safe.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Migrate and deploy to Vercel
+    # Only after a CI run of a push to main in this repository. The `branches` filter above alone
+    # would also let through a pull request from a fork whose branch is called main, and this job
+    # would deploy the fork's commit with the secrets.
+    if: >-
+      github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - name: Secrets present?
+        id: secrets
+        run: |
+          for name in DATABASE_URL VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+            if [ -z "${!name}" ]; then
+              echo "::notice::$name is not set: skipping the deploy (README, 'Deploy')."
+              echo "ready=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          python-version: "3.14"
+      - name: Migrate the production database
+        if: steps.secrets.outputs.ready == 'true'
+        working-directory: backend
+        run: uv run --locked enver migrate
+      - name: Deploy to production
+        if: steps.secrets.outputs.ready == 'true'
+        run: npx --yes vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN"

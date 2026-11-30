@@ -1,0 +1,33 @@
+# Local PostgreSQL for development and tests: `make db-up` (or `docker compose up -d --wait`).
+# Production uses Neon (README, "Deploy").
+#
+# One Compose project for every checkout of the repository, the main one and its git worktrees
+# (Compose would otherwise name it after the folder): they share these containers, and each
+# worktree has its own databases in this PostgreSQL (scripts/db-name.sh).
+name: enver
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: enver-postgres
+    environment:
+      POSTGRES_USER: enver
+      POSTGRES_PASSWORD: enver
+      POSTGRES_DB: enver
+    # Published on 127.0.0.1 only: the password is the project's name, so nothing outside this
+    # machine should reach the database.
+    ports:
+      - "127.0.0.1:5434:5432"
+    # From PostgreSQL 18 on, the volume goes on /var/lib/postgresql (the data is in 18/docker inside
+    # it). One volume per major version: PostgreSQL does not start on another major's data, so a new
+    # major starts empty and `make setup` migrates it. `docker volume ls` lists the old ones.
+    volumes:
+      - postgres18:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U enver -d enver"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres18:

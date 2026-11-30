@@ -1,0 +1,21 @@
+# Changes here will be overwritten by Copier; do not edit by hand. Update with `copier update`.
+_commit: v0.11.0
+_src_path: gh:ebotiab/full-stack-blueprint
+agent: none
+api_deploy: vercel
+auth: sessions
+commit_style: gitmoji
+description: A private personal hub for your agenda, training, meals and money, in
+    one web app.
+email: none
+env_prefix: ENVER_
+github_repo: ebotiab/enver
+jobs: none
+package_name: enver
+postgres_port: 5434
+project_name: Enver
+project_slug: enver
+type_checker: pyright
+ui: tailwind
+with_database: true
+with_frontend: true

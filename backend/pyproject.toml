@@ -1,0 +1,98 @@
+[project]
+name = "enver"
+version = "0.1.0"
+description = "A private personal hub for your agenda, training, meals and money, in one web app."
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "asyncpg>=0.32.0",
+    "fastapi>=0.162.5",
+    "httpx>=0.28.1",
+    "logfire[asyncpg,fastapi,httpx]>=5.6.0",
+    "pydantic-settings>=2.16.2",
+    # Argon2id password hashing (auth/passwords.py).
+    "pwdlib[argon2]>=0.4.0",
+    "typer>=0.29.1",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[project.scripts]
+enver = "enver.cli:app"
+
+# Entry point for `fastapi dev`/`fastapi run` and for FastAPI Cloud.
+[tool.fastapi]
+entrypoint = "enver.api.main:app"
+
+[build-system]
+requires = ["uv_build>=0.11.19,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "enver"
+
+[dependency-groups]
+dev = [
+    "asgi-lifespan>=2.1.0",
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.5",
+    # Security audit of the GitHub Actions workflows (make check).
+    "zizmor>=1.32.0",
+]
+
+# Only releases that are at least 7 days old: a compromised release is usually found and withdrawn
+# within days. Dependabot waits as long (.github/dependabot.yml). Needs uv 0.9.17 or newer. For an
+# urgent fix, exempt one package: exclude-newer-package = { <name> = false }.
+[tool.uv]
+exclude-newer = "7 days"
+
+# pytest 9's own table (typed values, not ini strings).
+[tool.pytest]
+# Unknown markers and configuration keys, an xfail that passes and duplicate parametrize ids are
+# errors, not warnings.
+strict = true
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+# Logfire's pytest plugin only activates with CI=true and a LOGFIRE_TOKEN; tests never send data.
+addopts = ["--no-logfire"]
+filterwarnings = ["error::DeprecationWarning:enver.*"]
+
+# `make coverage`: branch coverage of the package, files with nothing left uncovered omitted.
+[tool.coverage.run]
+source = ["src"]
+branch = true
+
+[tool.coverage.report]
+skip_empty = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+# ASYNC: blocking calls inside async code. FAST: FastAPI rules. RUF: ruff's own rules.
+# S: security, among them SQL built with string formatting (S608). PT: pytest style. DTZ: dates
+# without a time zone. C4, PERF: comprehensions and loops. PTH: pathlib. T20: stray print().
+select = [
+    "E", "F", "I", "UP", "B", "SIM", "ASYNC", "FAST", "RUF",
+    "S", "PT", "DTZ", "C4", "PERF", "PTH", "T20",
+]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests assert and sign in with made-up passwords.
+"tests/*" = ["S101", "S105", "S106"]
+# Logfire's query API takes SQL as text, without parameters: obs.py only puts its own constants
+# and a validated environment name into it.
+"**/obs.py" = ["S608"]
+
+# Same level as Pylance in VS Code ("standard"): what passes here shows no warnings in the editor.
+[tool.pyright]
+pythonVersion = "3.14"
+venvPath = "."
+venv = ".venv"
+typeCheckingMode = "standard"
+include = ["src", "tests"]
