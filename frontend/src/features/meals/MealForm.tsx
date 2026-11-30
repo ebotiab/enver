@@ -15,7 +15,7 @@ type Props = {
   slot: Slot
   /** The meal planned there, to change it; omit to plan the slot. */
   meal?: Meal
-  /** Shows how to cook the planned recipe. */
+  /** Opens cooking mode for the planned recipe. */
   onShowRecipe?: () => void
   onDone: () => void
 }
@@ -97,7 +97,7 @@ export function MealForm({ day, slot, meal, onShowRecipe, onDone }: Props) {
       )}
       {onShowRecipe && recipeId === String(meal?.recipe_id) && (
         <Button variant="outline" className="justify-self-start" onClick={onShowRecipe}>
-          Ver receta
+          Cocinar
         </Button>
       )}
       <div className="grid gap-1.5">
