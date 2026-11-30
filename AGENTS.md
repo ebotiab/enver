@@ -18,9 +18,17 @@ commits or issues: tests and the demo use made-up data), and **every row belongs
 
 - **The owner speaks Spanish.** Talk to them in Spanish. Code, comments, docs, commits and pull
   requests are in English; the visor's text and the GitHub issues are in Spanish.
-- **State.** The app is complete locally and not deployed yet. Deploying (a Neon database, a
-  Vercel project, secrets) and moving the owner's data in are the next steps; both need the
-  owner's explicit go-ahead and their own passwords and tokens, which you never handle.
+- **State.** The owner's private installation is deployed (Vercel for the app, Neon for the
+  database). Its address, the names of the cloud projects and where the connection strings are
+  kept are in the owner's private notes (`CLAUDE.local.md`, not in the repository). Moving the
+  owner's data in from their previous app is still to do. Changing cloud services, and anything
+  that needs a password or a token of the owner's, needs their explicit go-ahead: you never
+  handle those.
+- **Deploying.** A push to `main` runs the CI and then `.github/workflows/deploy.yml`, which
+  migrates and deploys only when the repository has the secret `VERCEL_TOKEN` (the owner creates
+  it). Until then a deploy is done by hand from the owner's machine, in this order: migrate the
+  production database (`DATABASE_URL=<direct> uv run enver migrate` in `backend/`), then
+  `vercel deploy --prod --yes` from the repository root.
 - **What to work on.** The repository's issues are the roadmap (`gh issue list`): each says what
   to build, the rules to keep and the level of agent it needs ("Issues", below). One issue, one
   branch, one pull request (`ship-a-change`).
