@@ -46,6 +46,8 @@ async def test_an_export_imported_into_another_account_is_the_same_data(api: Api
     assert without_volatile(copied) == without_volatile(exported)
     assert copied["profile"]["assistant_notes"] == demo["profile"]["assistant_notes"] != ""
     assert (await api.bob.get("/api/profile")).json()["assistant_notes"] != ""
+    assert copied["notes"] == demo["notes"] != []
+    assert (await api.bob.get("/api/notes/como-trabajo")).json()["body"] == demo["notes"][0]["body"]
     # References are remapped, not copied: bob's meals point to bob's recipes.
     recipes = {recipe["id"] for recipe in (await api.bob.get("/api/recipes")).json()}
     week = f"start={TODAY}&end={TODAY + dt.timedelta(days=6)}"
@@ -68,6 +70,18 @@ async def test_replace_empties_the_account_first_and_merge_does_not(api: Api) ->
     assert (await api.ada.post("/api/import?replace=true", json=document)).status_code == 200
     assert [task["title"] for task in (await api.ada.get("/api/tasks")).json()] == ["Importada"]
     assert (await api.ada.get("/api/export")).json()["categories"] == []
+
+
+async def test_merging_a_note_replaces_the_one_with_its_slug(api: Api) -> None:
+    await api.ada.post("/api/notes", json={"slug": "plan", "title": "Plan", "body": "Viejo"})
+    await api.ada.post("/api/notes", json={"slug": "otra", "title": "Otra"})
+    document = {"notes": [{"slug": "plan", "title": "Plan nuevo", "body": "Nuevo"}]}
+
+    assert (await api.ada.post("/api/import", json=document)).json()["imported"]["notes"] == 1
+    assert (await api.ada.get("/api/notes/plan")).json()["body"] == "Nuevo"
+    assert len((await api.ada.get("/api/notes")).json()) == 2
+    assert (await api.ada.post("/api/import?replace=true", json=document)).status_code == 200
+    assert [n["slug"] for n in (await api.ada.get("/api/notes")).json()] == ["plan"]
 
 
 async def test_an_invalid_document_changes_nothing(api: Api) -> None:

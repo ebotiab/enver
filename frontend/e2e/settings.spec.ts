@@ -125,3 +125,61 @@ test('shows the last automatic backup and restores one after confirming', async 
   expect(api.sent('POST /api/backups/7/restore')).toHaveLength(1)
   expect(api.sent('POST /api/backups/8/restore')).toHaveLength(0)
 })
+
+const note = {
+  slug: 'como-trabajo',
+  title: 'Cómo trabajo',
+  updated_at: '2026-11-29T18:00:00Z',
+}
+
+test('lists the context notes and edits one, sending its exact text', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/notes': [note],
+    'GET /api/notes/como-trabajo': { ...note, body: '# Horario\n\nDe 8 a 15.' },
+  })
+  await page.goto('/ajustes')
+  const list = page.getByRole('list', { name: 'Notas' })
+  await expect(list.getByText('Cómo trabajo')).toBeVisible()
+  await list.getByRole('button', { name: /Cómo trabajo/ }).click()
+
+  const text = page.getByLabel('Texto')
+  await expect(text).toHaveValue('# Horario\n\nDe 8 a 15.')
+  await text.fill('# Horario\n\nDe 9 a 17.\n- Remoto los viernes.')
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  expect(api.sent('PUT /api/notes/como-trabajo')).toEqual([
+    {
+      slug: 'como-trabajo',
+      title: 'Cómo trabajo',
+      body: '# Horario\n\nDe 9 a 17.\n- Remoto los viernes.',
+    },
+  ])
+})
+
+test('creates a note whose identifier follows its title', async ({ page }) => {
+  const api = await mockApi(page)
+  await page.goto('/ajustes')
+  await expect(page.getByText('Aún no hay notas')).toBeVisible()
+  await page.getByRole('button', { name: 'Nueva nota' }).click()
+  await page.getByLabel('Título').fill('Plan del año')
+  await expect(page.getByLabel('Identificador')).toHaveValue('plan-del-ano')
+  await page.getByLabel('Texto').fill('Correr una media maratón.')
+  await page.getByRole('button', { name: 'Añadir nota' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  expect(api.sent('POST /api/notes')).toEqual([
+    { slug: 'plan-del-ano', title: 'Plan del año', body: 'Correr una media maratón.' },
+  ])
+})
+
+test('deletes a note after asking', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/notes': [note],
+    'GET /api/notes/como-trabajo': { ...note, body: '' },
+  })
+  await page.goto('/ajustes')
+  await page.getByRole('button', { name: /Cómo trabajo/ }).click()
+  await page.getByRole('button', { name: 'Eliminar' }).click()
+  await page.getByRole('button', { name: 'Sí, eliminar' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  expect(api.sent('DELETE /api/notes/como-trabajo')).toHaveLength(1)
+})

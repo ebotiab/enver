@@ -507,5 +507,17 @@ def demo_backup(today: dt.date | None = None) -> Backup:
             "accounts": accounts,
             "categories": categories,
             "transactions": transactions,
+            "notes": [
+                {
+                    "slug": "como-trabajo",
+                    "title": "Cómo trabajo",
+                    "body": (
+                        "# Cómo trabajo\n\n"
+                        "- Jornada de mañana, de 8:00 a 15:00, en remoto.\n"
+                        "- Los martes, reunión de equipo a las 10:00.\n"
+                        "- No planificar nada de trabajo en fin de semana.\n"
+                    ),
+                },
+            ],
         }
     )
