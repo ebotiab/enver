@@ -18,8 +18,10 @@ description: >-
    access (`docs/cloud-sessions.md`, "Letting cloud sessions use your account"): say so and stop.
    Never ask for, look for or use a database connection instead.
 2. **Read their notes.** Before planning or writing down something personal (a menu, a workout,
-   a shopping list), read `assistant_notes` in `GET /api/profile` and follow it; ask for what it
-   does not settle. It stays in the conversation, never in the repository.
+   a shopping list), read `assistant_notes` in `GET /api/profile` and follow it. For longer
+   context (their work, a contract, a plan), list the notes (`GET /api/notes`: titles and slugs)
+   and read the one that matters (`GET /api/notes/{slug}`). Ask for what they do not settle.
+   What you read stays in the conversation, never in the repository, an issue or a commit.
 3. **Look before writing.** `GET /api/today` for the day; the list a row belongs to before
    changing it (`/api/tasks`, `/api/recipes`, `/api/categories`, `/api/routines`, `/api/meals`…).
    Use the ids you read, not guessed ones.

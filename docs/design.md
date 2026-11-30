@@ -85,8 +85,8 @@ a manual to be used.
   which area something belongs to. Everything else is ink on paper, in light and dark.
 - **Spanish, plain.** Sentence case, the same verb on the button and in the confirmation,
   empty screens that say what goes there. Another language is a matter of extracting the strings.
-- **Ajustes holds the escape hatches**: profile, a copy of the data and the automatic ones, API keys,
-  signing out.
+- **Ajustes holds the escape hatches**: profile, context notes for assistants, a copy of the data
+  and the automatic ones, API keys, signing out.
 
 ### How it is built
 

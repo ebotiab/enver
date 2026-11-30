@@ -87,6 +87,12 @@ once; `docs/cloud-sessions.md` explains what it does. What changes for you there
   commit, a pull request or an issue. You have no private notes of the owner; before planning
   something personal (meals, training), read their preferences (`assistant_notes` in
   `GET /api/profile`) if it has them, and ask for what is missing instead of assuming.
+- **Context notes.** The owner keeps longer personal context in their account as notes (their
+  work, a contract, a plan), one per subject, found by a slug. When a task depends on personal
+  data or preferences, list them (`GET /api/notes`: titles and slugs only), read the one that
+  matters (`GET /api/notes/{slug}`) and follow it. Never copy a note's content, or a summary of
+  it, into the repository, an issue, a commit, a pull request, a test or the demo data
+  (`docs/cloud-sessions.md`, "What a session does with the notes").
 - The skills are plain files in `.agents/skills/<name>/SKILL.md`: read them from there if they
   are not offered as skills.
 
@@ -189,7 +195,7 @@ it there in the same pull request.
 ## Where things are
 
 - `backend/`: the API. Python 3.14 (`.python-version`) with uv, FastAPI, asyncpg (no ORM), pydantic-settings, Typer, Logfire.
-  - `src/enver/api/`: the app (`main.py`), the system routes (`routes.py`) and one module per area: `profile.py`, `today.py` (the home screen in one call), `agenda.py` (tasks, events, habits), `training.py` (routines, workouts, measurements), `meals.py` (recipes, menu, pantry, shopping list), `finance.py` (accounts, categories, transactions, summary), `backup.py` (a whole account as one document). `common.py` has the shared helpers. Every route is under `/api`.
+  - `src/enver/api/`: the app (`main.py`), the system routes (`routes.py`) and one module per area: `profile.py`, `today.py` (the home screen in one call), `agenda.py` (tasks, events, habits), `training.py` (routines, workouts, measurements), `meals.py` (recipes, menu, pantry, shopping list), `finance.py` (accounts, categories, transactions, summary), `notes.py` (context notes for agents, by slug), `backup.py` (a whole account as one document). `common.py` has the shared helpers. Every route is under `/api`.
   - `src/enver/backups.py`: automatic backups, an encrypted copy of each account in the configured storage every night (`api/backups.py` lists and restores them; the job is in `jobs/tasks.py`). `docs/backups.md` says how to turn them on.
   - `src/enver/shopping.py`: the shopping list's rules, pure code. `defaults.py`: what a new account starts with. `demo.py`: made-up data (`enver data demo`).
   - `src/enver/db/`: the connection pool (`pool.py`), the migration runner (`migrate.py`) and the SQL migrations (`migrations/NNNN_name.sql`).

@@ -19,6 +19,7 @@ from .common import fetch_id
 from .deps import ConnectionDep
 from .finance import AccountInput, Category, TransactionInput, Valuation
 from .meals import MealInput, PantryItemInput, Recipe, Slot
+from .notes import NoteInput
 from .profile import ProfileInput, ensure_profile
 from .training import Measurement, Routine, WorkoutInput
 
@@ -78,6 +79,7 @@ class Backup(BaseModel):
     accounts: list[AccountRecord] = Field(default_factory=list)
     categories: list[Category] = Field(default_factory=list)
     transactions: list[TransactionInput] = Field(default_factory=list)
+    notes: list[NoteInput] = Field(default_factory=list)
 
 
 class ImportResult(BaseModel):
@@ -209,6 +211,10 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
             """,
             user_id,
         )
+        notes = await conn.fetch(
+            "SELECT slug, title, body FROM context_notes WHERE user_id = $1 ORDER BY slug",
+            user_id,
+        )
     return Backup.model_validate(
         {
             "exported_at": dt.datetime.now(dt.UTC),
@@ -227,6 +233,7 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
             "accounts": [dict(row) for row in accounts],
             "categories": [dict(row) for row in categories],
             "transactions": [dict(row) for row in transactions],
+            "notes": [dict(row) for row in notes],
         }
     )
 
@@ -264,6 +271,7 @@ async def wipe_user_data(conn: asyncpg.Connection, user_id: int) -> None:
         "DELETE FROM transactions WHERE user_id = $1",
         "DELETE FROM categories WHERE user_id = $1",
         "DELETE FROM accounts WHERE user_id = $1",
+        "DELETE FROM context_notes WHERE user_id = $1",
     ):
         await conn.execute(statement, user_id)
 
@@ -274,7 +282,7 @@ async def import_user(
     """Write a backup into the user's account, all or nothing.
 
     Without `replace` it merges: rows are added, and where only one can exist (a category name,
-    a pantry item and unit, the meal of a day and slot, the measurement of a day, a valuation)
+    a pantry item and unit, the meal of a day and slot, a note's slug, the measurement of a day, a valuation)
     the document's row wins. With `replace` the account is emptied first.
     """
     async with conn.transaction():
@@ -521,6 +529,14 @@ async def import_user(
                 for t in backup.transactions
             ],
         )
+        await conn.executemany(
+            """
+            INSERT INTO context_notes (user_id, slug, title, body) VALUES ($1, $2, $3, $4)
+            ON CONFLICT (user_id, slug) DO UPDATE
+            SET title = EXCLUDED.title, body = EXCLUDED.body, updated_at = now()
+            """,
+            [(user_id, n.slug, n.title, n.body) for n in backup.notes],
+        )
     return {
         "tasks": len(backup.tasks),
         "events": len(backup.events),
@@ -535,6 +551,7 @@ async def import_user(
         "accounts": len(backup.accounts),
         "categories": len(backup.categories),
         "transactions": len(backup.transactions),
+        "notes": len(backup.notes),
     }
 
 
