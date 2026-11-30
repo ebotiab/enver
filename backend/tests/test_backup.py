@@ -1,0 +1,109 @@
+"""A whole account as one document: export, import, the demo data and the CLI around them."""
+
+import asyncio
+import datetime as dt
+import json
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from enver.api.backup import Backup
+from enver.cli import app as cli
+from enver.demo import demo_backup
+
+from .conftest import Api
+
+TODAY = dt.date(2026, 11, 30)
+
+
+def without_volatile(document: dict[str, object]) -> dict[str, object]:
+    """An export without what differs between two accounts with the same data: ids and time."""
+    text = json.dumps({**document, "exported_at": None})
+    comparable = json.loads(text)
+    for section, key in (("routines", "id"), ("recipes", "id"), ("categories", "id")):
+        for row in comparable[section]:
+            row.pop(key)
+    for section, key in (
+        ("workouts", "routine_id"),
+        ("meals", "recipe_id"),
+        ("transactions", "category_id"),
+    ):
+        for row in comparable[section]:
+            row[key] = row[key] is not None
+    return comparable
+
+
+async def test_an_export_imported_into_another_account_is_the_same_data(api: Api) -> None:
+    demo = demo_backup(TODAY).model_dump(mode="json")
+    imported = await api.ada.post("/api/import", json=demo)
+    assert imported.status_code == 200
+    assert imported.json()["imported"]["recipes"] == 8
+
+    exported = (await api.ada.get("/api/export")).json()
+    assert (await api.bob.post("/api/import?replace=true", json=exported)).status_code == 200
+    copied = (await api.bob.get("/api/export")).json()
+    assert without_volatile(copied) == without_volatile(exported)
+    # References are remapped, not copied: bob's meals point to bob's recipes.
+    recipes = {recipe["id"] for recipe in (await api.bob.get("/api/recipes")).json()}
+    week = f"start={TODAY}&end={TODAY + dt.timedelta(days=6)}"
+    meals = (await api.bob.get(f"/api/meals?{week}")).json()
+    assert {meal["recipe_id"] for meal in meals if meal["recipe_id"]} <= recipes
+    assert any(meal["recipe_name"] == "Lentejas con verduras" for meal in meals)
+
+
+async def test_replace_empties_the_account_first_and_merge_does_not(api: Api) -> None:
+    await api.ada.post("/api/tasks", json={"title": "Antes"})
+    document = {"tasks": [{"title": "Importada"}], "pantry": [{"name": "Arroz", "quantity": 1}]}
+
+    assert (await api.ada.post("/api/import", json=document)).status_code == 200
+    assert (await api.ada.post("/api/import", json=document)).status_code == 200
+    titles = [task["title"] for task in (await api.ada.get("/api/tasks")).json()]
+    assert sorted(titles) == ["Antes", "Importada", "Importada"]
+    # Where only one row can exist, merging updates it instead of failing.
+    assert len((await api.ada.get("/api/pantry")).json()) == 1
+
+    assert (await api.ada.post("/api/import?replace=true", json=document)).status_code == 200
+    assert [task["title"] for task in (await api.ada.get("/api/tasks")).json()] == ["Importada"]
+    assert (await api.ada.get("/api/export")).json()["categories"] == []
+
+
+async def test_an_invalid_document_changes_nothing(api: Api) -> None:
+    await api.ada.post("/api/tasks", json={"title": "Antes"})
+    broken = {"tasks": [{"title": "Nueva"}], "transactions": [{"day": "2026-11-30"}]}
+    assert (await api.ada.post("/api/import?replace=true", json=broken)).status_code == 422
+    assert (await api.ada.post("/api/import", json={"version": 2})).status_code == 422
+    assert [task["title"] for task in (await api.ada.get("/api/tasks")).json()] == ["Antes"]
+
+
+def test_the_demo_is_made_up_and_dated_around_today() -> None:
+    demo = demo_backup(TODAY)
+    assert demo.profile is not None
+    assert demo.profile.display_name == "Alex"
+    assert {meal.day for meal in demo.meals} == {TODAY + dt.timedelta(days=n) for n in range(5)}
+    assert max(t.day for t in demo.transactions) == TODAY
+    assert Backup.model_validate_json(demo.model_dump_json()) == demo
+
+
+@pytest.mark.usefixtures("api")
+async def test_the_cli_fills_exports_and_imports_an_account(tmp_path: Path) -> None:
+    runner = CliRunner()
+    backup = tmp_path / "backup.json"
+
+    def run(*args: str) -> str:
+        result = runner.invoke(cli, list(args))
+        assert result.exit_code == 0, result.output
+        return result.output
+
+    # The CLI opens its own connection and event loop: run it off the test's loop.
+    assert "8 recipes" in await asyncio.to_thread(run, "data", "demo", "--email", "ada@example.com")
+    await asyncio.to_thread(run, "data", "export", "--email", "ada@example.com", "-o", str(backup))
+    assert json.loads(backup.read_text())["profile"]["display_name"] == "Alex"
+    output = await asyncio.to_thread(
+        run, "data", "import", "--email", "bob@example.com", "--replace", str(backup)
+    )
+    assert "8 recipes" in output
+    missing = await asyncio.to_thread(
+        runner.invoke, cli, ["data", "demo", "--email", "nobody@example.com"]
+    )
+    assert missing.exit_code == 1

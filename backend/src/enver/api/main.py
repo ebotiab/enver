@@ -13,7 +13,7 @@ from ..db.migrate import migrate
 from ..db.pool import Database, connect
 from ..observability import configure_logfire, instrument_api
 from ..settings import get_settings
-from . import routes
+from . import agenda, backup, finance, meals, profile, routes, today, training
 
 
 @asynccontextmanager
@@ -63,6 +63,9 @@ def create_app() -> FastAPI:
     app.add_middleware(BaseHTTPMiddleware, dispatch=no_store_by_default)
     app.include_router(routes.router, prefix="/api")
     app.include_router(auth_routes.router, prefix="/api")
+    # One module per area of the app; each route takes `user: CurrentUser` and filters by it.
+    for module in (profile, today, agenda, training, meals, finance, backup):
+        app.include_router(module.router, prefix="/api")
     return app
 
 

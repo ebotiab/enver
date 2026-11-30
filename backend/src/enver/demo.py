@@ -1,0 +1,507 @@
+"""Made-up data to try the app: `enver data demo --email …`.
+
+Everything here is invented and dated around today, so the home screen, the week's menu and the
+charts have something to show. It is a `Backup` like any other: the import code is the same one
+a real backup uses.
+"""
+
+import datetime as dt
+import random
+from typing import Any
+
+from .api.backup import Backup
+from .api.common import monday_of
+
+
+def _recipes() -> list[dict[str, Any]]:
+    def recipe(
+        ref: int,
+        name: str,
+        meal_types: list[str],
+        minutes: int,
+        ingredients: list[tuple[str, float | None, str]],
+        steps: str,
+    ) -> dict[str, Any]:
+        return {
+            "id": ref,
+            "name": name,
+            "meal_types": meal_types,
+            "minutes": minutes,
+            "steps": steps,
+            "ingredients": [{"name": n, "quantity": q, "unit": u} for n, q, u in ingredients],
+        }
+
+    return [
+        recipe(
+            1,
+            "Avena con plátano y nueces",
+            ["breakfast"],
+            5,
+            [
+                ("Copos de avena", 60, "g"),
+                ("Leche", 250, "ml"),
+                ("Plátano", 1, "ud"),
+                ("Nueces", 20, "g"),
+            ],
+            "Calienta la leche con la avena 3 minutos.\nAñade el plátano en rodajas y las nueces.",
+        ),
+        recipe(
+            2,
+            "Tostadas con tomate y huevo",
+            ["breakfast"],
+            10,
+            [
+                ("Pan integral", 2, "rebanadas"),
+                ("Tomate", 1, "ud"),
+                ("Huevo", 2, "ud"),
+                ("Aceite de oliva", None, ""),
+            ],
+            "Tuesta el pan y ralla el tomate encima.\nHaz los huevos a la plancha y sírvelos sobre el pan.",
+        ),
+        recipe(
+            3,
+            "Lentejas con verduras",
+            ["lunch"],
+            45,
+            [
+                ("Lentejas", 90, "g"),
+                ("Zanahoria", 1, "ud"),
+                ("Cebolla", 0.5, "ud"),
+                ("Patata", 1, "ud"),
+                ("Pimentón", None, ""),
+            ],
+            "Sofríe la cebolla y la zanahoria picadas.\nAñade las lentejas, la patata y agua hasta cubrir.\nCuece 35 minutos a fuego medio.",
+        ),
+        recipe(
+            4,
+            "Garbanzos con espinacas",
+            ["lunch"],
+            20,
+            [
+                ("Garbanzos cocidos", 200, "g"),
+                ("Espinacas", 150, "g"),
+                ("Ajo", 1, "diente"),
+                ("Tomate triturado", 100, "g"),
+            ],
+            "Dora el ajo, añade el tomate y deja reducir.\nIncorpora los garbanzos y las espinacas 5 minutos.",
+        ),
+        recipe(
+            5,
+            "Arroz con pollo y brócoli",
+            ["lunch", "dinner"],
+            30,
+            [("Arroz integral", 80, "g"), ("Pechuga de pollo", 150, "g"), ("Brócoli", 150, "g")],
+            "Cuece el arroz.\nSaltea el pollo en dados y añade el brócoli al vapor.",
+        ),
+        recipe(
+            6,
+            "Tortilla de calabacín",
+            ["dinner"],
+            20,
+            [("Huevo", 3, "ud"), ("Calabacín", 1, "ud"), ("Cebolla", 0.5, "ud")],
+            "Pocha el calabacín y la cebolla.\nMezcla con el huevo batido y cuaja por ambos lados.",
+        ),
+        recipe(
+            7,
+            "Salmón al horno con patata",
+            ["dinner"],
+            35,
+            [("Salmón", 180, "g"), ("Patata", 1, "ud"), ("Limón", 0.5, "ud")],
+            "Hornea la patata en rodajas 20 minutos a 200 °C.\nAñade el salmón con limón y hornea 12 minutos más.",
+        ),
+        recipe(
+            8,
+            "Yogur con fruta",
+            ["snack"],
+            2,
+            [("Yogur natural", 1, "ud"), ("Fruta de temporada", 1, "ud")],
+            "Trocea la fruta y mézclala con el yogur.",
+        ),
+    ]
+
+
+def demo_backup(today: dt.date | None = None) -> Backup:
+    today = today or dt.datetime.now(dt.UTC).date()
+    week = monday_of(today)
+    month_start = today.replace(day=1)
+    last_month = (month_start - dt.timedelta(days=1)).replace(day=1)
+    # Fixed seed: the same demo every time. Not for security.
+    rng = random.Random(7)  # noqa: S311
+
+    def day(offset: int) -> dt.date:
+        return today + dt.timedelta(days=offset)
+
+    tasks = [
+        {"title": "Renovar el abono de transporte", "due_on": day(0)},
+        {"title": "Pedir cita con el dentista", "due_on": day(-2)},
+        {"title": "Enviar la factura de noviembre", "due_on": day(1)},
+        {
+            "title": "Comprar regalo para Marta",
+            "due_on": day(4),
+            "notes": "Le gustan las novelas gráficas.",
+        },
+        {"title": "Revisar el seguro del piso", "due_on": day(9)},
+        {"title": "Ordenar las fotos del verano"},
+        {
+            "title": "Llevar la bici a revisión",
+            "due_on": day(-6),
+            "done_at": dt.datetime.now(dt.UTC) - dt.timedelta(days=5),
+        },
+    ]
+    events = [
+        {
+            "title": "Comida con el equipo",
+            "starts_on": day(0),
+            "start_time": "14:00",
+            "end_time": "15:30",
+            "location": "La Bodeguita",
+        },
+        {
+            "title": "Fisio",
+            "starts_on": day(1),
+            "start_time": "18:30",
+            "end_time": "19:15",
+            "location": "Clínica Norte",
+        },
+        {"title": "Cena con Marta y Luis", "starts_on": day(3), "start_time": "21:00"},
+        {
+            "title": "Escapada a la sierra",
+            "starts_on": week + dt.timedelta(days=12),
+            "ends_on": week + dt.timedelta(days=13),
+            "notes": "Llevar botas y chubasquero.",
+        },
+        {"title": "Cumpleaños de papá", "starts_on": day(16)},
+    ]
+    habit_names = [
+        "Leer 20 minutos",
+        "Estirar al levantarse",
+        "2 litros de agua",
+        "Sin pantallas tras las 23:00",
+    ]
+    habits = [
+        {
+            "name": name,
+            "position": position,
+            "checks": [day(-n) for n in range(1, 22) if rng.random() < 0.72],
+        }
+        for position, name in enumerate(habit_names)
+    ]
+
+    routines = [
+        {
+            "id": 1,
+            "name": "Fuerza · tren superior",
+            "weekdays": [1, 4],
+            "target_minutes": 45,
+            "position": 0,
+            "notes": "Calentamiento de 5 minutos con gomas antes de empezar.",
+            "exercises": [
+                {
+                    "name": "Press de banca con mancuernas",
+                    "sets": 4,
+                    "reps": "8-10",
+                    "load": "18 kg",
+                    "rest_seconds": 90,
+                },
+                {
+                    "name": "Remo en polea baja",
+                    "sets": 4,
+                    "reps": "10",
+                    "load": "45 kg",
+                    "rest_seconds": 90,
+                },
+                {
+                    "name": "Press militar",
+                    "sets": 3,
+                    "reps": "8-10",
+                    "load": "12 kg",
+                    "rest_seconds": 90,
+                },
+                {
+                    "name": "Jalón al pecho",
+                    "sets": 3,
+                    "reps": "10-12",
+                    "load": "40 kg",
+                    "rest_seconds": 75,
+                },
+                {
+                    "name": "Elevaciones laterales",
+                    "sets": 3,
+                    "reps": "12-15",
+                    "load": "6 kg",
+                    "rest_seconds": 60,
+                },
+                {"name": "Plancha", "sets": 3, "reps": "40 s", "rest_seconds": 45},
+            ],
+        },
+        {
+            "id": 2,
+            "name": "Fuerza · pierna",
+            "weekdays": [2, 5],
+            "target_minutes": 45,
+            "position": 1,
+            "paused": True,
+            "pause_note": "En pausa hasta la revisión con el fisio.",
+            "exercises": [
+                {
+                    "name": "Sentadilla goblet",
+                    "sets": 4,
+                    "reps": "10",
+                    "load": "16 kg",
+                    "rest_seconds": 90,
+                },
+                {
+                    "name": "Peso muerto rumano",
+                    "sets": 3,
+                    "reps": "10",
+                    "load": "40 kg",
+                    "rest_seconds": 90,
+                },
+                {"name": "Zancadas", "sets": 3, "reps": "10 por pierna", "rest_seconds": 75},
+            ],
+        },
+        {
+            "id": 3,
+            "name": "Movilidad y rodilla",
+            "weekdays": [1, 2, 3, 4, 5, 6, 7],
+            "target_minutes": 15,
+            "position": 2,
+            "notes": "Pauta diaria del fisio. Sin dolor: si molesta, se para.",
+            "exercises": [
+                {"name": "Puente de glúteo", "sets": 3, "reps": "12", "rest_seconds": 45},
+                {"name": "Isométrico en pared", "sets": 3, "reps": "30 s", "rest_seconds": 45},
+                {"name": "Sentadilla a cajón", "sets": 3, "reps": "10", "rest_seconds": 60},
+            ],
+        },
+    ]
+    workouts = []
+    for offset in range(1, 29):
+        date = day(-offset)
+        weekday = date.isoweekday()
+        if weekday in (1, 4):
+            workouts.append(
+                {
+                    "routine_id": 1,
+                    "day": date,
+                    "title": "Fuerza · tren superior",
+                    "minutes": rng.randint(40, 52),
+                    "effort": rng.randint(6, 9),
+                }
+            )
+        if rng.random() < 0.8:
+            workouts.append(
+                {
+                    "routine_id": 3,
+                    "day": date,
+                    "title": "Movilidad y rodilla",
+                    "minutes": 15,
+                    "effort": 3,
+                    "pain": rng.randint(0, 2),
+                }
+            )
+        if weekday == 6 and rng.random() < 0.7:
+            workouts.append(
+                {"day": date, "title": "Paseo largo", "minutes": rng.randint(60, 95), "effort": 4}
+            )
+
+    measurements = [
+        {
+            "day": day(-7 * n),
+            "weight_kg": round(74.6 - (12 - n) * 0.13 + rng.uniform(-0.3, 0.3), 1),
+            "waist_cm": round(86.5 - (12 - n) * 0.1, 1) if n % 4 == 0 else None,
+        }
+        for n in range(12, -1, -1)
+    ]
+
+    plan = [
+        # (weekday offset, slot, recipe id or None, title)
+        (0, "breakfast", 1, ""),
+        (0, "lunch", 3, ""),
+        (0, "dinner", 6, ""),
+        (1, "breakfast", 2, ""),
+        (1, "lunch", 3, ""),
+        (1, "dinner", 7, ""),
+        (2, "breakfast", 1, ""),
+        (2, "lunch", 4, ""),
+        (2, "snack", 8, ""),
+        (2, "dinner", 5, ""),
+        (3, "breakfast", 2, ""),
+        (3, "lunch", 5, ""),
+        (3, "dinner", None, "Cena fuera"),
+        (4, "breakfast", 1, ""),
+        (4, "lunch", 4, ""),
+        (4, "dinner", 6, ""),
+    ]
+    meals = [
+        {
+            "day": week + dt.timedelta(days=offset),
+            "slot": slot,
+            "recipe_id": recipe_id,
+            "title": title,
+            # The second serving of a batch-cooked dish is already made.
+            "prepared": recipe_id == 3 and offset == 1,
+        }
+        for offset, slot, recipe_id, title in plan
+    ]
+    pantry = [
+        {"name": "Copos de avena", "quantity": 500, "unit": "g"},
+        {"name": "Lentejas", "quantity": 400, "unit": "g"},
+        {"name": "Arroz integral", "quantity": 100, "unit": "g"},
+        {"name": "Huevo", "quantity": 6, "unit": "ud"},
+        {"name": "Aceite de oliva", "note": "Botella empezada"},
+        {"name": "Pimentón"},
+        {"name": "Nueces", "quantity": 30, "unit": "g"},
+    ]
+    shopping_extras = [
+        {"week_start": week, "name": "Papel de cocina"},
+        {"week_start": week, "name": "Café", "checked": True},
+    ]
+
+    def monthly(start_cents: int, step: int, noise: int) -> list[dict[str, Any]]:
+        values = []
+        for n in range(8, -1, -1):
+            date = today - dt.timedelta(days=30 * n)
+            values.append(
+                {
+                    "day": date,
+                    "value_cents": start_cents + (8 - n) * step + rng.randint(-noise, noise),
+                }
+            )
+        return values
+
+    accounts = [
+        {
+            "name": "Cuenta corriente",
+            "institution": "Banco Ejemplo",
+            "kind": "cash",
+            "values": monthly(310_000, 4_000, 60_000),
+        },
+        {
+            "name": "Cuenta de ahorro",
+            "institution": "Banco Ejemplo",
+            "kind": "cash",
+            "values": monthly(900_000, 25_000, 0),
+        },
+        {
+            "name": "Fondo indexado global",
+            "institution": "Bróker Ejemplo",
+            "kind": "investment",
+            "values": monthly(1_450_000, 62_000, 45_000),
+        },
+        {
+            "name": "Plan de pensiones",
+            "institution": "Gestora Ejemplo",
+            "kind": "pension",
+            "values": monthly(520_000, 9_000, 8_000),
+        },
+        {
+            "name": "Préstamo del coche",
+            "institution": "Banco Ejemplo",
+            "kind": "debt",
+            "values": monthly(640_000, -21_000, 0),
+        },
+    ]
+    budgets = {
+        "Vivienda": 85_000,
+        "Alimentación": 32_000,
+        "Transporte": 9_000,
+        "Ocio": 15_000,
+        "Salud": 6_000,
+        "Suscripciones": 4_500,
+        "Compras": 10_000,
+        "Otros": 5_000,
+    }
+    categories = [
+        {"id": ref, "name": name, "monthly_budget_cents": cents, "position": ref}
+        for ref, (name, cents) in enumerate(budgets.items(), start=1)
+    ]
+    category_ref = {category["name"]: category["id"] for category in categories}
+
+    def movements(start: dt.date, until: dt.date) -> list[dict[str, Any]]:
+        days = (until - start).days
+        rows: list[dict[str, Any]] = [
+            {"day": start, "description": "Nómina", "amount_cents": 235_000, "kind": "income"},
+            {
+                "day": start,
+                "description": "Alquiler",
+                "amount_cents": 85_000,
+                "category_id": category_ref["Vivienda"],
+            },
+            {
+                "day": start + dt.timedelta(days=min(4, days)),
+                "description": "Aportación al fondo indexado",
+                "amount_cents": 30_000,
+                "kind": "investment",
+            },
+            {
+                "day": start + dt.timedelta(days=min(2, days)),
+                "description": "Música en streaming",
+                "amount_cents": 1_099,
+                "category_id": category_ref["Suscripciones"],
+            },
+            {
+                "day": start + dt.timedelta(days=min(6, days)),
+                "description": "Abono de transporte",
+                "amount_cents": 3_270,
+                "category_id": category_ref["Transporte"],
+            },
+        ]
+        extras = [
+            ("Supermercado", "Alimentación", 3_500, 7_800),
+            ("Frutería", "Alimentación", 800, 2_100),
+            ("Cena con amigos", "Ocio", 1_800, 4_200),
+            ("Cine", "Ocio", 850, 1_100),
+            ("Farmacia", "Salud", 600, 2_400),
+            ("Ferretería", "Compras", 700, 3_500),
+            ("Café", "Otros", 180, 420),
+        ]
+        for offset in range(days + 1):
+            for description, category, low, high in extras:
+                chance = 0.28 if category == "Alimentación" else 0.1
+                if rng.random() < chance:
+                    rows.append(
+                        {
+                            "day": start + dt.timedelta(days=offset),
+                            "description": description,
+                            "amount_cents": rng.randint(low, high),
+                            "category_id": category_ref[category],
+                        }
+                    )
+        return rows
+
+    transactions = movements(last_month, month_start - dt.timedelta(days=1)) + movements(
+        month_start, today
+    )
+    transactions.append(
+        {
+            "day": today,
+            "description": "Devolución de la ferretería",
+            "amount_cents": 1_250,
+            "kind": "refund",
+            "category_id": category_ref["Compras"],
+        }
+    )
+
+    return Backup.model_validate(
+        {
+            "profile": {
+                "display_name": "Alex",
+                "timezone": "Europe/Madrid",
+                "height_cm": 172,
+                "target_weight_kg": 72,
+            },
+            "tasks": tasks,
+            "events": events,
+            "habits": habits,
+            "routines": routines,
+            "workouts": workouts,
+            "measurements": measurements,
+            "recipes": _recipes(),
+            "meals": meals,
+            "pantry": pantry,
+            "shopping_extras": shopping_extras,
+            "accounts": accounts,
+            "categories": categories,
+            "transactions": transactions,
+        }
+    )

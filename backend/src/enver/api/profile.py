@@ -1,0 +1,103 @@
+"""The signed-in person's settings: name, time zone, currency and body goals."""
+
+import datetime as dt
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+import asyncpg
+from fastapi import APIRouter
+from pydantic import BaseModel, Field, field_validator
+
+from ..auth.deps import CurrentUser
+from ..defaults import DEFAULT_CATEGORIES
+from .deps import ConnectionDep
+
+router = APIRouter(prefix="/profile", tags=["profile"])
+
+
+class ProfileInput(BaseModel):
+    display_name: str = Field(default="", max_length=80)
+    #: IANA time zone, e.g. `Europe/Madrid`. "Today" is computed in it.
+    timezone: str | None = Field(default=None, max_length=64)
+    currency: str = Field(default="EUR", pattern="^[A-Z]{3}$")
+    height_cm: float | None = Field(default=None, gt=0, lt=300)
+    target_weight_kg: float | None = Field(default=None, gt=0, lt=500)
+
+    @field_validator("timezone")
+    @classmethod
+    def _known_timezone(cls, value: str | None) -> str | None:
+        if value is not None:
+            try:
+                ZoneInfo(value)
+            except ZoneInfoNotFoundError, ValueError:
+                raise ValueError("Unknown time zone.") from None
+        return value
+
+
+class Profile(ProfileInput):
+    email: str
+
+
+async def ensure_profile(conn: asyncpg.Connection, user_id: int) -> asyncpg.Record:
+    """The user's profile row, created with the starting categories the first time."""
+    row = await conn.fetchrow(
+        "SELECT display_name, timezone, currency, height_cm, target_weight_kg"
+        " FROM profiles WHERE user_id = $1",
+        user_id,
+    )
+    if row is not None:
+        return row
+    async with conn.transaction():
+        row = await conn.fetchrow(
+            """
+            INSERT INTO profiles (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING
+            RETURNING display_name, timezone, currency, height_cm, target_weight_kg
+            """,
+            user_id,
+        )
+        if row is None:  # Another request created it meanwhile.
+            return await ensure_profile(conn, user_id)
+        await conn.executemany(
+            """
+            INSERT INTO categories (user_id, name, position) VALUES ($1, $2, $3)
+            ON CONFLICT DO NOTHING
+            """,
+            [(user_id, name, position) for position, name in enumerate(DEFAULT_CATEGORIES)],
+        )
+    return row
+
+
+async def today_for(conn: asyncpg.Connection, user_id: int) -> dt.date:
+    """Today's date where the user lives (UTC until the visor reports a time zone)."""
+    timezone = await conn.fetchval("SELECT timezone FROM profiles WHERE user_id = $1", user_id)
+    try:
+        zone = ZoneInfo(timezone) if timezone else dt.UTC
+    except ZoneInfoNotFoundError, ValueError:
+        zone = dt.UTC
+    return dt.datetime.now(zone).date()
+
+
+@router.get("")
+async def get_profile(user: CurrentUser, conn: ConnectionDep) -> Profile:
+    row = await ensure_profile(conn, user.id)
+    return Profile(email=user.email, **dict(row))
+
+
+@router.put("")
+async def update_profile(profile: ProfileInput, user: CurrentUser, conn: ConnectionDep) -> Profile:
+    await ensure_profile(conn, user.id)
+    row = await conn.fetchrow(
+        """
+        UPDATE profiles
+        SET display_name = $2, timezone = $3, currency = $4, height_cm = $5, target_weight_kg = $6
+        WHERE user_id = $1
+        RETURNING display_name, timezone, currency, height_cm, target_weight_kg
+        """,
+        user.id,
+        profile.display_name.strip(),
+        profile.timezone,
+        profile.currency,
+        profile.height_cm,
+        profile.target_weight_kg,
+    )
+    assert row is not None  # noqa: S101 - ensure_profile created it
+    return Profile(email=user.email, **dict(row))

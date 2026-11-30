@@ -1,0 +1,541 @@
+"""Finance: accounts with their valuations, spending categories, movements and the monthly summary.
+
+Amounts are integers in cents of the profile's currency. Recording a movement never changes an
+account's value: valuations are entered on their own, and nothing here moves money.
+"""
+
+import datetime as dt
+from typing import Annotated, Literal
+
+import asyncpg
+from fastapi import APIRouter, HTTPException, Query, status
+from pydantic import BaseModel, Field
+
+from ..auth.deps import CurrentUser
+from .common import MONTH_PATTERN, RowId, fetch_id, fetch_one, month_range, not_found
+from .deps import ConnectionDep
+from .profile import ensure_profile, today_for
+
+router = APIRouter(tags=["finance"])
+
+_MAX_CENTS = 10**13
+
+AccountKind = Literal["cash", "investment", "pension", "crypto", "property", "debt", "other"]
+TransactionKind = Literal["expense", "income", "refund", "investment", "withdrawal", "transfer"]
+Month = Annotated[str, Query(pattern=MONTH_PATTERN, description="`YYYY-MM`. Default: this month.")]
+
+# Accounts ------------------------------------------------------------------------------------
+
+
+class AccountInput(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    institution: str = Field(default="", max_length=120)
+    #: `debt` is subtracted from the net worth; its value is entered as a positive amount.
+    kind: AccountKind = "cash"
+    #: An archived account keeps its history and leaves the net worth.
+    archived: bool = False
+
+
+class Account(AccountInput):
+    id: int
+    #: Latest valuation, if any.
+    value_cents: int | None
+    value_day: dt.date | None
+    approximate: bool
+
+
+class ValuationInput(BaseModel):
+    value_cents: int = Field(ge=0, le=_MAX_CENTS)
+    approximate: bool = False
+
+
+class Valuation(ValuationInput):
+    day: dt.date
+
+
+async def _owned_account(conn: asyncpg.Connection, user_id: int, account_id: int) -> None:
+    owned = await conn.fetchval(
+        "SELECT id FROM accounts WHERE id = $1 AND user_id = $2", account_id, user_id
+    )
+    if owned is None:
+        raise not_found("Account")
+
+
+@router.get("/accounts")
+async def list_accounts(user: CurrentUser, conn: ConnectionDep) -> list[Account]:
+    """Every account with its latest valuation."""
+    rows = await conn.fetch(
+        """
+        SELECT a.id, a.name, a.institution, a.kind, a.archived_at IS NOT NULL AS archived,
+               v.value_cents, v.day AS value_day, COALESCE(v.approximate, false) AS approximate
+        FROM accounts a
+        LEFT JOIN LATERAL (
+            SELECT value_cents, day, approximate FROM account_values
+            WHERE account_id = a.id ORDER BY day DESC LIMIT 1
+        ) v ON true
+        WHERE a.user_id = $1
+        ORDER BY a.archived_at IS NOT NULL, v.value_cents DESC NULLS LAST, a.id
+        """,
+        user.id,
+    )
+    return [Account(**dict(row)) for row in rows]
+
+
+@router.post("/accounts", status_code=status.HTTP_201_CREATED)
+async def create_account(account: AccountInput, user: CurrentUser, conn: ConnectionDep) -> Account:
+    account_id = await fetch_id(
+        conn,
+        """
+        INSERT INTO accounts (user_id, name, institution, kind, archived_at)
+        VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END)
+        RETURNING id
+        """,
+        user.id,
+        account.name.strip(),
+        account.institution.strip(),
+        account.kind,
+        account.archived,
+    )
+    return Account(
+        id=account_id, value_cents=None, value_day=None, approximate=False, **account.model_dump()
+    )
+
+
+@router.put("/accounts/{account_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def update_account(
+    account_id: RowId, account: AccountInput, user: CurrentUser, conn: ConnectionDep
+) -> None:
+    updated = await conn.fetchval(
+        """
+        UPDATE accounts
+        SET name = $3, institution = $4, kind = $5,
+            archived_at = CASE WHEN $6 THEN COALESCE(archived_at, now()) END
+        WHERE id = $1 AND user_id = $2
+        RETURNING id
+        """,
+        account_id,
+        user.id,
+        account.name.strip(),
+        account.institution.strip(),
+        account.kind,
+        account.archived,
+    )
+    if updated is None:
+        raise not_found("Account")
+
+
+@router.delete("/accounts/{account_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_account(account_id: RowId, user: CurrentUser, conn: ConnectionDep) -> None:
+    """Delete an account and its valuations. Archive it instead to keep the history."""
+    deleted = await conn.fetchval(
+        "DELETE FROM accounts WHERE id = $1 AND user_id = $2 RETURNING id", account_id, user.id
+    )
+    if deleted is None:
+        raise not_found("Account")
+
+
+@router.get("/accounts/{account_id}/values")
+async def list_valuations(
+    account_id: RowId, user: CurrentUser, conn: ConnectionDep
+) -> list[Valuation]:
+    """The account's valuations, oldest first."""
+    await _owned_account(conn, user.id, account_id)
+    rows = await conn.fetch(
+        "SELECT day, value_cents, approximate FROM account_values WHERE account_id = $1 ORDER BY day",
+        account_id,
+    )
+    return [Valuation(**dict(row)) for row in rows]
+
+
+@router.put("/accounts/{account_id}/values/{day}")
+async def save_valuation(
+    account_id: RowId,
+    day: dt.date,
+    valuation: ValuationInput,
+    user: CurrentUser,
+    conn: ConnectionDep,
+) -> Valuation:
+    """Record what the account was worth on a day (one valuation per day)."""
+    await _owned_account(conn, user.id, account_id)
+    await conn.execute(
+        """
+        INSERT INTO account_values (account_id, day, value_cents, approximate)
+        VALUES ($1, $2, $3, $4)
+        ON CONFLICT (account_id, day) DO UPDATE
+        SET value_cents = EXCLUDED.value_cents, approximate = EXCLUDED.approximate
+        """,
+        account_id,
+        day,
+        valuation.value_cents,
+        valuation.approximate,
+    )
+    return Valuation(day=day, **valuation.model_dump())
+
+
+@router.delete("/accounts/{account_id}/values/{day}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_valuation(
+    account_id: RowId, day: dt.date, user: CurrentUser, conn: ConnectionDep
+) -> None:
+    await _owned_account(conn, user.id, account_id)
+    deleted = await conn.fetchval(
+        "DELETE FROM account_values WHERE account_id = $1 AND day = $2 RETURNING day",
+        account_id,
+        day,
+    )
+    if deleted is None:
+        raise not_found("Valuation")
+
+
+# Categories ----------------------------------------------------------------------------------
+
+
+class CategoryInput(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    #: What you plan to spend on it each month; omit for no budget.
+    monthly_budget_cents: int | None = Field(default=None, ge=0, le=_MAX_CENTS)
+    position: int = Field(default=0, ge=0, le=10_000)
+    archived: bool = False
+
+
+class Category(CategoryInput):
+    id: int
+
+
+def _duplicate_category() -> HTTPException:
+    return HTTPException(status.HTTP_409_CONFLICT, "There is already a category with that name.")
+
+
+@router.get("/categories")
+async def list_categories(user: CurrentUser, conn: ConnectionDep) -> list[Category]:
+    """The spending categories. A new account starts with a few (`defaults.py`)."""
+    await ensure_profile(conn, user.id)
+    rows = await conn.fetch(
+        """
+        SELECT id, name, monthly_budget_cents, position, archived_at IS NOT NULL AS archived
+        FROM categories WHERE user_id = $1 ORDER BY archived_at IS NOT NULL, position, id
+        """,
+        user.id,
+    )
+    return [Category(**dict(row)) for row in rows]
+
+
+@router.post("/categories", status_code=status.HTTP_201_CREATED)
+async def create_category(
+    category: CategoryInput, user: CurrentUser, conn: ConnectionDep
+) -> Category:
+    try:
+        category_id = await fetch_id(
+            conn,
+            """
+            INSERT INTO categories (user_id, name, monthly_budget_cents, position, archived_at)
+            VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END)
+            RETURNING id
+            """,
+            user.id,
+            category.name.strip(),
+            category.monthly_budget_cents,
+            category.position,
+            category.archived,
+        )
+    except asyncpg.UniqueViolationError:
+        raise _duplicate_category() from None
+    return Category(id=category_id, **category.model_dump())
+
+
+@router.put("/categories/{category_id}")
+async def update_category(
+    category_id: RowId, category: CategoryInput, user: CurrentUser, conn: ConnectionDep
+) -> Category:
+    try:
+        updated = await conn.fetchval(
+            """
+            UPDATE categories
+            SET name = $3, monthly_budget_cents = $4, position = $5,
+                archived_at = CASE WHEN $6 THEN COALESCE(archived_at, now()) END
+            WHERE id = $1 AND user_id = $2
+            RETURNING id
+            """,
+            category_id,
+            user.id,
+            category.name.strip(),
+            category.monthly_budget_cents,
+            category.position,
+            category.archived,
+        )
+    except asyncpg.UniqueViolationError:
+        raise _duplicate_category() from None
+    if updated is None:
+        raise not_found("Category")
+    return Category(id=category_id, **category.model_dump())
+
+
+@router.delete("/categories/{category_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_category(category_id: RowId, user: CurrentUser, conn: ConnectionDep) -> None:
+    """Delete a category. Its movements stay, without a category."""
+    deleted = await conn.fetchval(
+        "DELETE FROM categories WHERE id = $1 AND user_id = $2 RETURNING id", category_id, user.id
+    )
+    if deleted is None:
+        raise not_found("Category")
+
+
+# Transactions --------------------------------------------------------------------------------
+
+
+class TransactionInput(BaseModel):
+    day: dt.date
+    description: str = Field(min_length=1, max_length=200)
+    #: Always positive: `kind` says what it means.
+    amount_cents: int = Field(gt=0, le=_MAX_CENTS)
+    #: Only `expense` (minus `refund`) counts as spending; `investment`, `withdrawal` and
+    #: `transfer` move money without spending it.
+    kind: TransactionKind = "expense"
+    category_id: int | None = None
+    account: str = Field(default="", max_length=120)
+    #: Where the movement came from: `manual`, `csv`, `agent`…
+    source: str = Field(default="manual", max_length=40)
+
+
+class Transaction(TransactionInput):
+    id: int
+
+
+async def _check_category(conn: asyncpg.Connection, user_id: int, category_id: int | None) -> None:
+    if category_id is None:
+        return
+    owned = await conn.fetchval(
+        "SELECT id FROM categories WHERE id = $1 AND user_id = $2", category_id, user_id
+    )
+    if owned is None:
+        raise not_found("Category")
+
+
+@router.get("/transactions")
+async def list_transactions(
+    user: CurrentUser, conn: ConnectionDep, month: Month | None = None
+) -> list[Transaction]:
+    """The movements of a month, newest first."""
+    start, end = month_range(month or f"{await today_for(conn, user.id):%Y-%m}")
+    rows = await conn.fetch(
+        """
+        SELECT id, day, description, amount_cents, kind, category_id, account, source
+        FROM transactions
+        WHERE user_id = $1 AND day >= $2 AND day < $3
+        ORDER BY day DESC, id DESC
+        """,
+        user.id,
+        start,
+        end,
+    )
+    return [Transaction(**dict(row)) for row in rows]
+
+
+@router.post("/transactions", status_code=status.HTTP_201_CREATED)
+async def create_transaction(
+    transaction: TransactionInput, user: CurrentUser, conn: ConnectionDep
+) -> Transaction:
+    await _check_category(conn, user.id, transaction.category_id)
+    transaction_id = await fetch_id(
+        conn,
+        """
+        INSERT INTO transactions (user_id, day, description, amount_cents, kind, category_id, account, source)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        RETURNING id
+        """,
+        user.id,
+        transaction.day,
+        transaction.description.strip(),
+        transaction.amount_cents,
+        transaction.kind,
+        transaction.category_id,
+        transaction.account,
+        transaction.source,
+    )
+    return Transaction(id=transaction_id, **transaction.model_dump())
+
+
+@router.put("/transactions/{transaction_id}")
+async def update_transaction(
+    transaction_id: RowId,
+    transaction: TransactionInput,
+    user: CurrentUser,
+    conn: ConnectionDep,
+) -> Transaction:
+    await _check_category(conn, user.id, transaction.category_id)
+    updated = await conn.fetchval(
+        """
+        UPDATE transactions
+        SET day = $3, description = $4, amount_cents = $5, kind = $6, category_id = $7,
+            account = $8, source = $9
+        WHERE id = $1 AND user_id = $2
+        RETURNING id
+        """,
+        transaction_id,
+        user.id,
+        transaction.day,
+        transaction.description.strip(),
+        transaction.amount_cents,
+        transaction.kind,
+        transaction.category_id,
+        transaction.account,
+        transaction.source,
+    )
+    if updated is None:
+        raise not_found("Transaction")
+    return Transaction(id=transaction_id, **transaction.model_dump())
+
+
+@router.delete("/transactions/{transaction_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_transaction(transaction_id: RowId, user: CurrentUser, conn: ConnectionDep) -> None:
+    deleted = await conn.fetchval(
+        "DELETE FROM transactions WHERE id = $1 AND user_id = $2 RETURNING id",
+        transaction_id,
+        user.id,
+    )
+    if deleted is None:
+        raise not_found("Transaction")
+
+
+# Summary -------------------------------------------------------------------------------------
+
+
+class NetWorthPoint(BaseModel):
+    day: dt.date
+    value_cents: int
+
+
+class CategorySpending(BaseModel):
+    #: Null gathers the spending without a category.
+    category_id: int | None
+    name: str
+    spent_cents: int
+    budget_cents: int | None
+
+
+class MonthSpending(BaseModel):
+    month: str
+    #: Expenses minus refunds.
+    spent_cents: int
+    income_cents: int
+    #: Sum of the categories' monthly budgets; null when none has one.
+    budget_cents: int | None
+    by_category: list[CategorySpending]
+
+
+class FinanceSummary(BaseModel):
+    assets_cents: int
+    debts_cents: int
+    net_worth_cents: int
+    #: Net worth on each day a valuation was recorded, with every account at its latest value then.
+    history: list[NetWorthPoint]
+    spending: MonthSpending
+
+
+async def month_spending(conn: asyncpg.Connection, user_id: int, month: str) -> MonthSpending:
+    start, end = month_range(month)
+    rows = await conn.fetch(
+        """
+        SELECT c.id AS category_id, c.name, c.monthly_budget_cents AS budget_cents,
+               COALESCE(SUM(CASE t.kind WHEN 'expense' THEN t.amount_cents
+                                        WHEN 'refund' THEN -t.amount_cents END), 0)::BIGINT AS spent_cents
+        FROM categories c
+        LEFT JOIN transactions t
+               ON t.category_id = c.id AND t.day >= $2 AND t.day < $3
+              AND t.kind IN ('expense', 'refund')
+        WHERE c.user_id = $1
+        GROUP BY c.id
+        HAVING c.archived_at IS NULL OR COUNT(t.id) > 0
+        ORDER BY c.position, c.id
+        """,
+        user_id,
+        start,
+        end,
+    )
+    totals = await fetch_one(
+        conn,
+        """
+        SELECT
+            COALESCE(SUM(CASE kind WHEN 'expense' THEN amount_cents
+                                   WHEN 'refund' THEN -amount_cents END), 0)::BIGINT AS spent,
+            COALESCE(SUM(amount_cents) FILTER (WHERE kind = 'income'), 0)::BIGINT AS income,
+            COALESCE(SUM(CASE kind WHEN 'expense' THEN amount_cents
+                                   WHEN 'refund' THEN -amount_cents END)
+                     FILTER (WHERE category_id IS NULL), 0)::BIGINT AS uncategorized
+        FROM transactions
+        WHERE user_id = $1 AND day >= $2 AND day < $3
+        """,
+        user_id,
+        start,
+        end,
+    )
+    by_category = [CategorySpending(**dict(row)) for row in rows]
+    if totals["uncategorized"]:
+        by_category.append(
+            CategorySpending(
+                category_id=None,
+                name="Sin categoría",
+                spent_cents=totals["uncategorized"],
+                budget_cents=None,
+            )
+        )
+    budgets = [c.budget_cents for c in by_category if c.budget_cents is not None]
+    return MonthSpending(
+        month=month,
+        spent_cents=totals["spent"],
+        income_cents=totals["income"],
+        budget_cents=sum(budgets) if budgets else None,
+        by_category=by_category,
+    )
+
+
+@router.get("/finance/summary")
+async def finance_summary(
+    user: CurrentUser, conn: ConnectionDep, month: Month | None = None
+) -> FinanceSummary:
+    """Net worth now and over time, and the month's spending against its budgets."""
+    month = month or f"{await today_for(conn, user.id):%Y-%m}"
+    history = await conn.fetch(
+        """
+        WITH days AS (
+            SELECT DISTINCT v.day
+            FROM account_values v
+            JOIN accounts a ON a.id = v.account_id
+            WHERE a.user_id = $1 AND a.archived_at IS NULL
+        )
+        SELECT d.day,
+               SUM(CASE WHEN a.kind = 'debt' THEN -latest.value_cents ELSE latest.value_cents END)::BIGINT
+                   AS value_cents
+        FROM days d
+        JOIN accounts a ON a.user_id = $1 AND a.archived_at IS NULL
+        JOIN LATERAL (
+            SELECT value_cents FROM account_values
+            WHERE account_id = a.id AND day <= d.day
+            ORDER BY day DESC LIMIT 1
+        ) latest ON true
+        GROUP BY d.day
+        ORDER BY d.day
+        """,
+        user.id,
+    )
+    totals = await fetch_one(
+        conn,
+        """
+        SELECT
+            COALESCE(SUM(latest.value_cents) FILTER (WHERE a.kind <> 'debt'), 0)::BIGINT AS assets,
+            COALESCE(SUM(latest.value_cents) FILTER (WHERE a.kind = 'debt'), 0)::BIGINT AS debts
+        FROM accounts a
+        JOIN LATERAL (
+            SELECT value_cents FROM account_values
+            WHERE account_id = a.id ORDER BY day DESC LIMIT 1
+        ) latest ON true
+        WHERE a.user_id = $1 AND a.archived_at IS NULL
+        """,
+        user.id,
+    )
+    return FinanceSummary(
+        assets_cents=totals["assets"],
+        debts_cents=totals["debts"],
+        net_worth_cents=totals["assets"] - totals["debts"],
+        history=[NetWorthPoint(**dict(row)) for row in history],
+        spending=await month_spending(conn, user.id, month),
+    )

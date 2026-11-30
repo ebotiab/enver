@@ -1,0 +1,347 @@
+"""Training: routines with their exercises, the workouts done and body measurements."""
+
+import datetime as dt
+from typing import Annotated, Literal
+
+import asyncpg
+from fastapi import APIRouter, HTTPException, Query, status
+from pydantic import BaseModel, Field
+
+from ..auth.deps import CurrentUser
+from .common import RowId, fetch_id, not_found
+from .deps import ConnectionDep
+
+router = APIRouter(tags=["training"])
+
+# Routines ------------------------------------------------------------------------------------
+
+
+class Exercise(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    sets: int | None = Field(default=None, gt=0, le=50)
+    #: Free text: "10-12", "30 s", "al fallo".
+    reps: str = Field(default="", max_length=60)
+    load: str = Field(default="", max_length=60)
+    rest_seconds: int | None = Field(default=None, ge=0, le=3600)
+    notes: str = Field(default="", max_length=1000)
+
+
+class RoutineInput(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    notes: str = Field(default="", max_length=4000)
+    #: ISO weekdays it is planned on: 1 Monday … 7 Sunday.
+    weekdays: list[Annotated[int, Field(ge=1, le=7)]] = Field(default_factory=list, max_length=7)
+    target_minutes: int | None = Field(default=None, gt=0, le=600)
+    #: A paused routine stays in the plan, marked as on hold, and is not counted as pending.
+    paused: bool = False
+    pause_note: str = Field(default="", max_length=1000)
+    position: int = Field(default=0, ge=0, le=10_000)
+    exercises: list[Exercise] = Field(default_factory=list, max_length=60)
+
+
+class Routine(RoutineInput):
+    id: int
+
+
+async def list_routines_for(conn: asyncpg.Connection, user_id: int) -> list[Routine]:
+    rows = await conn.fetch(
+        """
+        SELECT id, name, notes, weekdays, target_minutes, paused, pause_note, position
+        FROM routines
+        WHERE user_id = $1 AND archived_at IS NULL
+        ORDER BY position, id
+        """,
+        user_id,
+    )
+    exercises = await conn.fetch(
+        """
+        SELECT e.routine_id, e.name, e.sets, e.reps, e.load, e.rest_seconds, e.notes
+        FROM routine_exercises e
+        JOIN routines r ON r.id = e.routine_id
+        WHERE r.user_id = $1 AND r.archived_at IS NULL
+        ORDER BY e.position, e.id
+        """,
+        user_id,
+    )
+    by_routine: dict[int, list[Exercise]] = {}
+    for row in exercises:
+        fields = dict(row)
+        by_routine.setdefault(fields.pop("routine_id"), []).append(Exercise(**fields))
+    return [
+        Routine(
+            **{**dict(row), "weekdays": sorted(row["weekdays"])},
+            exercises=by_routine.get(row["id"], []),
+        )
+        for row in rows
+    ]
+
+
+async def _replace_exercises(
+    conn: asyncpg.Connection, routine_id: int, exercises: list[Exercise]
+) -> None:
+    await conn.execute("DELETE FROM routine_exercises WHERE routine_id = $1", routine_id)
+    await conn.executemany(
+        """
+        INSERT INTO routine_exercises (routine_id, position, name, sets, reps, load, rest_seconds, notes)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        """,
+        [
+            (routine_id, position, e.name.strip(), e.sets, e.reps, e.load, e.rest_seconds, e.notes)
+            for position, e in enumerate(exercises)
+        ],
+    )
+
+
+@router.get("/routines")
+async def list_routines(user: CurrentUser, conn: ConnectionDep) -> list[Routine]:
+    return await list_routines_for(conn, user.id)
+
+
+@router.post("/routines", status_code=status.HTTP_201_CREATED)
+async def create_routine(routine: RoutineInput, user: CurrentUser, conn: ConnectionDep) -> Routine:
+    async with conn.transaction():
+        routine_id = await fetch_id(
+            conn,
+            """
+            INSERT INTO routines (user_id, name, notes, weekdays, target_minutes, paused, pause_note, position)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            RETURNING id
+            """,
+            user.id,
+            routine.name.strip(),
+            routine.notes,
+            sorted(set(routine.weekdays)),
+            routine.target_minutes,
+            routine.paused,
+            routine.pause_note,
+            routine.position,
+        )
+        await _replace_exercises(conn, routine_id, routine.exercises)
+    return Routine(id=routine_id, **routine.model_dump())
+
+
+@router.put("/routines/{routine_id}")
+async def update_routine(
+    routine_id: RowId, routine: RoutineInput, user: CurrentUser, conn: ConnectionDep
+) -> Routine:
+    """Replace a routine and its list of exercises."""
+    async with conn.transaction():
+        updated = await conn.fetchval(
+            """
+            UPDATE routines
+            SET name = $3, notes = $4, weekdays = $5, target_minutes = $6, paused = $7,
+                pause_note = $8, position = $9
+            WHERE id = $1 AND user_id = $2 AND archived_at IS NULL
+            RETURNING id
+            """,
+            routine_id,
+            user.id,
+            routine.name.strip(),
+            routine.notes,
+            sorted(set(routine.weekdays)),
+            routine.target_minutes,
+            routine.paused,
+            routine.pause_note,
+            routine.position,
+        )
+        if updated is None:
+            raise not_found("Routine")
+        await _replace_exercises(conn, routine_id, routine.exercises)
+    return Routine(id=routine_id, **routine.model_dump())
+
+
+@router.delete("/routines/{routine_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_routine(routine_id: RowId, user: CurrentUser, conn: ConnectionDep) -> None:
+    """Delete a routine. The workouts done with it stay, with their own title."""
+    deleted = await conn.fetchval(
+        "DELETE FROM routines WHERE id = $1 AND user_id = $2 RETURNING id", routine_id, user.id
+    )
+    if deleted is None:
+        raise not_found("Routine")
+
+
+# Workouts ------------------------------------------------------------------------------------
+
+
+class WorkoutInput(BaseModel):
+    #: The routine it followed, if any. Each routine is logged on its own.
+    routine_id: int | None = None
+    day: dt.date
+    title: str = Field(min_length=1, max_length=120)
+    status: Literal["done", "adapted", "skipped"] = "done"
+    minutes: int | None = Field(default=None, ge=0, le=1440)
+    #: Perceived effort, 1 (very easy) to 10 (maximal).
+    effort: int | None = Field(default=None, ge=1, le=10)
+    #: Pain during or after, 0 (none) to 10.
+    pain: int | None = Field(default=None, ge=0, le=10)
+    notes: str = Field(default="", max_length=4000)
+
+
+class Workout(WorkoutInput):
+    id: int
+
+
+async def workouts_between(
+    conn: asyncpg.Connection, user_id: int, start: dt.date, end: dt.date
+) -> list[Workout]:
+    rows = await conn.fetch(
+        """
+        SELECT id, routine_id, day, title, status, minutes, effort, pain, notes
+        FROM workouts
+        WHERE user_id = $1 AND day BETWEEN $2 AND $3
+        ORDER BY day DESC, id DESC
+        """,
+        user_id,
+        start,
+        end,
+    )
+    return [Workout(**dict(row)) for row in rows]
+
+
+async def _check_routine(conn: asyncpg.Connection, user_id: int, routine_id: int | None) -> None:
+    if routine_id is None:
+        return
+    owned = await conn.fetchval(
+        "SELECT id FROM routines WHERE id = $1 AND user_id = $2", routine_id, user_id
+    )
+    if owned is None:
+        raise not_found("Routine")
+
+
+@router.get("/workouts")
+async def list_workouts(
+    user: CurrentUser,
+    conn: ConnectionDep,
+    start: Annotated[dt.date, Query(description="First day, inclusive.")],
+    end: Annotated[dt.date, Query(description="Last day, inclusive.")],
+) -> list[Workout]:
+    """Workouts in the range, newest first."""
+    return await workouts_between(conn, user.id, start, end)
+
+
+@router.post("/workouts", status_code=status.HTTP_201_CREATED)
+async def create_workout(workout: WorkoutInput, user: CurrentUser, conn: ConnectionDep) -> Workout:
+    await _check_routine(conn, user.id, workout.routine_id)
+    workout_id = await fetch_id(
+        conn,
+        """
+        INSERT INTO workouts (user_id, routine_id, day, title, status, minutes, effort, pain, notes)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        RETURNING id
+        """,
+        user.id,
+        workout.routine_id,
+        workout.day,
+        workout.title.strip(),
+        workout.status,
+        workout.minutes,
+        workout.effort,
+        workout.pain,
+        workout.notes,
+    )
+    return Workout(id=workout_id, **workout.model_dump())
+
+
+@router.put("/workouts/{workout_id}")
+async def update_workout(
+    workout_id: RowId, workout: WorkoutInput, user: CurrentUser, conn: ConnectionDep
+) -> Workout:
+    await _check_routine(conn, user.id, workout.routine_id)
+    updated = await conn.fetchval(
+        """
+        UPDATE workouts
+        SET routine_id = $3, day = $4, title = $5, status = $6, minutes = $7, effort = $8,
+            pain = $9, notes = $10
+        WHERE id = $1 AND user_id = $2
+        RETURNING id
+        """,
+        workout_id,
+        user.id,
+        workout.routine_id,
+        workout.day,
+        workout.title.strip(),
+        workout.status,
+        workout.minutes,
+        workout.effort,
+        workout.pain,
+        workout.notes,
+    )
+    if updated is None:
+        raise not_found("Workout")
+    return Workout(id=workout_id, **workout.model_dump())
+
+
+@router.delete("/workouts/{workout_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_workout(workout_id: RowId, user: CurrentUser, conn: ConnectionDep) -> None:
+    deleted = await conn.fetchval(
+        "DELETE FROM workouts WHERE id = $1 AND user_id = $2 RETURNING id", workout_id, user.id
+    )
+    if deleted is None:
+        raise not_found("Workout")
+
+
+# Body measurements ---------------------------------------------------------------------------
+
+
+class MeasurementInput(BaseModel):
+    weight_kg: float | None = Field(default=None, gt=0, lt=500)
+    waist_cm: float | None = Field(default=None, gt=0, lt=300)
+    note: str = Field(default="", max_length=500)
+
+
+class Measurement(MeasurementInput):
+    day: dt.date
+
+
+async def latest_weight(conn: asyncpg.Connection, user_id: int) -> Measurement | None:
+    row = await conn.fetchrow(
+        """
+        SELECT day, weight_kg, waist_cm, note FROM body_measurements
+        WHERE user_id = $1 AND weight_kg IS NOT NULL
+        ORDER BY day DESC LIMIT 1
+        """,
+        user_id,
+    )
+    return Measurement(**dict(row)) if row else None
+
+
+@router.get("/measurements")
+async def list_measurements(user: CurrentUser, conn: ConnectionDep) -> list[Measurement]:
+    """Every measurement, oldest first."""
+    rows = await conn.fetch(
+        "SELECT day, weight_kg, waist_cm, note FROM body_measurements WHERE user_id = $1 ORDER BY day",
+        user.id,
+    )
+    return [Measurement(**dict(row)) for row in rows]
+
+
+@router.put("/measurements/{day}")
+async def save_measurement(
+    day: dt.date, measurement: MeasurementInput, user: CurrentUser, conn: ConnectionDep
+) -> Measurement:
+    """Record or correct the measurement of a day (one per day)."""
+    if measurement.weight_kg is None and measurement.waist_cm is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Give a weight or a waist.")
+    await conn.execute(
+        """
+        INSERT INTO body_measurements (user_id, day, weight_kg, waist_cm, note)
+        VALUES ($1, $2, $3, $4, $5)
+        ON CONFLICT (user_id, day) DO UPDATE
+        SET weight_kg = EXCLUDED.weight_kg, waist_cm = EXCLUDED.waist_cm, note = EXCLUDED.note
+        """,
+        user.id,
+        day,
+        measurement.weight_kg,
+        measurement.waist_cm,
+        measurement.note,
+    )
+    return Measurement(day=day, **measurement.model_dump())
+
+
+@router.delete("/measurements/{day}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_measurement(day: dt.date, user: CurrentUser, conn: ConnectionDep) -> None:
+    deleted = await conn.fetchval(
+        "DELETE FROM body_measurements WHERE user_id = $1 AND day = $2 RETURNING id", user.id, day
+    )
+    if deleted is None:
+        raise not_found("Measurement")

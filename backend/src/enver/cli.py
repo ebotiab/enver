@@ -1,4 +1,4 @@
-"""`enver` command line: database migrations, accounts, API keys, OpenAPI schema and production status."""
+"""`enver` command line: migrations, accounts, API keys, account data, OpenAPI schema and production status."""
 
 import asyncio
 import json
@@ -18,6 +18,8 @@ users_app = typer.Typer(help="Accounts. Passwords come from standard input.", no
 app.add_typer(users_app, name="users")
 keys_app = typer.Typer(help="API keys: `Authorization: Bearer <key>`.", no_args_is_help=True)
 app.add_typer(keys_app, name="api-keys")
+data_app = typer.Typer(help="An account's data: export, import, demo.", no_args_is_help=True)
+app.add_typer(data_app, name="data")
 
 
 def _with_connection[T](work: Callable[[asyncpg.Connection], Awaitable[T]]) -> T:
@@ -155,6 +157,84 @@ def api_keys_revoke(
         typer.echo(f"No API key has the id {key_id}.", err=True)
         raise typer.Exit(1)
     typer.echo(f"Revoked {key_id}.")
+
+
+@data_app.command("export")
+def data_export(
+    email: EmailOption,
+    output: Annotated[
+        Path | None, typer.Option("--output", "-o", help="File to write; stdout when omitted.")
+    ] = None,
+) -> None:
+    """Write everything the account has recorded as one JSON document (a backup)."""
+    from .api import backup
+    from .auth import users
+
+    async def work(conn: asyncpg.Connection) -> backup.Backup:
+        return await backup.export_user(conn, await users.find_id(conn, email))
+
+    try:
+        document = _with_connection(work)
+    except ValueError as error:
+        raise _fail(error) from None
+    text = document.model_dump_json(indent=2) + "\n"
+    if output is None:
+        typer.echo(text, nl=False)
+    else:
+        output.write_text(text, encoding="utf-8")
+        typer.echo(f"Wrote {output}")
+
+
+ReplaceOption = Annotated[
+    bool, typer.Option("--replace", help="Empty the account first instead of merging into it.")
+]
+
+
+@data_app.command("import")
+def data_import(
+    email: EmailOption,
+    file: Annotated[Path, typer.Argument(help="A document written by `data export`.")],
+    replace: ReplaceOption = False,
+) -> None:
+    """Write a backup into the account, all or nothing."""
+    from pydantic import ValidationError
+
+    from .api import backup
+    from .auth import users
+
+    try:
+        document = backup.Backup.model_validate_json(file.read_text(encoding="utf-8"))
+    except (OSError, ValidationError) as error:
+        typer.echo(f"Cannot read {file}: {error}", err=True)
+        raise typer.Exit(1) from None
+
+    async def work(conn: asyncpg.Connection) -> dict[str, int]:
+        user_id = await users.find_id(conn, email)
+        return await backup.import_user(conn, user_id, document, replace=replace)
+
+    try:
+        imported = _with_connection(work)
+    except ValueError as error:
+        raise _fail(error) from None
+    typer.echo("Imported: " + ", ".join(f"{count} {name}" for name, count in imported.items()))
+
+
+@data_app.command("demo")
+def data_demo(email: EmailOption, replace: ReplaceOption = False) -> None:
+    """Fill the account with made-up data around today's date, to try the app."""
+    from .api import backup
+    from .auth import users
+    from .demo import demo_backup
+
+    async def work(conn: asyncpg.Connection) -> dict[str, int]:
+        user_id = await users.find_id(conn, email)
+        return await backup.import_user(conn, user_id, demo_backup(), replace=replace)
+
+    try:
+        imported = _with_connection(work)
+    except ValueError as error:
+        raise _fail(error) from None
+    typer.echo("Demo data: " + ", ".join(f"{count} {name}" for name, count in imported.items()))
 
 
 @app.command()

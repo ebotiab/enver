@@ -40,7 +40,7 @@ FRONTEND_STEPS := \
 	"Visor build (vite build)::cd frontend && npx vite build" \
 	"Visor browser tests (Playwright)::cd frontend && npx playwright test"
 
-.PHONY: help doctor setup dev check check-backend check-frontend e2e schema-check test coverage fmt types openapi-check migrate db-up db-down
+.PHONY: help doctor setup dev demo check check-backend check-frontend e2e schema-check test coverage fmt types openapi-check migrate db-up db-down
 
 help: ## List the tasks
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-15s %s\n", $$1, $$2}'
@@ -64,6 +64,10 @@ dev: ## Run the API (:$(API_PORT)) and the visor (:$(WEB_PORT)) with reload; Ctr
 		(cd backend && uv run uvicorn enver.api.main:app --reload --port $(API_PORT)) & \
 		(cd frontend && API_PORT=$(API_PORT) npm run dev -- --port $(WEB_PORT) --strictPort) & \
 		wait
+
+demo: ## Create a local demo account filled with made-up data (prints how to sign in)
+	@$(MAKE) db-up
+	@bash scripts/demo.sh
 
 check: ## Everything the CI checks: format, lint, types, API contract, tests, build, Playwright
 	@$(MAKE) db-up

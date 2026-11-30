@@ -1,0 +1,523 @@
+"""Meals: recipes, the menu, the pantry and the shopping list of a week."""
+
+import datetime as dt
+from typing import Annotated, Literal, Self
+
+import asyncpg
+from fastapi import APIRouter, HTTPException, Query, status
+from pydantic import BaseModel, Field, model_validator
+
+from ..auth.deps import CurrentUser
+from ..shopping import Need, Stock, shopping_list
+from .common import RowId, fetch_id, fetch_one, not_found
+from .deps import ConnectionDep
+
+router = APIRouter(tags=["meals"])
+
+Slot = Literal["breakfast", "lunch", "dinner", "snack"]
+
+# Recipes -------------------------------------------------------------------------------------
+
+
+class Ingredient(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    #: Amount for one serving; omit for "to taste".
+    quantity: float | None = Field(default=None, gt=0, le=100_000)
+    unit: str = Field(default="", max_length=20)
+
+
+class RecipeInput(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
+    meal_types: list[Slot] = Field(default_factory=list, max_length=4)
+    minutes: int | None = Field(default=None, gt=0, le=1440)
+    #: One step per line.
+    steps: str = Field(default="", max_length=8000)
+    notes: str = Field(default="", max_length=4000)
+    ingredients: list[Ingredient] = Field(default_factory=list, max_length=60)
+
+
+class Recipe(RecipeInput):
+    id: int
+
+
+async def list_recipes_for(conn: asyncpg.Connection, user_id: int) -> list[Recipe]:
+    rows = await conn.fetch(
+        """
+        SELECT id, name, meal_types, minutes, steps, notes
+        FROM recipes
+        WHERE user_id = $1 AND archived_at IS NULL
+        ORDER BY lower(name), id
+        """,
+        user_id,
+    )
+    ingredients = await conn.fetch(
+        """
+        SELECT i.recipe_id, i.name, i.quantity, i.unit
+        FROM recipe_ingredients i
+        JOIN recipes r ON r.id = i.recipe_id
+        WHERE r.user_id = $1 AND r.archived_at IS NULL
+        ORDER BY i.position, i.id
+        """,
+        user_id,
+    )
+    by_recipe: dict[int, list[Ingredient]] = {}
+    for row in ingredients:
+        fields = dict(row)
+        by_recipe.setdefault(fields.pop("recipe_id"), []).append(Ingredient(**fields))
+    return [Recipe(**dict(row), ingredients=by_recipe.get(row["id"], [])) for row in rows]
+
+
+async def _replace_ingredients(
+    conn: asyncpg.Connection, recipe_id: int, ingredients: list[Ingredient]
+) -> None:
+    await conn.execute("DELETE FROM recipe_ingredients WHERE recipe_id = $1", recipe_id)
+    await conn.executemany(
+        """
+        INSERT INTO recipe_ingredients (recipe_id, position, name, quantity, unit)
+        VALUES ($1, $2, $3, $4, $5)
+        """,
+        [
+            (recipe_id, position, i.name.strip(), i.quantity, i.unit.strip())
+            for position, i in enumerate(ingredients)
+        ],
+    )
+
+
+@router.get("/recipes")
+async def list_recipes(user: CurrentUser, conn: ConnectionDep) -> list[Recipe]:
+    return await list_recipes_for(conn, user.id)
+
+
+@router.post("/recipes", status_code=status.HTTP_201_CREATED)
+async def create_recipe(recipe: RecipeInput, user: CurrentUser, conn: ConnectionDep) -> Recipe:
+    async with conn.transaction():
+        recipe_id = await fetch_id(
+            conn,
+            """
+            INSERT INTO recipes (user_id, name, meal_types, minutes, steps, notes)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            RETURNING id
+            """,
+            user.id,
+            recipe.name.strip(),
+            recipe.meal_types,
+            recipe.minutes,
+            recipe.steps,
+            recipe.notes,
+        )
+        await _replace_ingredients(conn, recipe_id, recipe.ingredients)
+    return Recipe(id=recipe_id, **recipe.model_dump())
+
+
+@router.put("/recipes/{recipe_id}")
+async def update_recipe(
+    recipe_id: RowId, recipe: RecipeInput, user: CurrentUser, conn: ConnectionDep
+) -> Recipe:
+    """Replace a recipe and its ingredients."""
+    async with conn.transaction():
+        updated = await conn.fetchval(
+            """
+            UPDATE recipes
+            SET name = $3, meal_types = $4, minutes = $5, steps = $6, notes = $7
+            WHERE id = $1 AND user_id = $2 AND archived_at IS NULL
+            RETURNING id
+            """,
+            recipe_id,
+            user.id,
+            recipe.name.strip(),
+            recipe.meal_types,
+            recipe.minutes,
+            recipe.steps,
+            recipe.notes,
+        )
+        if updated is None:
+            raise not_found("Recipe")
+        await _replace_ingredients(conn, recipe_id, recipe.ingredients)
+    return Recipe(id=recipe_id, **recipe.model_dump())
+
+
+@router.delete("/recipes/{recipe_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_recipe(recipe_id: RowId, user: CurrentUser, conn: ConnectionDep) -> None:
+    """Delete a recipe. Meals planned with it keep its name as free text."""
+    async with conn.transaction():
+        name = await conn.fetchval(
+            "DELETE FROM recipes WHERE id = $1 AND user_id = $2 RETURNING name", recipe_id, user.id
+        )
+        if name is None:
+            raise not_found("Recipe")
+        # ON DELETE SET NULL already cleared recipe_id: name the meals that have no text of their own.
+        await conn.execute(
+            "UPDATE meals SET title = $2 WHERE user_id = $1 AND recipe_id IS NULL AND title = ''",
+            user.id,
+            name,
+        )
+
+
+# Menu ----------------------------------------------------------------------------------------
+
+
+class MealInput(BaseModel):
+    #: A recipe of the user's, or free text in `title` ("Fuera", "Sobras"). At least one.
+    recipe_id: int | None = None
+    title: str = Field(default="", max_length=160)
+    servings: float = Field(default=1, gt=0, le=50)
+    note: str = Field(default="", max_length=1000)
+    #: Already cooked: it adds nothing to the shopping list.
+    prepared: bool = False
+
+    @model_validator(mode="after")
+    def _has_content(self) -> Self:
+        if self.recipe_id is None and not self.title.strip():
+            raise ValueError("A meal needs a recipe or a title.")
+        return self
+
+
+class Meal(MealInput):
+    id: int
+    day: dt.date
+    slot: Slot
+    recipe_name: str | None
+
+
+async def meals_between(
+    conn: asyncpg.Connection, user_id: int, start: dt.date, end: dt.date
+) -> list[Meal]:
+    rows = await conn.fetch(
+        """
+        SELECT m.id, m.day, m.slot, m.recipe_id, r.name AS recipe_name, m.title, m.servings,
+               m.note, m.prepared
+        FROM meals m
+        LEFT JOIN recipes r ON r.id = m.recipe_id
+        WHERE m.user_id = $1 AND m.day BETWEEN $2 AND $3
+        ORDER BY m.day, array_position(ARRAY['breakfast', 'lunch', 'snack', 'dinner'], m.slot)
+        """,
+        user_id,
+        start,
+        end,
+    )
+    return [Meal(**dict(row)) for row in rows]
+
+
+@router.get("/meals")
+async def list_meals(
+    user: CurrentUser,
+    conn: ConnectionDep,
+    start: Annotated[dt.date, Query(description="First day, inclusive.")],
+    end: Annotated[dt.date, Query(description="Last day, inclusive.")],
+) -> list[Meal]:
+    return await meals_between(conn, user.id, start, end)
+
+
+@router.put("/meals/{day}/{slot}")
+async def save_meal(
+    day: dt.date, slot: Slot, meal: MealInput, user: CurrentUser, conn: ConnectionDep
+) -> Meal:
+    """Plan (or replace) the meal of a day and slot."""
+    recipe_name: str | None = None
+    if meal.recipe_id is not None:
+        recipe_name = await conn.fetchval(
+            "SELECT name FROM recipes WHERE id = $1 AND user_id = $2", meal.recipe_id, user.id
+        )
+        if recipe_name is None:
+            raise not_found("Recipe")
+    meal_id = await fetch_id(
+        conn,
+        """
+        INSERT INTO meals (user_id, day, slot, recipe_id, title, servings, note, prepared)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        ON CONFLICT (user_id, day, slot) DO UPDATE
+        SET recipe_id = EXCLUDED.recipe_id, title = EXCLUDED.title, servings = EXCLUDED.servings,
+            note = EXCLUDED.note, prepared = EXCLUDED.prepared
+        RETURNING id
+        """,
+        user.id,
+        day,
+        slot,
+        meal.recipe_id,
+        meal.title.strip(),
+        meal.servings,
+        meal.note,
+        meal.prepared,
+    )
+    return Meal(id=meal_id, day=day, slot=slot, recipe_name=recipe_name, **meal.model_dump())
+
+
+@router.delete("/meals/{day}/{slot}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_meal(day: dt.date, slot: Slot, user: CurrentUser, conn: ConnectionDep) -> None:
+    deleted = await conn.fetchval(
+        "DELETE FROM meals WHERE user_id = $1 AND day = $2 AND slot = $3 RETURNING id",
+        user.id,
+        day,
+        slot,
+    )
+    if deleted is None:
+        raise not_found("Meal")
+
+
+# Pantry --------------------------------------------------------------------------------------
+
+
+class PantryItemInput(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    #: Omit for "there is some": it covers whatever the menu needs.
+    quantity: float | None = Field(default=None, ge=0, le=1_000_000)
+    unit: str = Field(default="", max_length=20)
+    note: str = Field(default="", max_length=500)
+
+
+class PantryItem(PantryItemInput):
+    id: int
+    updated_at: dt.datetime
+
+
+def _duplicate_item() -> HTTPException:
+    return HTTPException(status.HTTP_409_CONFLICT, "The pantry already has that item and unit.")
+
+
+@router.get("/pantry")
+async def list_pantry(user: CurrentUser, conn: ConnectionDep) -> list[PantryItem]:
+    rows = await conn.fetch(
+        """
+        SELECT id, name, quantity, unit, note, updated_at FROM pantry_items
+        WHERE user_id = $1 ORDER BY lower(name), unit
+        """,
+        user.id,
+    )
+    return [PantryItem(**dict(row)) for row in rows]
+
+
+@router.post("/pantry", status_code=status.HTTP_201_CREATED)
+async def create_pantry_item(
+    item: PantryItemInput, user: CurrentUser, conn: ConnectionDep
+) -> PantryItem:
+    try:
+        row = await fetch_one(
+            conn,
+            """
+            INSERT INTO pantry_items (user_id, name, quantity, unit, note)
+            VALUES ($1, $2, $3, $4, $5)
+            RETURNING id, name, quantity, unit, note, updated_at
+            """,
+            user.id,
+            item.name.strip(),
+            item.quantity,
+            item.unit.strip(),
+            item.note,
+        )
+    except asyncpg.UniqueViolationError:
+        raise _duplicate_item() from None
+    return PantryItem(**dict(row))
+
+
+@router.put("/pantry/{item_id}")
+async def update_pantry_item(
+    item_id: RowId, item: PantryItemInput, user: CurrentUser, conn: ConnectionDep
+) -> PantryItem:
+    try:
+        row = await conn.fetchrow(
+            """
+            UPDATE pantry_items
+            SET name = $3, quantity = $4, unit = $5, note = $6, updated_at = now()
+            WHERE id = $1 AND user_id = $2
+            RETURNING id, name, quantity, unit, note, updated_at
+            """,
+            item_id,
+            user.id,
+            item.name.strip(),
+            item.quantity,
+            item.unit.strip(),
+            item.note,
+        )
+    except asyncpg.UniqueViolationError:
+        raise _duplicate_item() from None
+    if row is None:
+        raise not_found("Pantry item")
+    return PantryItem(**dict(row))
+
+
+@router.delete("/pantry/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_pantry_item(item_id: RowId, user: CurrentUser, conn: ConnectionDep) -> None:
+    deleted = await conn.fetchval(
+        "DELETE FROM pantry_items WHERE id = $1 AND user_id = $2 RETURNING id", item_id, user.id
+    )
+    if deleted is None:
+        raise not_found("Pantry item")
+
+
+# Shopping list -------------------------------------------------------------------------------
+
+
+class ShoppingLine(BaseModel):
+    #: Identifies the line when ticking it: ingredient and unit.
+    key: str
+    name: str
+    unit: str
+    #: Total the week's menu needs; null when no recipe gives an amount.
+    needed: float | None
+    #: What the pantry has in the same unit.
+    in_pantry: float | None
+    to_buy: float | None
+    #: The pantry already has all of it.
+    covered: bool
+    recipes: list[str]
+    checked: bool
+
+
+class ShoppingExtra(BaseModel):
+    id: int
+    name: str
+    checked: bool
+
+
+class ShoppingList(BaseModel):
+    week_start: dt.date
+    lines: list[ShoppingLine]
+    extras: list[ShoppingExtra]
+
+
+class ShoppingCheck(BaseModel):
+    key: str = Field(min_length=1, max_length=200)
+    checked: bool
+
+
+class ShoppingExtraInput(BaseModel):
+    name: str = Field(min_length=1, max_length=160)
+    checked: bool = False
+
+
+def _check_monday(week: dt.date) -> None:
+    if week.weekday() != 0:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "A week is named by its Monday.")
+
+
+@router.get("/shopping/{week}")
+async def get_shopping_list(week: dt.date, user: CurrentUser, conn: ConnectionDep) -> ShoppingList:
+    """What to buy for the week starting on Monday `week`: the menu minus the pantry, plus extras."""
+    _check_monday(week)
+    needs = await conn.fetch(
+        """
+        SELECT i.name, i.unit, i.quantity * m.servings AS quantity, r.name AS recipe
+        FROM meals m
+        JOIN recipes r ON r.id = m.recipe_id
+        JOIN recipe_ingredients i ON i.recipe_id = r.id
+        WHERE m.user_id = $1 AND m.day >= $2 AND m.day < $2 + 7 AND NOT m.prepared
+        ORDER BY m.day, i.position
+        """,
+        user.id,
+        week,
+    )
+    stock = await conn.fetch(
+        "SELECT name, unit, quantity FROM pantry_items WHERE user_id = $1", user.id
+    )
+    checked = {
+        row["item_key"]
+        for row in await conn.fetch(
+            "SELECT item_key FROM shopping_checks WHERE user_id = $1 AND week_start = $2",
+            user.id,
+            week,
+        )
+    }
+    extras = await conn.fetch(
+        """
+        SELECT id, name, checked FROM shopping_extras
+        WHERE user_id = $1 AND week_start = $2 ORDER BY id
+        """,
+        user.id,
+        week,
+    )
+    lines = shopping_list(
+        (Need(**dict(row)) for row in needs), (Stock(**dict(row)) for row in stock)
+    )
+    return ShoppingList(
+        week_start=week,
+        lines=[
+            ShoppingLine(
+                key=line.key,
+                name=line.name,
+                unit=line.unit,
+                needed=None if line.needed is None else float(line.needed),
+                in_pantry=None if line.in_pantry is None else float(line.in_pantry),
+                to_buy=None if line.to_buy is None else float(line.to_buy),
+                covered=line.covered,
+                recipes=line.recipes,
+                checked=line.key in checked,
+            )
+            for line in lines
+        ],
+        extras=[ShoppingExtra(**dict(row)) for row in extras],
+    )
+
+
+@router.put("/shopping/{week}/checks", status_code=status.HTTP_204_NO_CONTENT)
+async def check_shopping_line(
+    week: dt.date, check: ShoppingCheck, user: CurrentUser, conn: ConnectionDep
+) -> None:
+    """Tick or untick a computed line. The tick survives changes to the menu."""
+    _check_monday(week)
+    if check.checked:
+        await conn.execute(
+            """
+            INSERT INTO shopping_checks (user_id, week_start, item_key) VALUES ($1, $2, $3)
+            ON CONFLICT DO NOTHING
+            """,
+            user.id,
+            week,
+            check.key,
+        )
+    else:
+        await conn.execute(
+            "DELETE FROM shopping_checks WHERE user_id = $1 AND week_start = $2 AND item_key = $3",
+            user.id,
+            week,
+            check.key,
+        )
+
+
+@router.post("/shopping/{week}/extras", status_code=status.HTTP_201_CREATED)
+async def add_shopping_extra(
+    week: dt.date, extra: ShoppingExtraInput, user: CurrentUser, conn: ConnectionDep
+) -> ShoppingExtra:
+    """Add a line of your own to the week's list."""
+    _check_monday(week)
+    row = await fetch_one(
+        conn,
+        """
+        INSERT INTO shopping_extras (user_id, week_start, name, checked) VALUES ($1, $2, $3, $4)
+        RETURNING id, name, checked
+        """,
+        user.id,
+        week,
+        extra.name.strip(),
+        extra.checked,
+    )
+    return ShoppingExtra(**dict(row))
+
+
+@router.put("/shopping/extras/{extra_id}")
+async def update_shopping_extra(
+    extra_id: RowId, extra: ShoppingExtraInput, user: CurrentUser, conn: ConnectionDep
+) -> ShoppingExtra:
+    row = await conn.fetchrow(
+        """
+        UPDATE shopping_extras SET name = $3, checked = $4 WHERE id = $1 AND user_id = $2
+        RETURNING id, name, checked
+        """,
+        extra_id,
+        user.id,
+        extra.name.strip(),
+        extra.checked,
+    )
+    if row is None:
+        raise not_found("Shopping line")
+    return ShoppingExtra(**dict(row))
+
+
+@router.delete("/shopping/extras/{extra_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_shopping_extra(extra_id: RowId, user: CurrentUser, conn: ConnectionDep) -> None:
+    deleted = await conn.fetchval(
+        "DELETE FROM shopping_extras WHERE id = $1 AND user_id = $2 RETURNING id",
+        extra_id,
+        user.id,
+    )
+    if deleted is None:
+        raise not_found("Shopping line")

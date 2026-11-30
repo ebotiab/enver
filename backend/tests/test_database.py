@@ -9,6 +9,7 @@ import httpx
 import pytest
 from asgi_lifespan import LifespanManager
 
+from enver.api.common import fetch_id
 from enver.api.main import create_app
 from enver.auth.deps import current_user
 from enver.auth.users import User
@@ -91,14 +92,23 @@ async def test_switching_sign_in_preserves_existing_accounts(
 
 
 @pytest.mark.usefixtures("app_settings")
-async def test_messages_come_from_the_database() -> None:
+async def test_a_route_reads_the_database(db_conn: asyncpg.Connection) -> None:
     app = create_app()
-    # A stand-in for the signed-in user: tests/test_auth.py covers signing in.
-    app.dependency_overrides[current_user] = lambda: User(id=1, email="a@b.example", is_admin=False)
     async with (
         LifespanManager(app),
         httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as http,
     ):
-        response = await http.get("/api/messages")
+        user_id = await fetch_id(
+            db_conn,
+            "INSERT INTO users (email, password_hash) VALUES ('a@b.example', 'x') RETURNING id",
+        )
+        await db_conn.execute(
+            "INSERT INTO tasks (user_id, title) VALUES ($1, 'From PostgreSQL')", user_id
+        )
+        # A stand-in for the signed-in user: tests/test_auth.py covers signing in.
+        app.dependency_overrides[current_user] = lambda: User(
+            id=user_id, email="a@b.example", is_admin=False
+        )
+        response = await http.get("/api/tasks")
     assert response.status_code == 200
-    assert [m["text"] for m in response.json()] == ["Hello from PostgreSQL"]
+    assert [task["title"] for task in response.json()] == ["From PostgreSQL"]

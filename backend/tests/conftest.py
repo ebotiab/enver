@@ -5,7 +5,9 @@ from collections.abc import AsyncIterator, Iterator
 from urllib.parse import unquote, urlsplit
 
 import asyncpg
+import httpx
 import pytest
+from asgi_lifespan import LifespanManager
 
 from enver.db.pool import connect
 from enver.settings import PREFIX, get_settings
@@ -66,3 +68,38 @@ def app_settings(db_url: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+
+
+class Api:
+    """Two people on the same instance: `ada` is the one the tests act as, `bob` checks isolation.
+
+    Both clients send an API key, as a script or a coding agent would.
+    """
+
+    def __init__(self, ada: httpx.AsyncClient, bob: httpx.AsyncClient) -> None:
+        self.ada = ada
+        self.bob = bob
+
+
+@pytest.fixture
+async def api(app_settings: None, db_url: str) -> AsyncIterator[Api]:
+    from enver.api.main import create_app
+    from enver.auth import api_keys, users
+    from enver.db.migrate import migrate
+
+    async with connect(db_url) as conn:
+        await migrate(conn)
+        keys = []
+        for email in ("ada@example.com", "bob@example.com"):
+            user = await users.create_user(conn, email, "correct horse battery staple")
+            keys.append(await api_keys.create(conn, user.id, "tests"))
+    app = create_app()
+    transport = httpx.ASGITransport(app=app)
+
+    def client(key: str) -> httpx.AsyncClient:
+        return httpx.AsyncClient(
+            transport=transport, base_url="https://test", headers={"Authorization": f"Bearer {key}"}
+        )
+
+    async with LifespanManager(app), client(keys[0]) as ada, client(keys[1]) as bob:
+        yield Api(ada, bob)

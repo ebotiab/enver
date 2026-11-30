@@ -1,0 +1,559 @@
+"""A whole account as one JSON document: export it, import it into another account or instance.
+
+The code holds no personal data, so this document is how a person's data moves: a backup, a
+change of server, the demo data (`demo.py`) or a migration from another app. The format is the
+`Backup` model below; inside it, workouts, meals and transactions point to their routine, recipe
+or category by the `id` those carry in the same document (ids are remapped on import).
+"""
+
+import datetime as dt
+from typing import Annotated, Literal
+
+import asyncpg
+from fastapi import APIRouter, Query
+from pydantic import BaseModel, Field
+
+from ..auth.deps import CurrentUser
+from .agenda import EventInput
+from .common import fetch_id
+from .deps import ConnectionDep
+from .finance import AccountInput, Category, TransactionInput, Valuation
+from .meals import MealInput, PantryItemInput, Recipe, Slot
+from .profile import ProfileInput, ensure_profile
+from .training import Measurement, Routine, WorkoutInput
+
+router = APIRouter(tags=["backup"])
+
+
+class TaskRecord(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    notes: str = Field(default="", max_length=4000)
+    due_on: dt.date | None = None
+    done_at: dt.datetime | None = None
+
+
+class HabitRecord(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    position: int = 0
+    #: The days it was ticked.
+    checks: list[dt.date] = Field(default_factory=list)
+
+
+class MealRecord(MealInput):
+    day: dt.date
+    slot: Slot
+
+
+class AccountRecord(AccountInput):
+    values: list[Valuation] = Field(default_factory=list)
+
+
+class ShoppingCheckRecord(BaseModel):
+    week_start: dt.date
+    item_key: str
+
+
+class ShoppingExtraRecord(BaseModel):
+    week_start: dt.date
+    name: str = Field(min_length=1, max_length=160)
+    checked: bool = False
+
+
+class Backup(BaseModel):
+    format: Literal["enver"] = "enver"
+    version: Literal[1] = 1
+    exported_at: dt.datetime | None = None
+    profile: ProfileInput | None = None
+    tasks: list[TaskRecord] = Field(default_factory=list)
+    events: list[EventInput] = Field(default_factory=list)
+    habits: list[HabitRecord] = Field(default_factory=list)
+    routines: list[Routine] = Field(default_factory=list)
+    workouts: list[WorkoutInput] = Field(default_factory=list)
+    measurements: list[Measurement] = Field(default_factory=list)
+    recipes: list[Recipe] = Field(default_factory=list)
+    meals: list[MealRecord] = Field(default_factory=list)
+    pantry: list[PantryItemInput] = Field(default_factory=list)
+    shopping_checks: list[ShoppingCheckRecord] = Field(default_factory=list)
+    shopping_extras: list[ShoppingExtraRecord] = Field(default_factory=list)
+    accounts: list[AccountRecord] = Field(default_factory=list)
+    categories: list[Category] = Field(default_factory=list)
+    transactions: list[TransactionInput] = Field(default_factory=list)
+
+
+class ImportResult(BaseModel):
+    #: Rows written per section of the document.
+    imported: dict[str, int]
+
+
+# Export --------------------------------------------------------------------------------------
+
+
+async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
+    """Everything the user has, read in one snapshot."""
+    async with conn.transaction(isolation="repeatable_read", readonly=True):
+        profile = await ensure_profile_readonly(conn, user_id)
+        tasks = await conn.fetch(
+            "SELECT title, notes, due_on, done_at FROM tasks WHERE user_id = $1 ORDER BY id",
+            user_id,
+        )
+        events = await conn.fetch(
+            """
+            SELECT title, starts_on, ends_on, start_time, end_time, location, notes
+            FROM events WHERE user_id = $1 ORDER BY starts_on, id
+            """,
+            user_id,
+        )
+        habits = await conn.fetch(
+            """
+            SELECT h.name, h.position,
+                   COALESCE(array_agg(c.day ORDER BY c.day) FILTER (WHERE c.day IS NOT NULL), '{}')
+                       AS checks
+            FROM habits h
+            LEFT JOIN habit_checks c ON c.habit_id = h.id
+            WHERE h.user_id = $1
+            GROUP BY h.id ORDER BY h.position, h.id
+            """,
+            user_id,
+        )
+        routines = await conn.fetch(
+            """
+            SELECT r.id, r.name, r.notes, r.weekdays, r.target_minutes, r.paused, r.pause_note,
+                   r.position,
+                   COALESCE(
+                       jsonb_agg(jsonb_build_object(
+                           'name', e.name, 'sets', e.sets, 'reps', e.reps, 'load', e.load,
+                           'rest_seconds', e.rest_seconds, 'notes', e.notes
+                       ) ORDER BY e.position, e.id) FILTER (WHERE e.id IS NOT NULL),
+                       '[]'::jsonb
+                   ) AS exercises
+            FROM routines r
+            LEFT JOIN routine_exercises e ON e.routine_id = r.id
+            WHERE r.user_id = $1
+            GROUP BY r.id ORDER BY r.position, r.id
+            """,
+            user_id,
+        )
+        workouts = await conn.fetch(
+            """
+            SELECT routine_id, day, title, status, minutes, effort, pain, notes
+            FROM workouts WHERE user_id = $1 ORDER BY day, id
+            """,
+            user_id,
+        )
+        measurements = await conn.fetch(
+            "SELECT day, weight_kg, waist_cm, note FROM body_measurements WHERE user_id = $1 ORDER BY day",
+            user_id,
+        )
+        recipes = await conn.fetch(
+            """
+            SELECT r.id, r.name, r.meal_types, r.minutes, r.steps, r.notes,
+                   COALESCE(
+                       jsonb_agg(jsonb_build_object(
+                           'name', i.name, 'quantity', i.quantity, 'unit', i.unit
+                       ) ORDER BY i.position, i.id) FILTER (WHERE i.id IS NOT NULL),
+                       '[]'::jsonb
+                   ) AS ingredients
+            FROM recipes r
+            LEFT JOIN recipe_ingredients i ON i.recipe_id = r.id
+            WHERE r.user_id = $1
+            GROUP BY r.id ORDER BY r.id
+            """,
+            user_id,
+        )
+        meals = await conn.fetch(
+            """
+            SELECT day, slot, recipe_id, title, servings, note, prepared
+            FROM meals WHERE user_id = $1 ORDER BY day, slot
+            """,
+            user_id,
+        )
+        pantry = await conn.fetch(
+            "SELECT name, quantity, unit, note FROM pantry_items WHERE user_id = $1 ORDER BY id",
+            user_id,
+        )
+        shopping_checks = await conn.fetch(
+            "SELECT week_start, item_key FROM shopping_checks WHERE user_id = $1 ORDER BY 1, 2",
+            user_id,
+        )
+        shopping_extras = await conn.fetch(
+            "SELECT week_start, name, checked FROM shopping_extras WHERE user_id = $1 ORDER BY id",
+            user_id,
+        )
+        accounts = await conn.fetch(
+            """
+            SELECT a.name, a.institution, a.kind, a.archived_at IS NOT NULL AS archived,
+                   COALESCE(
+                       jsonb_agg(jsonb_build_object(
+                           'day', v.day, 'value_cents', v.value_cents, 'approximate', v.approximate
+                       ) ORDER BY v.day) FILTER (WHERE v.day IS NOT NULL),
+                       '[]'::jsonb
+                   ) AS values
+            FROM accounts a
+            LEFT JOIN account_values v ON v.account_id = a.id
+            WHERE a.user_id = $1
+            GROUP BY a.id ORDER BY a.id
+            """,
+            user_id,
+        )
+        categories = await conn.fetch(
+            """
+            SELECT id, name, monthly_budget_cents, position, archived_at IS NOT NULL AS archived
+            FROM categories WHERE user_id = $1 ORDER BY position, id
+            """,
+            user_id,
+        )
+        transactions = await conn.fetch(
+            """
+            SELECT day, description, amount_cents, kind, category_id, account, source
+            FROM transactions WHERE user_id = $1 ORDER BY day, id
+            """,
+            user_id,
+        )
+    return Backup.model_validate(
+        {
+            "exported_at": dt.datetime.now(dt.UTC),
+            "profile": profile,
+            "tasks": [dict(row) for row in tasks],
+            "events": [dict(row) for row in events],
+            "habits": [dict(row) for row in habits],
+            "routines": [dict(row) for row in routines],
+            "workouts": [dict(row) for row in workouts],
+            "measurements": [dict(row) for row in measurements],
+            "recipes": [dict(row) for row in recipes],
+            "meals": [dict(row) for row in meals],
+            "pantry": [dict(row) for row in pantry],
+            "shopping_checks": [dict(row) for row in shopping_checks],
+            "shopping_extras": [dict(row) for row in shopping_extras],
+            "accounts": [dict(row) for row in accounts],
+            "categories": [dict(row) for row in categories],
+            "transactions": [dict(row) for row in transactions],
+        }
+    )
+
+
+async def ensure_profile_readonly(
+    conn: asyncpg.Connection, user_id: int
+) -> dict[str, object] | None:
+    row = await conn.fetchrow(
+        """
+        SELECT display_name, timezone, currency, height_cm, target_weight_kg
+        FROM profiles WHERE user_id = $1
+        """,
+        user_id,
+    )
+    return dict(row) if row else None
+
+
+# Import --------------------------------------------------------------------------------------
+
+
+async def wipe_user_data(conn: asyncpg.Connection, user_id: int) -> None:
+    """Delete everything the user has recorded. The account, its sessions and API keys stay."""
+    for statement in (
+        "DELETE FROM tasks WHERE user_id = $1",
+        "DELETE FROM events WHERE user_id = $1",
+        "DELETE FROM habits WHERE user_id = $1",
+        "DELETE FROM workouts WHERE user_id = $1",
+        "DELETE FROM routines WHERE user_id = $1",
+        "DELETE FROM body_measurements WHERE user_id = $1",
+        "DELETE FROM meals WHERE user_id = $1",
+        "DELETE FROM recipes WHERE user_id = $1",
+        "DELETE FROM pantry_items WHERE user_id = $1",
+        "DELETE FROM shopping_checks WHERE user_id = $1",
+        "DELETE FROM shopping_extras WHERE user_id = $1",
+        "DELETE FROM transactions WHERE user_id = $1",
+        "DELETE FROM categories WHERE user_id = $1",
+        "DELETE FROM accounts WHERE user_id = $1",
+    ):
+        await conn.execute(statement, user_id)
+
+
+async def import_user(
+    conn: asyncpg.Connection, user_id: int, backup: Backup, *, replace: bool = False
+) -> dict[str, int]:
+    """Write a backup into the user's account, all or nothing.
+
+    Without `replace` it merges: rows are added, and where only one can exist (a category name,
+    a pantry item and unit, the meal of a day and slot, the measurement of a day, a valuation)
+    the document's row wins. With `replace` the account is emptied first.
+    """
+    async with conn.transaction():
+        await ensure_profile(conn, user_id)
+        if replace:
+            await wipe_user_data(conn, user_id)
+        if backup.profile is not None:
+            p = backup.profile
+            await conn.execute(
+                """
+                UPDATE profiles
+                SET display_name = $2, timezone = $3, currency = $4, height_cm = $5,
+                    target_weight_kg = $6
+                WHERE user_id = $1
+                """,
+                user_id,
+                p.display_name,
+                p.timezone,
+                p.currency,
+                p.height_cm,
+                p.target_weight_kg,
+            )
+        await conn.executemany(
+            "INSERT INTO tasks (user_id, title, notes, due_on, done_at) VALUES ($1, $2, $3, $4, $5)",
+            [(user_id, t.title, t.notes, t.due_on, t.done_at) for t in backup.tasks],
+        )
+        await conn.executemany(
+            """
+            INSERT INTO events (user_id, title, starts_on, ends_on, start_time, end_time, location, notes)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            """,
+            [
+                (
+                    user_id,
+                    e.title,
+                    e.starts_on,
+                    e.ends_on,
+                    e.start_time,
+                    e.end_time,
+                    e.location,
+                    e.notes,
+                )
+                for e in backup.events
+            ],
+        )
+        for habit in backup.habits:
+            habit_id = await conn.fetchval(
+                "INSERT INTO habits (user_id, name, position) VALUES ($1, $2, $3) RETURNING id",
+                user_id,
+                habit.name,
+                habit.position,
+            )
+            await conn.executemany(
+                "INSERT INTO habit_checks (habit_id, day) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+                [(habit_id, day) for day in habit.checks],
+            )
+
+        routine_ids: dict[int, int] = {}
+        for routine in backup.routines:
+            new_id = await fetch_id(
+                conn,
+                """
+                INSERT INTO routines (user_id, name, notes, weekdays, target_minutes, paused, pause_note, position)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                RETURNING id
+                """,
+                user_id,
+                routine.name,
+                routine.notes,
+                sorted(set(routine.weekdays)),
+                routine.target_minutes,
+                routine.paused,
+                routine.pause_note,
+                routine.position,
+            )
+            routine_ids[routine.id] = new_id
+            await conn.executemany(
+                """
+                INSERT INTO routine_exercises (routine_id, position, name, sets, reps, load, rest_seconds, notes)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                """,
+                [
+                    (new_id, position, e.name, e.sets, e.reps, e.load, e.rest_seconds, e.notes)
+                    for position, e in enumerate(routine.exercises)
+                ],
+            )
+        await conn.executemany(
+            """
+            INSERT INTO workouts (user_id, routine_id, day, title, status, minutes, effort, pain, notes)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            """,
+            [
+                (
+                    user_id,
+                    routine_ids.get(w.routine_id) if w.routine_id is not None else None,
+                    w.day,
+                    w.title,
+                    w.status,
+                    w.minutes,
+                    w.effort,
+                    w.pain,
+                    w.notes,
+                )
+                for w in backup.workouts
+            ],
+        )
+        await conn.executemany(
+            """
+            INSERT INTO body_measurements (user_id, day, weight_kg, waist_cm, note)
+            VALUES ($1, $2, $3, $4, $5)
+            ON CONFLICT (user_id, day) DO UPDATE
+            SET weight_kg = EXCLUDED.weight_kg, waist_cm = EXCLUDED.waist_cm, note = EXCLUDED.note
+            """,
+            [(user_id, m.day, m.weight_kg, m.waist_cm, m.note) for m in backup.measurements],
+        )
+
+        recipe_ids: dict[int, int] = {}
+        for recipe in backup.recipes:
+            new_id = await fetch_id(
+                conn,
+                """
+                INSERT INTO recipes (user_id, name, meal_types, minutes, steps, notes)
+                VALUES ($1, $2, $3, $4, $5, $6)
+                RETURNING id
+                """,
+                user_id,
+                recipe.name,
+                recipe.meal_types,
+                recipe.minutes,
+                recipe.steps,
+                recipe.notes,
+            )
+            recipe_ids[recipe.id] = new_id
+            await conn.executemany(
+                """
+                INSERT INTO recipe_ingredients (recipe_id, position, name, quantity, unit)
+                VALUES ($1, $2, $3, $4, $5)
+                """,
+                [
+                    (new_id, position, i.name, i.quantity, i.unit)
+                    for position, i in enumerate(recipe.ingredients)
+                ],
+            )
+        await conn.executemany(
+            """
+            INSERT INTO meals (user_id, day, slot, recipe_id, title, servings, note, prepared)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            ON CONFLICT (user_id, day, slot) DO UPDATE
+            SET recipe_id = EXCLUDED.recipe_id, title = EXCLUDED.title,
+                servings = EXCLUDED.servings, note = EXCLUDED.note, prepared = EXCLUDED.prepared
+            """,
+            [
+                (
+                    user_id,
+                    m.day,
+                    m.slot,
+                    recipe_ids.get(m.recipe_id) if m.recipe_id is not None else None,
+                    m.title,
+                    m.servings,
+                    m.note,
+                    m.prepared,
+                )
+                for m in backup.meals
+            ],
+        )
+        await conn.executemany(
+            """
+            INSERT INTO pantry_items (user_id, name, quantity, unit, note)
+            VALUES ($1, $2, $3, $4, $5)
+            ON CONFLICT (user_id, lower(name), unit) DO UPDATE
+            SET quantity = EXCLUDED.quantity, note = EXCLUDED.note, updated_at = now()
+            """,
+            [(user_id, i.name, i.quantity, i.unit, i.note) for i in backup.pantry],
+        )
+        await conn.executemany(
+            """
+            INSERT INTO shopping_checks (user_id, week_start, item_key) VALUES ($1, $2, $3)
+            ON CONFLICT DO NOTHING
+            """,
+            [(user_id, c.week_start, c.item_key) for c in backup.shopping_checks],
+        )
+        await conn.executemany(
+            "INSERT INTO shopping_extras (user_id, week_start, name, checked) VALUES ($1, $2, $3, $4)",
+            [(user_id, e.week_start, e.name, e.checked) for e in backup.shopping_extras],
+        )
+
+        for account in backup.accounts:
+            account_id = await conn.fetchval(
+                """
+                INSERT INTO accounts (user_id, name, institution, kind, archived_at)
+                VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END)
+                RETURNING id
+                """,
+                user_id,
+                account.name,
+                account.institution,
+                account.kind,
+                account.archived,
+            )
+            await conn.executemany(
+                """
+                INSERT INTO account_values (account_id, day, value_cents, approximate)
+                VALUES ($1, $2, $3, $4)
+                ON CONFLICT (account_id, day) DO UPDATE
+                SET value_cents = EXCLUDED.value_cents, approximate = EXCLUDED.approximate
+                """,
+                [(account_id, v.day, v.value_cents, v.approximate) for v in account.values],
+            )
+        category_ids: dict[int, int] = {}
+        for category in backup.categories:
+            category_ids[category.id] = await fetch_id(
+                conn,
+                """
+                INSERT INTO categories (user_id, name, monthly_budget_cents, position, archived_at)
+                VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END)
+                ON CONFLICT (user_id, lower(name)) DO UPDATE
+                SET monthly_budget_cents = EXCLUDED.monthly_budget_cents,
+                    position = EXCLUDED.position, archived_at = EXCLUDED.archived_at
+                RETURNING id
+                """,
+                user_id,
+                category.name,
+                category.monthly_budget_cents,
+                category.position,
+                category.archived,
+            )
+        await conn.executemany(
+            """
+            INSERT INTO transactions (user_id, day, description, amount_cents, kind, category_id, account, source)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            """,
+            [
+                (
+                    user_id,
+                    t.day,
+                    t.description,
+                    t.amount_cents,
+                    t.kind,
+                    category_ids.get(t.category_id) if t.category_id is not None else None,
+                    t.account,
+                    t.source,
+                )
+                for t in backup.transactions
+            ],
+        )
+    return {
+        "tasks": len(backup.tasks),
+        "events": len(backup.events),
+        "habits": len(backup.habits),
+        "routines": len(backup.routines),
+        "workouts": len(backup.workouts),
+        "measurements": len(backup.measurements),
+        "recipes": len(backup.recipes),
+        "meals": len(backup.meals),
+        "pantry": len(backup.pantry),
+        "shopping_extras": len(backup.shopping_extras),
+        "accounts": len(backup.accounts),
+        "categories": len(backup.categories),
+        "transactions": len(backup.transactions),
+    }
+
+
+# Routes --------------------------------------------------------------------------------------
+
+
+@router.get("/export")
+async def export_account(user: CurrentUser, conn: ConnectionDep) -> Backup:
+    """Everything you have recorded, as one document that `/api/import` accepts."""
+    return await export_user(conn, user.id)
+
+
+@router.post("/import")
+async def import_account(
+    backup: Backup,
+    user: CurrentUser,
+    conn: ConnectionDep,
+    replace: Annotated[
+        bool, Query(description="Empty the account first instead of merging into it.")
+    ] = False,
+) -> ImportResult:
+    """Write a backup into your account. All or nothing: an invalid document changes nothing."""
+    return ImportResult(imported=await import_user(conn, user.id, backup, replace=replace))

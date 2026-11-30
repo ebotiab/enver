@@ -1,0 +1,97 @@
+"""Two people share one database and never see or touch each other's rows.
+
+Every resource is created by `ada`; `bob` then tries to read, change and delete it. A row of
+someone else looks exactly like a row that does not exist: 404, and nothing in any list.
+"""
+
+import pytest
+
+from .conftest import Api
+
+DAY = "2026-11-30"
+
+#: For each resource: where to create it, a valid body, and the lists that must stay empty for bob.
+RESOURCES = {
+    "tasks": ("/api/tasks", {"title": "Privada"}, ["/api/tasks?state=all"]),
+    "events": (
+        "/api/events",
+        {"title": "Privado", "starts_on": DAY},
+        [f"/api/events?start={DAY}&end={DAY}"],
+    ),
+    "habits": ("/api/habits", {"name": "Privado"}, ["/api/habits"]),
+    "routines": ("/api/routines", {"name": "Privada"}, ["/api/routines"]),
+    "workouts": (
+        "/api/workouts",
+        {"day": DAY, "title": "Privado"},
+        [f"/api/workouts?start={DAY}&end={DAY}"],
+    ),
+    "recipes": ("/api/recipes", {"name": "Privada"}, ["/api/recipes"]),
+    "pantry": ("/api/pantry", {"name": "Privado"}, ["/api/pantry"]),
+    "accounts": ("/api/accounts", {"name": "Privada"}, ["/api/accounts"]),
+    "transactions": (
+        "/api/transactions",
+        {"day": DAY, "description": "Privado", "amount_cents": 100},
+        ["/api/transactions?month=2026-11"],
+    ),
+}
+
+
+@pytest.mark.parametrize("resource", list(RESOURCES))
+async def test_another_user_cannot_see_change_or_delete_a_row(api: Api, resource: str) -> None:
+    path, body, lists = RESOURCES[resource]
+    created = await api.ada.post(path, json=body)
+    assert created.status_code == 201
+    row = f"{path}/{created.json()['id']}"
+
+    for listing in lists:
+        assert (await api.bob.get(listing)).json() == []
+    assert (await api.bob.put(row, json=body)).status_code == 404
+    assert (await api.bob.delete(row)).status_code == 404
+    # Still there, unchanged, for its owner.
+    assert (await api.ada.delete(row)).status_code == 204
+
+
+async def test_rows_cannot_point_to_another_users_rows(api: Api) -> None:
+    routine = (await api.ada.post("/api/routines", json={"name": "De Ada"})).json()
+    recipe = (await api.ada.post("/api/recipes", json={"name": "De Ada"})).json()
+    category = (await api.ada.get("/api/categories")).json()[0]
+    account = (await api.ada.post("/api/accounts", json={"name": "De Ada"})).json()
+    habit = (await api.ada.post("/api/habits", json={"name": "De Ada"})).json()
+
+    workout = {"day": DAY, "title": "Ajeno", "routine_id": routine["id"]}
+    assert (await api.bob.post("/api/workouts", json=workout)).status_code == 404
+    meal = {"recipe_id": recipe["id"]}
+    assert (await api.bob.put(f"/api/meals/{DAY}/lunch", json=meal)).status_code == 404
+    movement = {
+        "day": DAY,
+        "description": "Ajeno",
+        "amount_cents": 1,
+        "category_id": category["id"],
+    }
+    assert (await api.bob.post("/api/transactions", json=movement)).status_code == 404
+    value = f"/api/accounts/{account['id']}/values/{DAY}"
+    assert (await api.bob.put(value, json={"value_cents": 1})).status_code == 404
+    assert (await api.bob.get(f"/api/accounts/{account['id']}/values")).status_code == 404
+    assert (await api.bob.put(f"/api/habits/{habit['id']}/checks/{DAY}")).status_code == 404
+
+
+async def test_per_day_data_is_kept_per_user(api: Api) -> None:
+    await api.ada.put(f"/api/measurements/{DAY}", json={"weight_kg": 70})
+    await api.ada.put(f"/api/meals/{DAY}/lunch", json={"title": "De Ada"})
+    await api.ada.post(f"/api/shopping/{DAY}/extras", json={"name": "De Ada"})
+    await api.ada.put("/api/profile", json={"display_name": "Ada"})
+
+    assert (await api.bob.get("/api/measurements")).json() == []
+    assert (await api.bob.get(f"/api/meals?start={DAY}&end={DAY}")).json() == []
+    assert (await api.bob.get(f"/api/shopping/{DAY}")).json()["extras"] == []
+    assert (await api.bob.get("/api/profile")).json()["display_name"] == ""
+    assert (await api.bob.delete(f"/api/measurements/{DAY}")).status_code == 404
+    assert (await api.bob.get(f"/api/today?date={DAY}")).json()["weight"] is None
+    # An export only carries the caller's data.
+    assert (await api.bob.get("/api/export")).json()["meals"] == []
+
+
+async def test_the_areas_need_credentials(api: Api) -> None:
+    for path in ("/api/today", "/api/tasks", "/api/routines", "/api/recipes", "/api/accounts"):
+        response = await api.ada.get(path, headers={"Authorization": "Bearer nope.nope"})
+        assert response.status_code == 401, path
