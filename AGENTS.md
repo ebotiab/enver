@@ -22,7 +22,8 @@ commits or issues: tests and the demo use made-up data), and **every row belongs
   Vercel project, secrets) and moving the owner's data in are the next steps; both need the
   owner's explicit go-ahead and their own passwords and tokens, which you never handle.
 - **What to work on.** The repository's issues are the roadmap (`gh issue list`): each says what
-  to build and the rules to keep. One issue, one branch, one pull request (`ship-a-change`).
+  to build, the rules to keep and the level of agent it needs ("Issues", below). One issue, one
+  branch, one pull request (`ship-a-change`).
 - **Looking at it.** `make demo` gives a local account with made-up data and prints how to sign
   in; `make dev` serves it. After changing a screen, look at it on a phone-sized and a wide
   viewport, in light and dark. `make screenshots` retakes the pictures in `docs/` (with
@@ -31,6 +32,29 @@ commits or issues: tests and the demo use made-up data), and **every row belongs
   repository, a test, an issue or a commit message, and use the demo account to try things. To
   read or write the owner's account on their behalf, use the API with a key they give you
   (`.agents/skills/use-the-api`), not the database.
+
+## Issues: what to build, and with how much model
+
+The issues are in Spanish and are written to be picked up by a coding agent without asking the
+owner again: the reason, what to do, the rules to keep and when it is done. Never put personal
+data in one.
+
+**Every issue says which level of agent it needs**, as its first line and as a label, so that
+the owner does not spend their most capable (and most limited) model on work a lighter one does
+well. Choose the level when creating the issue, and say why in a few words:
+
+| Level (label) | Use it when | Claude Code | Codex |
+| --- | --- | --- | --- |
+| `nivel: ligero` | A small, well-specified change that follows an existing pattern in one area: a field, a tab, wording, a list. Nothing to design. | Sonnet, medium effort | The standard coding model, medium reasoning |
+| `nivel: estándar` | A feature across the API and a screen (a migration, routes, tests, a form) that the skills cover, or logic with real edge cases (dates, recurrences, parsing). | Opus, medium effort (high when the issue says so) | The most capable coding model, medium or high reasoning |
+| `nivel: exigente` | Decisions that are expensive to get wrong: security and privacy, the data model of something new, work that cuts across every area, anything that acts for the person (an assistant, offline sync). | The most capable model available (Fable), or Opus at high effort with the plan reviewed by the owner first | The most capable model, high reasoning, with the plan reviewed first |
+
+The line in the issue reads `**Nivel recomendado:** estándar (Opus, esfuerzo medio). <why>`.
+The model names in the table will age: when they do, update the table here, not the issues,
+which only carry the level. Whatever the level, the work ends the same way: `make check` passes
+and the change is shipped with `ship-a-change`. If an issue turns out harder than its level
+(the checks keep failing, the design is not clear), stop and tell the owner instead of pushing
+through: they can raise the level.
 
 ## Where things are
 
