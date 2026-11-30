@@ -2,6 +2,11 @@
 
 Amounts are integers in cents of the profile's currency. Recording a movement never changes an
 account's value: valuations are entered on their own, and nothing here moves money.
+
+An expense can be shared in equal parts between several people (the shared-expenses module, off
+until the profile turns it on). It keeps its whole amount, and only one's own share
+(`own_amount_cents` in the database, `own_cents` here) counts as spending: in the month, its
+categories, the year and the home screen.
 """
 
 import datetime as dt
@@ -9,7 +14,7 @@ from typing import Annotated, Literal
 
 import asyncpg
 from fastapi import APIRouter, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from .. import bank_csv
 from ..auth.deps import CurrentUser
@@ -303,10 +308,30 @@ class TransactionInput(BaseModel):
     account: str = Field(default="", max_length=120)
     #: Where the movement came from: `manual`, `csv`, `agent`…
     source: str = Field(default="manual", max_length=40)
+    #: An expense shared in equal parts between this many people, oneself included; null when
+    #: not shared. Only one's own share counts as spending.
+    split_count: int | None = Field(default=None, ge=2, le=20)
+    #: Of a shared expense: whether one paid the whole amount (the others owe their shares) or
+    #: someone else did (one owes one's own share). Always true when not shared.
+    paid_by_me: bool = True
+    #: Of a shared expense: the shares have been paid back, nothing is pending. Always false when
+    #: not shared.
+    settled: bool = False
+
+    @model_validator(mode="after")
+    def _shared_only_if_expense(self) -> TransactionInput:
+        if self.split_count is None:
+            self.paid_by_me, self.settled = True, False
+        elif self.kind != "expense":
+            raise ValueError("Only an expense can be shared.")
+        return self
 
 
 class Transaction(TransactionInput):
     id: int
+    #: What counts as one's own: the whole amount, or one's share of a shared expense (rounded
+    #: to the cent).
+    own_cents: int
 
 
 @router.get("/transactions")
@@ -317,7 +342,8 @@ async def list_transactions(
     start, end = month_range(month or f"{await today_for(conn, user.id):%Y-%m}")
     rows = await conn.fetch(
         """
-        SELECT id, day, description, amount_cents, kind, category_id, account, source
+        SELECT id, day, description, amount_cents, kind, category_id, account, source,
+               split_count, paid_by_me, settled, own_amount_cents AS own_cents
         FROM transactions
         WHERE user_id = $1 AND day >= $2 AND day < $3
         ORDER BY day DESC, id DESC
@@ -334,12 +360,13 @@ async def create_transaction(
     transaction: TransactionInput, user: CurrentUser, conn: ConnectionDep
 ) -> Transaction:
     await check_category(conn, user.id, transaction.category_id)
-    transaction_id = await fetch_id(
+    row = await fetch_one(
         conn,
         """
-        INSERT INTO transactions (user_id, day, description, amount_cents, kind, category_id, account, source)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        RETURNING id
+        INSERT INTO transactions (user_id, day, description, amount_cents, kind, category_id,
+                                  account, source, split_count, paid_by_me, settled)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        RETURNING id, own_amount_cents
         """,
         user.id,
         transaction.day,
@@ -349,8 +376,16 @@ async def create_transaction(
         transaction.category_id,
         transaction.account,
         transaction.source,
+        transaction.split_count,
+        transaction.paid_by_me,
+        transaction.settled,
     )
-    return Transaction(id=transaction_id, **transaction.model_dump())
+    return Transaction(
+        id=row["id"],
+        own_cents=row["own_amount_cents"],
+        **transaction.model_dump(exclude={"description"}),
+        description=transaction.description.strip(),
+    )
 
 
 @router.put("/transactions/{transaction_id}")
@@ -361,13 +396,13 @@ async def update_transaction(
     conn: ConnectionDep,
 ) -> Transaction:
     await check_category(conn, user.id, transaction.category_id)
-    updated = await conn.fetchval(
+    own_cents = await conn.fetchval(
         """
         UPDATE transactions
         SET day = $3, description = $4, amount_cents = $5, kind = $6, category_id = $7,
-            account = $8, source = $9
+            account = $8, source = $9, split_count = $10, paid_by_me = $11, settled = $12
         WHERE id = $1 AND user_id = $2
-        RETURNING id
+        RETURNING own_amount_cents
         """,
         transaction_id,
         user.id,
@@ -378,10 +413,18 @@ async def update_transaction(
         transaction.category_id,
         transaction.account,
         transaction.source,
+        transaction.split_count,
+        transaction.paid_by_me,
+        transaction.settled,
     )
-    if updated is None:
+    if own_cents is None:
         raise not_found("Transaction")
-    return Transaction(id=transaction_id, **transaction.model_dump())
+    return Transaction(
+        id=transaction_id,
+        own_cents=own_cents,
+        **transaction.model_dump(exclude={"description"}),
+        description=transaction.description.strip(),
+    )
 
 
 @router.delete("/transactions/{transaction_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -569,7 +612,7 @@ class CategorySpending(BaseModel):
 
 class MonthSpending(BaseModel):
     month: str
-    #: Expenses minus refunds.
+    #: Expenses minus refunds; of a shared expense, only one's own share.
     spent_cents: int
     income_cents: int
     #: Sum of the categories' monthly budgets; null when none has one.
@@ -601,8 +644,8 @@ async def month_spending(conn: asyncpg.Connection, user_id: int, month: str) -> 
     rows = await conn.fetch(
         """
         SELECT c.id AS category_id, c.name, c.monthly_budget_cents AS budget_cents,
-               COALESCE(SUM(CASE t.kind WHEN 'expense' THEN t.amount_cents
-                                        WHEN 'refund' THEN -t.amount_cents END), 0)::BIGINT AS spent_cents
+               COALESCE(SUM(CASE t.kind WHEN 'expense' THEN t.own_amount_cents
+                                        WHEN 'refund' THEN -t.own_amount_cents END), 0)::BIGINT AS spent_cents
         FROM categories c
         LEFT JOIN transactions t
                ON t.category_id = c.id AND t.day >= $2 AND t.day < $3
@@ -620,11 +663,11 @@ async def month_spending(conn: asyncpg.Connection, user_id: int, month: str) -> 
         conn,
         """
         SELECT
-            COALESCE(SUM(CASE kind WHEN 'expense' THEN amount_cents
-                                   WHEN 'refund' THEN -amount_cents END), 0)::BIGINT AS spent,
+            COALESCE(SUM(CASE kind WHEN 'expense' THEN own_amount_cents
+                                   WHEN 'refund' THEN -own_amount_cents END), 0)::BIGINT AS spent,
             COALESCE(SUM(amount_cents) FILTER (WHERE kind = 'income'), 0)::BIGINT AS income,
-            COALESCE(SUM(CASE kind WHEN 'expense' THEN amount_cents
-                                   WHEN 'refund' THEN -amount_cents END)
+            COALESCE(SUM(CASE kind WHEN 'expense' THEN own_amount_cents
+                                   WHEN 'refund' THEN -own_amount_cents END)
                      FILTER (WHERE category_id IS NULL), 0)::BIGINT AS uncategorized
         FROM transactions
         WHERE user_id = $1 AND day >= $2 AND day < $3
@@ -712,4 +755,52 @@ async def finance_summary(
         net_worth_cents=totals["assets"] - totals["debts"],
         history=[NetWorthPoint(**dict(row)) for row in history],
         spending=await month_spending(conn, user.id, month),
+    )
+
+
+# Shared expenses -----------------------------------------------------------------------------
+
+
+class SharedSummary(BaseModel):
+    month: str
+    #: The whole amounts of the month's shared expenses.
+    total_cents: int
+    #: One's own shares of them: what counts as spent.
+    own_cents: int
+    #: What the others still owe of what one paid, unsettled.
+    to_collect_cents: int
+    #: What one still owes of what someone else paid, unsettled.
+    to_pay_cents: int
+    #: The month's shared expenses, oldest first.
+    transactions: list[Transaction]
+
+
+@router.get("/finance/shared")
+async def shared_summary(
+    user: CurrentUser, conn: ConnectionDep, month: Month | None = None
+) -> SharedSummary:
+    """The month's shared expenses: their total, one's own part and what is pending."""
+    month = month or f"{await today_for(conn, user.id):%Y-%m}"
+    start, end = month_range(month)
+    rows = await conn.fetch(
+        """
+        SELECT id, day, description, amount_cents, kind, category_id, account, source,
+               split_count, paid_by_me, settled, own_amount_cents AS own_cents
+        FROM transactions
+        WHERE user_id = $1 AND day >= $2 AND day < $3 AND split_count IS NOT NULL
+        ORDER BY day, id
+        """,
+        user.id,
+        start,
+        end,
+    )
+    shared = [Transaction(**dict(row)) for row in rows]
+    pending = [t for t in shared if not t.settled]
+    return SharedSummary(
+        month=month,
+        total_cents=sum(t.amount_cents for t in shared),
+        own_cents=sum(t.own_cents for t in shared),
+        to_collect_cents=sum(t.amount_cents - t.own_cents for t in pending if t.paid_by_me),
+        to_pay_cents=sum(t.own_cents for t in pending if not t.paid_by_me),
+        transactions=shared,
     )

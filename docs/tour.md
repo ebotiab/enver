@@ -61,6 +61,10 @@ The month against its budgets, category by category, with every movement; and th
 over time, from the value of each account. Writing down a movement never changes an account's
 value, and nothing in the app moves money.
 
+Whoever shares a flat can turn on shared expenses in Ajustes ("Módulos"): an expense split in
+equal parts keeps its total and counts only one's own share, and the month shows what is shared,
+what is owed to you and what you owe, with a tick to mark each one settled.
+
 <p>
   <img src="screenshots/dinero-movil.png" width="30%" alt="Dinero: the month against its budgets" />
   <img src="screenshots/patrimonio-movil.png" width="30%" alt="Dinero: net worth over time" />

@@ -2,7 +2,7 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 
 import { $api, api, type Profile } from '../../api/client'
-import { useProfile, useSession } from '../../app/session'
+import { useProfile, useSaveProfile, useSession } from '../../app/session'
 import { today } from '../../lib/dates'
 import { formatNumber, parseNumber } from '../../lib/money'
 import { Button } from '../../ui/Button'
@@ -28,6 +28,10 @@ export function SettingsPage() {
           <ProfileForm profile={profile.data} />
         )}
       </Section>
+      {/* Keyed by the saved value: a save that fails and is refetched resets the switch. */}
+      {profile.data && (
+        <Modules key={String(profile.data.shared_expenses)} profile={profile.data} />
+      )}
       <ContextNotes />
       <Backup />
       <AutomaticBackups />
@@ -64,20 +68,17 @@ function ProfileForm({ profile }: { profile: Profile }) {
   )
   const [currency, setCurrency] = useState(profile.currency)
   const [notes, setNotes] = useState(profile.assistant_notes)
-  const save = $api.useMutation('put', '/api/profile')
+  const save = useSaveProfile()
 
   function submit(event: FormEvent) {
     event.preventDefault()
     save.mutate(
       {
-        body: {
-          display_name: name,
-          timezone: profile.timezone,
-          currency: currency.toUpperCase(),
-          height_cm: parseNumber(height),
-          target_weight_kg: parseNumber(target),
-          assistant_notes: notes,
-        },
+        display_name: name,
+        currency: currency.toUpperCase(),
+        height_cm: parseNumber(height),
+        target_weight_kg: parseNumber(target),
+        assistant_notes: notes,
       },
       { onSuccess: () => toast('Perfil guardado.') },
     )
@@ -139,6 +140,30 @@ function ProfileForm({ profile }: { profile: Profile }) {
         </Button>
       </FormActions>
     </form>
+  )
+}
+
+/** The parts of the app that only some people need: off until turned on. */
+function Modules({ profile }: { profile: Profile }) {
+  const save = useSaveProfile()
+  // The switch answers at once; the cache tells the rest of the app a moment later.
+  const [sharing, setSharing] = useState(profile.shared_expenses)
+
+  return (
+    <Section title="Módulos">
+      <Panel className="px-4 py-3">
+        <CheckField
+          label="Gastos compartidos del piso"
+          hint="Reparte un gasto a partes iguales entre quienes vivís juntos: solo tu parte cuenta como gasto, y en Dinero ves lo que te deben y lo que debes."
+          checked={sharing}
+          disabled={save.isPending}
+          onChange={(event) => {
+            setSharing(event.target.checked)
+            save.mutate({ shared_expenses: event.target.checked })
+          }}
+        />
+      </Panel>
+    </Section>
   )
 }
 

@@ -165,6 +165,9 @@ test('adds an expense from the Añadir button, reading a decimal comma', async (
       category_id: 2,
       account: '',
       source: 'manual',
+      split_count: null,
+      paid_by_me: true,
+      settled: false,
     },
   ])
 })
