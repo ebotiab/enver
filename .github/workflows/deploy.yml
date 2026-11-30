@@ -11,7 +11,7 @@
 # When the deploy ends, well or badly, the `notify` job says so on the pull request of the deployed
 # commit and mentions the repository's owner. The pull requests are opened with the owner's own
 # account, and GitHub does not notify anyone of what they did themselves: a comment from the
-# Actions bot is what reaches their inbox.
+# Actions bot is what reaches their inbox. The comment also names the next issue of the queue.
 name: Deploy
 
 on:
@@ -84,6 +84,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      issues: read
       pull-requests: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -100,8 +101,26 @@ jobs:
             echo "::notice::No pull request for $SHA: nothing to comment on."
             exit 0
           fi
+          # What to start next: the first issue of the queue (the open issue labelled `cola`) that
+          # is open, approved (`listo`) and not taken (`en curso`), with the level its first line
+          # recommends. Best effort: the comment is sent with or without it.
+          next=""
+          queue=$(gh api "repos/$REPO/issues?labels=cola&state=open" --jq '.[0].body // empty' || true)
+          for n in $(printf '%s' "$queue" | grep -oE '#[0-9]+' | tr -d '#' | awk '!seen[$0]++'); do
+            line=$(gh api "repos/$REPO/issues/$n" --jq '
+              select(.state == "open" and (.pull_request | not))
+              | ([.labels[].name]) as $l
+              | select(($l | index("listo")) and (($l | index("en curso")) | not))
+              | "#\(.number) \(.title)\n\(.body | split("\n")[0])"' 2>/dev/null || true)
+            if [ -n "$line" ]; then
+              title=$(printf '%s\n' "$line" | sed -n 1p)
+              level=$(printf '%s\n' "$line" | sed -n 2p | sed -nE 's/^\*\*Nivel recomendado:\*\* *([^.]*)\..*/\1/p')
+              next=" Siguiente en la cola: $title${level:+ — $level}."
+              break
+            fi
+          done
           if [ "$RESULT" = "success" ]; then
-            body="@$OWNER Desplegado en producción (\`${SHA:0:7}\`). Cómo verlo: la sección «How to see it» de este pull request."
+            body="@$OWNER Desplegado en producción (\`${SHA:0:7}\`). Cómo verlo: la sección «How to see it» de este pull request.$next"
           else
             body="@$OWNER El despliegue a producción ha fallado (\`${SHA:0:7}\`): $RUN_URL. Producción sigue en la versión anterior, salvo que la migración ya se hubiera aplicado."
           fi
