@@ -10,7 +10,7 @@ description: A private personal hub for your agenda, training, meals and money, 
 email: none
 env_prefix: ENVER_
 github_repo: ebotiab/enver
-jobs: none
+jobs: postgres
 package_name: enver
 postgres_port: 5434
 project_name: Enver

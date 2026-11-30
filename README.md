@@ -131,6 +131,17 @@ HttpOnly session cookie (7 days without use or 30 in total end it). Scripts send
 `users set-password`, `users deactivate`, `api-keys list` and `api-keys revoke` do the rest; `--help`
 explains each one. Ten wrong passwords in a row pause an account's sign-in for a minute per attempt.
 
+## Background jobs
+
+Work that may fail or take long runs outside the request, from the `jobs` table in PostgreSQL:
+add a task to `backend/src/enver/jobs/tasks.py`, queue it from a route with `queue.enqueue` (in the same
+transaction as the change that needs it), and periodic tasks go in its `SCHEDULE`. A failed job is
+retried five times with growing delays; `uv run enver jobs failed` lists the ones that gave up and
+`jobs retry --id N` queues one again. Vercel functions do not run between requests: jobs start right
+after the request that queued them, and `.github/workflows/jobs-tick.yml` runs periodic tasks and retries every 10
+minutes (on Vercel Pro, a Cron Job on `/api/jobs/tick` can do it every minute).
+Locally, `make dev` runs them in the API process.
+
 ## Deploy
 
 Pushing to `main` deploys; the CI must pass first. These one-time steps connect the services.
@@ -139,6 +150,10 @@ None of them is needed to develop locally.
 **Database (Neon).** Create a project at https://console.neon.tech in an EU region (Frankfurt,
 `aws-eu-central-1`). Copy two connection strings from "Connect": the **direct** one, and the
 **pooled** one (host with `-pooler`).
+
+**Background jobs.** Generate a secret (`python3 -c "import secrets; print(secrets.token_urlsafe(32))"`) and set it as
+`ENVER_CRON_SECRET` on the API's platform (or `CRON_SECRET`, the name Vercel Cron reads) and as the repository secret `CRON_SECRET` in GitHub; add the repository
+variable `API_URL` with the address that serves `/api`. `jobs-tick.yml` then runs every 10 minutes.
 
 **Logfire.** Its main purpose here is to let a coding agent see what production is doing: the
 API traces every request and the visor reports the browser's errors, and the agent reads them

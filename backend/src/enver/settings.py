@@ -35,6 +35,14 @@ class Settings(BaseSettings):
     #: Apply pending migrations when the API starts. On by default where the platform has no
     #: pre-deploy step (not this target: the deploy workflow runs them before Vercel deploys).
     migrate_on_start: bool = False
+    #: Run background jobs inside the API process (jobs/queue.py, `run_forever`). Off here: Vercel
+    #: functions do not live between requests, so a scheduler calls /api/jobs/tick instead.
+    jobs_in_process: bool = False
+    #: What a scheduler sends to /api/jobs/tick as `Authorization: Bearer …`; Vercel Cron reads the
+    #: variable CRON_SECRET. Empty: the tick is off.
+    cron_secret: str = Field(
+        default="", validation_alias=AliasChoices(f"{PREFIX}CRON_SECRET", "CRON_SECRET")
+    )
     #: The visor's origins, comma-separated (`https://my-app.vercel.app`). Only browsers that do not
     #: send `Sec-Fetch-Site` (from before 2023) need them: see `auth/deps.py`, `check_same_origin`.
     auth_public_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
