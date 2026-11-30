@@ -1,11 +1,66 @@
 // Typed client for the API. `schema.d.ts` is generated from backend/openapi.json (`make types`):
 // never edit it by hand, and regenerate it whenever an API route or model changes.
-import createClient from 'openapi-fetch'
+import { MutationCache, QueryClient } from '@tanstack/react-query'
+import createFetchClient from 'openapi-fetch'
+import createQueryClient from 'openapi-react-query'
 
+import { toast } from '../ui/toast'
 import type { components, paths } from './schema'
 
 // Same origin everywhere: in development Vite proxies /api to the local API, and in production
 // Vercel routes /api to the API (vercel.json). No CORS, no API URL in the bundle.
-export const api = createClient<paths>()
+export const api = createFetchClient<paths>()
 
-export type Message = components['schemas']['Message']
+/**
+ * The same client as React hooks (TanStack Query), typed from the schema:
+ *
+ *   const tasks = $api.useQuery('get', '/api/tasks')
+ *   const save = $api.useMutation('post', '/api/tasks')
+ *   save.mutate({ body: { title } })
+ */
+export const $api = createQueryClient(api)
+
+/**
+ * One cache for the app. Every successful change refetches what is on screen: the areas feed
+ * each other (a meal changes the shopping list, a workout changes today), and the data is small,
+ * so "refetch everything visible" is simpler and safer than tracking who depends on whom.
+ * A failed change says so once, here, instead of in every form.
+ */
+export const queryClient: QueryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: 15_000, retry: 1 } },
+  mutationCache: new MutationCache({
+    onSuccess: () => queryClient.invalidateQueries(),
+    onError: () => toast('No se ha podido guardar. Inténtalo de nuevo.'),
+  }),
+})
+
+// The API's models, by the names the backend gives them.
+type Schemas = components['schemas']
+export type User = Schemas['User']
+export type Profile = Schemas['Profile']
+export type Today = Schemas['Today']
+export type Task = Schemas['Task']
+export type TaskInput = Schemas['TaskInput']
+export type Event = Schemas['Event']
+export type EventInput = Schemas['EventInput']
+export type Habit = Schemas['Habit']
+export type Routine = Schemas['Routine']
+export type RoutineInput = Schemas['RoutineInput']
+export type Exercise = Schemas['Exercise']
+export type Workout = Schemas['Workout']
+export type WorkoutInput = Schemas['WorkoutInput']
+export type Measurement = Schemas['Measurement']
+export type Recipe = Schemas['Recipe']
+export type RecipeInput = Schemas['RecipeInput']
+export type Ingredient = Schemas['Ingredient']
+export type Meal = Schemas['Meal']
+export type MealInput = Schemas['MealInput']
+export type PantryItem = Schemas['PantryItem']
+export type ShoppingList = Schemas['ShoppingList']
+export type ShoppingLine = Schemas['ShoppingLine']
+export type Account = Schemas['Account']
+export type AccountInput = Schemas['AccountInput']
+export type Category = Schemas['Category']
+export type Transaction = Schemas['Transaction']
+export type TransactionInput = Schemas['TransactionInput']
+export type FinanceSummary = Schemas['FinanceSummary']

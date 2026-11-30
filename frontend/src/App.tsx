@@ -1,43 +1,26 @@
-import { useEffect, useState } from 'react'
+// The screens and their URLs. Each area is one screen with tabs (`?v=…`); see app/areas.ts.
+import { Navigate, Route, Routes } from 'react-router'
 
-import { api, type Message } from './api/client'
-import { formatDate } from './lib/format'
-
-type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; messages: Message[] }
+import { Shell } from './app/Shell'
+import { AgendaPage } from './features/agenda/AgendaPage'
+import { FinancePage } from './features/finance/FinancePage'
+import { MealsPage } from './features/meals/MealsPage'
+import { SettingsPage } from './features/settings/SettingsPage'
+import { TodayPage } from './features/today/TodayPage'
+import { TrainingPage } from './features/training/TrainingPage'
 
 export function App() {
-  const [state, setState] = useState<State>({ status: 'loading' })
-
-  useEffect(() => {
-    let active = true
-    api
-      .GET('/api/messages')
-      .then(({ data }) => {
-        if (active) setState(data ? { status: 'ready', messages: data } : { status: 'error' })
-      })
-      .catch(() => {
-        if (active) setState({ status: 'error' })
-      })
-    return () => {
-      active = false
-    }
-  }, [])
-
   return (
-    <main>
-      <h1>{document.title}</h1>
-      {state.status === 'loading' && <p>Loading…</p>}
-      {state.status === 'error' && <p role="alert">The API is not responding. Try again later.</p>}
-      {state.status === 'ready' && (
-        <ul aria-label="Messages">
-          {state.messages.map((message) => (
-            <li key={message.id}>
-              {message.text}{' '}
-              <time dateTime={message.created_at}>{formatDate(message.created_at)}</time>
-            </li>
-          ))}
-        </ul>
-      )}
-    </main>
+    <Routes>
+      <Route element={<Shell />}>
+        <Route index element={<TodayPage />} />
+        <Route path="agenda" element={<AgendaPage />} />
+        <Route path="deporte" element={<TrainingPage />} />
+        <Route path="comida" element={<MealsPage />} />
+        <Route path="dinero" element={<FinancePage />} />
+        <Route path="ajustes" element={<SettingsPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
   )
 }

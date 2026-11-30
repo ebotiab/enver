@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  addDays,
+  addMonths,
+  formatLongDay,
+  formatMonth,
+  formatRelativeDay,
+  formatTime,
+  formatWeek,
+  isoWeekday,
+  mondayOf,
+  weekDays,
+} from './dates'
+
+describe('dates', () => {
+  it('adds days across months, years and clock changes', () => {
+    expect(addDays('2026-11-30', 1)).toBe('2026-12-01')
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
+    // Europe changes its clocks on the last Sunday of March and October.
+    expect(addDays('2026-03-28', 1)).toBe('2026-03-29')
+    expect(addDays('2026-10-25', 1)).toBe('2026-10-26')
+    expect(addDays('2026-03-01', -1)).toBe('2026-02-28')
+  })
+
+  it('names weekdays the ISO way, Monday first', () => {
+    expect(isoWeekday('2026-11-30')).toBe(1)
+    expect(isoWeekday('2026-12-06')).toBe(7)
+    expect(mondayOf('2026-12-06')).toBe('2026-11-30')
+    expect(mondayOf('2026-11-30')).toBe('2026-11-30')
+    expect(weekDays('2026-11-30').at(-1)).toBe('2026-12-06')
+  })
+
+  it('moves between months', () => {
+    expect(addMonths('2026-12', 1)).toBe('2027-01')
+    expect(addMonths('2026-01', -1)).toBe('2025-12')
+  })
+
+  it('writes days the way people say them in Spanish', () => {
+    expect(formatLongDay('2026-11-30')).toBe('Lunes, 30 de noviembre')
+    expect(formatMonth('2026-11')).toBe('Noviembre de 2026')
+    expect(formatWeek('2026-11-30')).toBe('Semana del 30 nov al 6 dic')
+    expect(formatTime('14:05:00')).toBe('14:05')
+  })
+
+  it('says today, tomorrow and yesterday', () => {
+    expect(formatRelativeDay('2026-11-30', '2026-11-30')).toBe('Hoy')
+    expect(formatRelativeDay('2026-12-01', '2026-11-30')).toBe('Mañana')
+    expect(formatRelativeDay('2026-11-29', '2026-11-30')).toBe('Ayer')
+    expect(formatRelativeDay('2026-12-04', '2026-11-30')).toBe('vie 4 dic')
+  })
+})

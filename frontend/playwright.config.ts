@@ -31,7 +31,14 @@ export default defineConfig({
   workers: process.env.CI ? undefined : Number(process.env.E2E_WORKERS ?? 2),
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
-  use: { baseURL, trace: 'retain-on-failure', screenshot: 'only-on-failure' },
+  use: {
+    baseURL,
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+    // The visor is in Spanish and shows local dates: the tests run where its first user lives.
+    locale: 'es-ES',
+    timezoneId: 'Europe/Madrid',
+  },
   webServer: {
     command: `npm run dev -- --port ${port} --strictPort --host 127.0.0.1`,
     url: baseURL,

@@ -1,0 +1,207 @@
+// Settings: who you are, your copy of the data, and how other programs reach your account.
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+
+import { $api, api, type Profile } from '../../api/client'
+import { useProfile, useSession } from '../../app/session'
+import { today } from '../../lib/dates'
+import { formatNumber, parseNumber } from '../../lib/money'
+import { Button } from '../../ui/Button'
+import { CheckField, FormActions, TextField } from '../../ui/Field'
+import { LoadError, Loading, PageHeader, Panel, Section } from '../../ui/Page'
+import { toast } from '../../ui/toast'
+
+export function SettingsPage() {
+  const profile = useProfile()
+  const { user, signOut } = useSession()
+
+  return (
+    <div className="max-w-2xl">
+      <PageHeader title="Ajustes" subtitle={user.email} />
+      <Section title="Tu perfil">
+        {profile.isPending ? (
+          <Loading />
+        ) : profile.isError ? (
+          <LoadError retry={() => void profile.refetch()} />
+        ) : (
+          <ProfileForm profile={profile.data} />
+        )}
+      </Section>
+      <Backup />
+      <Section title="Otros programas">
+        <Panel className="grid gap-2 px-4 py-4 text-ink-soft">
+          <p>
+            Un asistente o un script puede leer y anotar en tu cuenta con una clave de API. Se crea
+            desde la terminal del servidor y se puede revocar cuando quieras:
+          </p>
+          <code className="overflow-x-auto rounded-lg bg-paper px-3 py-2 text-sm text-ink">
+            enver api-keys create --email {user.email} --name asistente
+          </code>
+          <p>
+            La referencia de la API está en <code className="text-ink">/api/docs</code>.
+          </p>
+        </Panel>
+      </Section>
+      <Section title="Sesión">
+        <Button variant="outline" onClick={signOut}>
+          Cerrar sesión
+        </Button>
+      </Section>
+    </div>
+  )
+}
+
+function ProfileForm({ profile }: { profile: Profile }) {
+  const [name, setName] = useState(profile.display_name)
+  const [height, setHeight] = useState(
+    profile.height_cm == null ? '' : formatNumber(profile.height_cm),
+  )
+  const [target, setTarget] = useState(
+    profile.target_weight_kg == null ? '' : formatNumber(profile.target_weight_kg),
+  )
+  const [currency, setCurrency] = useState(profile.currency)
+  const save = $api.useMutation('put', '/api/profile')
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    save.mutate(
+      {
+        body: {
+          display_name: name,
+          timezone: profile.timezone,
+          currency: currency.toUpperCase(),
+          height_cm: parseNumber(height),
+          target_weight_kg: parseNumber(target),
+        },
+      },
+      { onSuccess: () => toast('Perfil guardado.') },
+    )
+  }
+
+  return (
+    <form onSubmit={submit} className="grid gap-4">
+      <TextField
+        label="Cómo te llamas"
+        maxLength={80}
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
+      <div className="grid grid-cols-3 gap-3">
+        <TextField
+          label="Altura"
+          hint="cm"
+          inputMode="decimal"
+          value={height}
+          onChange={(event) => setHeight(event.target.value)}
+        />
+        <TextField
+          label="Peso objetivo"
+          hint="kg"
+          inputMode="decimal"
+          value={target}
+          onChange={(event) => setTarget(event.target.value)}
+        />
+        <TextField
+          label="Moneda"
+          pattern="[A-Za-z]{3}"
+          maxLength={3}
+          required
+          value={currency}
+          onChange={(event) => setCurrency(event.target.value)}
+        />
+      </div>
+      <p className="text-sm text-ink-soft">
+        Zona horaria: {profile.timezone ?? 'la de este navegador'}. Con ella se decide qué día es
+        hoy.
+      </p>
+      <FormActions>
+        <Button type="submit" disabled={save.isPending}>
+          Guardar perfil
+        </Button>
+      </FormActions>
+    </form>
+  )
+}
+
+/** Your data is yours: download all of it as one file, or load a file into this account. */
+function Backup() {
+  const file = useRef<HTMLInputElement>(null)
+  const [replace, setReplace] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const importBackup = $api.useMutation('post', '/api/import')
+
+  async function download() {
+    setBusy(true)
+    const { data } = await api.GET('/api/export')
+    setBusy(false)
+    if (!data) {
+      toast('No se ha podido descargar la copia.')
+      return
+    }
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+    )
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `enver-${today()}.json`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
+  async function upload(event: ChangeEvent<HTMLInputElement>) {
+    const chosen = event.target.files?.[0]
+    event.target.value = ''
+    if (!chosen) return
+    let body
+    try {
+      body = JSON.parse(await chosen.text())
+    } catch {
+      toast('Ese archivo no es una copia de Enver.')
+      return
+    }
+    importBackup.mutate(
+      { body, params: { query: { replace } } },
+      {
+        onSuccess: () => toast('Copia cargada.'),
+        onError: () =>
+          toast('Ese archivo no es una copia de Enver válida. No se ha cambiado nada.'),
+      },
+    )
+  }
+
+  return (
+    <Section title="Tus datos">
+      <Panel className="grid gap-4 px-4 py-4">
+        <p className="text-ink-soft">
+          Todo lo que has apuntado cabe en un archivo. Sirve como copia de seguridad y para llevar
+          tu cuenta a otra instalación de Enver.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" disabled={busy} onClick={() => void download()}>
+            Descargar una copia
+          </Button>
+          <Button
+            variant="outline"
+            disabled={importBackup.isPending}
+            onClick={() => file.current?.click()}
+          >
+            Cargar una copia…
+          </Button>
+          <input
+            ref={file}
+            type="file"
+            accept="application/json,.json"
+            aria-label="Archivo de copia"
+            className="hidden"
+            onChange={(event) => void upload(event)}
+          />
+        </div>
+        <CheckField
+          label="Vaciar la cuenta antes de cargar"
+          hint="Sin marcar, la copia se añade a lo que ya tienes."
+          checked={replace}
+          onChange={(event) => setReplace(event.target.checked)}
+        />
+      </Panel>
+    </Section>
+  )
+}

@@ -80,15 +80,35 @@ Single checks while working: `cd backend && uv run pytest tests/test_api.py -k h
   Playwright test (mocking `/api`); plain logic a unit test next to it. Before finishing a
   backend change, `make coverage` lists the lines of the files you touched that no test runs: cover
   the ones that carry a rule or an error case.
-- **Growing the visor.** `App.tsx` composes the page; each screen or reusable piece goes in its own
-  file under `src/` (e.g. `src/messages/MessageList.tsx`), plain logic in `src/lib/` with its
-  Vitest test. Data comes only through the typed `api` client, fetched in the component that shows
-  it (the `useEffect` pattern in `App.tsx`, cancelled on unmount) and typed from `schema.d.ts`,
-  never redeclared. Add a library only when the visor needs it, in its own pull request: a router
-  (React Router) once there are several pages with their own URLs, TanStack Query once several
-  components share or refresh the same data, a form library once forms need more validation than
-  the browser's. Style components with Tailwind utility classes in `className`; `src/index.css` only holds
-  the theme and the base look of plain elements. For ready components, shadcn/ui (its CLI) in its own pull request.
+- **The visor.** In Spanish (`lang="es"`): every word a person reads is Spanish, sentence case,
+  plain verbs; code, comments and tests are English. How it is built:
+  - *Screens.* One screen per area in `src/features/<area>/<Area>Page.tsx`, registered in `App.tsx`
+    and in `src/app/areas.ts`. A screen's views are tabs kept in the URL (`useView`, `?v=…`).
+    Forms open in a `Sheet` and live in their own file (`TaskForm.tsx`), so `QuickAdd` and other
+    screens can reuse them. Split a file that grows past ~400 lines.
+  - *Data.* Only through the typed client in `src/api/client.ts`: `$api.useQuery('get', '/api/…')`
+    and `$api.useMutation('put', '/api/…/{id}')` (TanStack Query through `openapi-react-query`).
+    Types come from `schema.d.ts` (re-exported by name from `client.ts`), never redeclared. Every
+    successful change refetches what is on screen and a failed one shows a toast: both happen in
+    `client.ts`, so a form only calls `mutate(…, { onSuccess: onDone })`. Every screen handles
+    loading, failure and "nothing yet" with `Loading`, `LoadError` and `Empty` (`src/ui/Page.tsx`).
+  - *Look.* The theme is in `src/index.css` (read its header): each area has a colour that always
+    means that area, exposed as `--accent`; set it with `style={accent('meals')}`
+    (`src/app/areas.ts`) and use `bg-accent`, `text-accent`, `border-accent`, `bg-accent-soft`.
+    Other colours are the tokens `paper`, `surface`, `ink`, `ink-soft`, `ink-faint`, `line`,
+    `danger`: never a raw colour or a Tailwind palette colour, so dark mode keeps working.
+    Surfaces are flat (`Panel`: a border, no shadow); headings use `font-display`. Build screens
+    from `src/ui/` (`Button`, `Sheet`, `Field`, `Tick`, `Tabs`, `Page`, `Meter`, `LineChart`,
+    `DeleteButton`) and add a primitive there when two screens need the same thing. Phone first:
+    every screen works at 375 px wide, with touch targets of at least 40 px.
+  - *Dates and money.* A day is the string `YYYY-MM-DD` and money an integer of cents; format and
+    parse them only with `src/lib/dates.ts` and `src/lib/money.ts`.
+  - *Tests.* Plain logic goes in a `.ts` file with a Vitest test next to it (never name two files
+    that differ only in case: macOS cannot tell them apart). Every visible behaviour gets a
+    Playwright test in `e2e/<area>.spec.ts` that starts from `mockApi` (`e2e/api.ts`) and finds
+    things the way a person does (`getByRole`, `getByLabel`), on desktop and phone.
+  - *Libraries.* React Router, TanStack Query and lucide-react (icons) are in. Add another only
+    when the visor needs it, in its own pull request; charts are plain SVG (`LineChart`).
 - **SQL, no ORM.** Queries are plain SQL run with asyncpg, with `$1` parameters (never string
   formatting: ruff's `S608` rejects it), next to the code that uses them; rows become Pydantic models right there. Write the
   SQL yourself and do not add an ORM or a query builder: explicit SQL is easier to review and test.

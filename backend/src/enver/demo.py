@@ -190,7 +190,7 @@ def demo_backup(today: dt.date | None = None) -> Backup:
     routines = [
         {
             "id": 1,
-            "name": "Fuerza · tren superior",
+            "name": "Fuerza de tren superior",
             "weekdays": [1, 4],
             "target_minutes": 45,
             "position": 0,
@@ -236,7 +236,7 @@ def demo_backup(today: dt.date | None = None) -> Backup:
         },
         {
             "id": 2,
-            "name": "Fuerza · pierna",
+            "name": "Fuerza de pierna",
             "weekdays": [2, 5],
             "target_minutes": 45,
             "position": 1,
@@ -283,7 +283,7 @@ def demo_backup(today: dt.date | None = None) -> Backup:
                 {
                     "routine_id": 1,
                     "day": date,
-                    "title": "Fuerza · tren superior",
+                    "title": "Fuerza de tren superior",
                     "minutes": rng.randint(40, 52),
                     "effort": rng.randint(6, 9),
                 }

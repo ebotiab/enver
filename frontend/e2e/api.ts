@@ -1,0 +1,107 @@
+// What every browser test starts from: a signed-in person, a fixed "now", and an API answered by
+// the test itself. The tests check the visor; the API's own rules are pytest's job.
+//
+//   const api = await mockApi(page, { 'GET /api/tasks': [task] })
+//   await page.goto('/agenda?v=tareas')
+//   …
+//   expect(api.sent('POST /api/tasks')).toEqual([{ title: 'Nueva', … }])
+import type { Page, Route } from '@playwright/test'
+
+/** The day every test runs on: Monday 30 November 2026, 10:00 in Madrid. */
+export const TODAY = '2026-11-30'
+export const NOW = new Date('2026-11-30T10:00:00+01:00')
+
+export const user = { id: 1, email: 'ada@example.com', is_admin: false }
+
+export const profile = {
+  email: user.email,
+  display_name: 'Ada',
+  timezone: 'Europe/Madrid',
+  currency: 'EUR',
+  height_cm: 170,
+  target_weight_kg: 68,
+}
+
+/** An empty day: override the parts a test cares about. */
+export const emptyToday = {
+  date: TODAY,
+  display_name: 'Ada',
+  events: [],
+  tasks: [],
+  open_task_count: 0,
+  habits: [],
+  meals: [],
+  routines: [],
+  other_workouts: [],
+  weight: null,
+  spending: { month: '2026-11', spent_cents: 0, budget_cents: null },
+}
+
+export const emptySummary = {
+  assets_cents: 0,
+  debts_cents: 0,
+  net_worth_cents: 0,
+  history: [],
+  spending: {
+    month: '2026-11',
+    spent_cents: 0,
+    income_cents: 0,
+    budget_cents: null,
+    by_category: [],
+  },
+}
+
+type Answer = unknown | ((route: Route) => unknown)
+
+/** Answers by `METHOD /path` (no query string); `*` in a path matches one segment. */
+type Answers = Record<string, Answer>
+
+const DEFAULTS: Answers = {
+  'GET /api/auth/me': user,
+  'GET /api/profile': profile,
+  'GET /api/today': emptyToday,
+  'GET /api/finance/summary': emptySummary,
+  'GET /api/shopping/*': { week_start: TODAY, lines: [], extras: [] },
+  'GET /api/export': { format: 'enver', version: 1 },
+}
+
+function matches(pattern: string, key: string): boolean {
+  if (!pattern.includes('*')) return pattern === key
+  const expression = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]+')
+  return new RegExp(`^${expression}$`).test(key)
+}
+
+export async function mockApi(page: Page, answers: Answers = {}) {
+  const all = { ...DEFAULTS, ...answers }
+  const calls: { key: string; body: unknown }[] = []
+  await page.clock.setFixedTime(NOW)
+  await page.route('**/api/**', async (route) => {
+    const request = route.request()
+    const key = `${request.method()} ${new URL(request.url()).pathname}`
+    const body: unknown = request.postDataJSON()
+    calls.push({ key, body })
+    // The most specific answer wins: an exact path before a pattern.
+    const found =
+      Object.keys(all).find((pattern) => pattern === key) ??
+      Object.keys(all).find((pattern) => matches(pattern, key))
+    if (found) {
+      const answer = all[found]
+      const json =
+        typeof answer === 'function' ? await (answer as (r: Route) => unknown)(route) : answer
+      return route.fulfill({ json })
+    }
+    // Anything not listed: an empty list for a read, "done" for a change that echoes its body.
+    if (request.method() === 'GET') return route.fulfill({ json: [] })
+    if (request.method() === 'DELETE') return route.fulfill({ status: 204 })
+    return route.fulfill({ json: { id: 999, ...(body as object) } })
+  })
+  return {
+    /** The bodies sent to `METHOD /path` (with `*` for one segment), in order. */
+    sent: (pattern: string) =>
+      calls.filter((call) => matches(pattern, call.key)).map((call) => call.body),
+    /** Change an answer mid-test, e.g. what a list returns after a save. */
+    answer: (key: string, answer: Answer) => {
+      all[key] = answer
+    },
+  }
+}

@@ -1,12 +1,13 @@
 // The visor's sign-in gate. It asks /api/auth/me who is signed in and shows the form until someone
 // is. The session is an HttpOnly cookie that the browser sends with every /api request by itself:
 // no token ever reaches this code, so a script injected into the page cannot steal it.
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 
-import { api } from './api/client'
-import type { components } from './api/schema'
-
-type User = components['schemas']['User']
+import { api, queryClient, type User } from './api/client'
+import { SessionContext } from './app/session'
+import { Wordmark } from './app/Wordmark'
+import { Button } from './ui/Button'
+import { TextField } from './ui/Field'
 
 type State =
   | { status: 'loading' }
@@ -14,7 +15,7 @@ type State =
   | { status: 'signed-out' }
   | { status: 'signed-in'; user: User }
 
-const UNAVAILABLE = 'The API is not responding. Try again later.'
+const UNAVAILABLE = 'El servidor no responde. Inténtalo más tarde.'
 
 export function RequireSignIn({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ status: 'loading' })
@@ -36,33 +37,33 @@ export function RequireSignIn({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  function signOut() {
-    api
-      .POST('/api/auth/logout')
-      .then(() => setState({ status: 'signed-out' }))
-      .catch(() => setState({ status: 'signed-out' }))
-  }
+  const user = state.status === 'signed-in' ? state.user : null
+  const session = useMemo(() => {
+    if (!user) return null
+    const signedOut = () => {
+      // Nothing of this person stays in memory for whoever uses the browser next.
+      queryClient.clear()
+      setState({ status: 'signed-out' })
+    }
+    return {
+      user,
+      signOut: () => {
+        api.POST('/api/auth/logout').then(signedOut).catch(signedOut)
+      },
+    }
+  }, [user])
 
-  if (state.status === 'signed-in') {
-    return (
-      <>
-        <header>
-          Signed in as {state.user.email}
-          <button type="button" onClick={signOut}>
-            Sign out
-          </button>
-        </header>
-        {children}
-      </>
-    )
-  }
+  if (session) return <SessionContext value={session}>{children}</SessionContext>
   return (
-    <main>
-      <h1>{document.title}</h1>
-      {state.status === 'loading' && <p>Loading…</p>}
+    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-6 py-10">
+      <h1 className="mb-1">
+        <Wordmark />
+      </h1>
+      <p className="mb-8 text-ink-soft">Tu día, tu deporte, tu comida y tu dinero.</p>
+      {state.status === 'loading' && <p className="text-ink-faint">Cargando…</p>}
       {state.status === 'error' && <p role="alert">{UNAVAILABLE}</p>}
       {state.status === 'signed-out' && (
-        <SignInForm onSignedIn={(user) => setState({ status: 'signed-in', user })} />
+        <SignInForm onSignedIn={(signedIn) => setState({ status: 'signed-in', user: signedIn })} />
       )}
     </main>
   )
@@ -70,8 +71,8 @@ export function RequireSignIn({ children }: { children: ReactNode }) {
 
 // What the form says for each refusal of POST /api/auth/login.
 const PROBLEMS: Record<number, string> = {
-  401: 'Wrong email or password.',
-  429: 'Too many attempts. Try again in a minute.',
+  401: 'El correo o la contraseña no son correctos.',
+  429: 'Demasiados intentos. Espera un minuto.',
 }
 
 function SignInForm({ onSignedIn }: { onSignedIn: (user: User) => void }) {
@@ -97,31 +98,31 @@ function SignInForm({ onSignedIn }: { onSignedIn: (user: User) => void }) {
   }
 
   return (
-    <form aria-label="Sign in" onSubmit={submit}>
-      <label>
-        Email
-        <input
-          type="email"
-          autoComplete="username"
-          required
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-        />
-      </label>
-      <label>
-        Password
-        <input
-          type="password"
-          autoComplete="current-password"
-          required
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-        />
-      </label>
-      {problem && <p role="alert">{problem}</p>}
-      <button type="submit" disabled={busy}>
-        Sign in
-      </button>
+    <form aria-label="Iniciar sesión" onSubmit={submit} className="grid gap-4">
+      <TextField
+        label="Correo"
+        type="email"
+        autoComplete="username"
+        required
+        value={email}
+        onChange={(event) => setEmail(event.target.value)}
+      />
+      <TextField
+        label="Contraseña"
+        type="password"
+        autoComplete="current-password"
+        required
+        value={password}
+        onChange={(event) => setPassword(event.target.value)}
+      />
+      {problem && (
+        <p role="alert" className="text-sm text-danger">
+          {problem}
+        </p>
+      )}
+      <Button type="submit" disabled={busy}>
+        Entrar
+      </Button>
     </form>
   )
 }
