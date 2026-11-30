@@ -18,8 +18,16 @@ cloud session the script exits at once; inside one it gets the checkout to the p
 | Your npm | npm is updated to 11.x, which `frontend/.npmrc` needs |
 | `make setup` by hand | `make setup` run by the script: dependencies, databases, migrations, API types |
 
-The script prints one line with the result. If it says "NOT fully ready", it lists what failed
-and keeps the full log in `/tmp/enver-cloud-setup.log`: fixing that comes before the task.
+The session does not wait for all of that. The hook takes under a second: it sets the variables
+the session needs, prints one line saying what this environment gives access to (your account
+through `ENVER_URL`, production through Logfire) and leaves PostgreSQL and `make setup` running
+in the background, about half a minute. The agent can read the task, the code or your account
+meanwhile; before its first `make` or test it runs `bash scripts/cloud-setup.sh --wait`, which
+waits for that part and prints its result. If the result says "NOT fully ready", it lists what
+failed and keeps the full log in `/tmp/enver-cloud-setup.log`: fixing that comes before the task.
+
+The rest of the time "Initialize session" takes (starting the container, cloning the
+repository) is the platform's and does not depend on this repository.
 
 ## What a cloud session does not have
 
