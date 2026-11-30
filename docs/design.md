@@ -75,6 +75,9 @@ a manual to be used.
   last.
 - Without planned income for a month, that month's budget is unknown, never zero: income
   already collected is not taken for a plan.
+- The year shows, month by month, the same figures as each month's summary. A month without
+  movements has no real figures and one with nothing planned no planned ones: they stay empty,
+  never zero.
 - The pantry is subtracted from the shopping list only when the unit matches: no conversion is
   guessed. A portion marked as prepared adds nothing to the list. Covered lines stay visible.
 - Routines are independent: each is planned, paused and logged on its own. Pausing one (an

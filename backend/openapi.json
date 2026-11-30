@@ -3867,6 +3867,68 @@
         }
       }
     },
+    "/api/finance/year": {
+      "get": {
+        "tags": [
+          "plan"
+        ],
+        "summary": "Finance Year",
+        "description": "The twelve months of a year: planned income and fixed expenses against what movements say.\n\nEach figure is the one the month's summary gives; a month without movements has no real\nfigures (null), and one where nothing is planned has no planned ones.",
+        "operationId": "finance_year_api_finance_year_get",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9998,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: this year.",
+              "title": "Year"
+            },
+            "description": "Default: this year."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YearSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/notes": {
       "get": {
         "tags": [
@@ -7641,6 +7703,149 @@
           "title"
         ],
         "title": "WorkoutInput"
+      },
+      "YearFigures": {
+        "properties": {
+          "spent_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spent Cents"
+          },
+          "income_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Cents"
+          },
+          "planned_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Cents"
+          },
+          "planned_income_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Income Cents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "spent_cents",
+          "income_cents",
+          "planned_cents",
+          "planned_income_cents"
+        ],
+        "title": "YearFigures",
+        "description": "Planned against real. A null is \"nothing to say\", never a zero."
+      },
+      "YearMonth": {
+        "properties": {
+          "spent_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spent Cents"
+          },
+          "income_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Income Cents"
+          },
+          "planned_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Cents"
+          },
+          "planned_income_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Income Cents"
+          },
+          "month": {
+            "type": "string",
+            "title": "Month"
+          }
+        },
+        "type": "object",
+        "required": [
+          "spent_cents",
+          "income_cents",
+          "planned_cents",
+          "planned_income_cents",
+          "month"
+        ],
+        "title": "YearMonth"
+      },
+      "YearSummary": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/YearMonth"
+            },
+            "type": "array",
+            "title": "Months"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/YearFigures"
+          }
+        },
+        "type": "object",
+        "required": [
+          "year",
+          "months",
+          "totals"
+        ],
+        "title": "YearSummary"
       },
       "enver__api__backup__ImportResult": {
         "properties": {
