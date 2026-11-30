@@ -140,7 +140,11 @@ None of them is needed to develop locally.
 `aws-eu-central-1`). Copy two connection strings from "Connect": the **direct** one, and the
 **pooled** one (host with `-pooler`).
 
-**Logfire.** Create a project at https://logfire.pydantic.dev. Create a **write token** (Settings →
+**Logfire.** Its main purpose here is to let a coding agent see what production is doing: the
+API traces every request and the visor reports the browser's errors, and the agent reads them
+through the Logfire MCP server (`.mcp.json`, EU region by default; set `LOGFIRE_MCP_URL` for
+another) with the `look-at-production` skill. Create a project at https://logfire.pydantic.dev
+in the region you want your traces kept in (it cannot be moved later). Create a **write token** (Settings →
 Write tokens) for the API's `LOGFIRE_TOKEN`, and a **read token** (Settings → Read tokens) for
 `enver obs status`: save it in `~/.config/enver/logfire-read-token` or export it as `LOGFIRE_READ_TOKEN`. For browser errors,
 create a frontend application in the project (Frontend → Applications) and set the two values it generates in Vercel:

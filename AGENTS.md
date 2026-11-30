@@ -35,6 +35,11 @@ commits or issues: tests and the demo use made-up data), and **every row belongs
   in; `make dev` serves it. After changing a screen, look at it on a phone-sized and a wide
   viewport, in light and dark. `make screenshots` retakes the pictures in `docs/` (with
   `make dev` running): run it when a change is visible in them.
+- **Seeing production.** Logfire is here mainly for you: the API traces every request and the
+  visor reports the browser's errors, so that you can see what production is doing instead of
+  guessing. The Logfire MCP server is declared in `.mcp.json`; the `look-at-production` skill
+  says what to ask it and the rules. Use it when the owner reports a problem, after a merge,
+  and before changing something production depends on.
 - **Real data stays out.** The owner's data lives only in their database. Never copy it into the
   repository, a test, an issue or a commit message, and use the demo account to try things. To
   read or write the owner's account on their behalf, use the API with a key they give you
@@ -68,6 +73,9 @@ what it does. What changes for you there:
   skill. You never get, ask for or use a connection to the production database: the API is the
   only way in, for you and for everyone. Without `ENVER_URL`, work with `make demo` and say that
   the task needs the owner's access.
+- **Production, through Logfire.** If the owner has given this environment access, the Logfire
+  MCP tools work here too (`look-at-production`). After merging, use them to confirm that the
+  new commit is live and clean; without them, `$ENVER_URL/api/healthz` says which commit is up.
 - What you read from the owner's account stays in the conversation: never in the repository, a
   commit, a pull request or an issue. You have no private notes of the owner; before planning
   something personal (meals, training), read their preferences in `GET /api/profile` if it has
@@ -118,12 +126,14 @@ through: they can raise the level.
   - `src/**/*.test.ts`: unit tests (Vitest). `e2e/`: browser tests (Playwright); they answer `/api` themselves through `e2e/api.ts` (`mockApi`).
 - `docs/`: `design.md` (goals, decisions and the rules the code keeps), `agents-api.md` (using the API from a script or an agent), `cloud-sessions.md` (working from a cloud session), `tour.md` and `screenshots/` (the app with made-up data).
 - `.claude/settings.json`: the `SessionStart` hook that prepares a cloud session (`scripts/cloud-setup.sh`); it does nothing on a laptop.
+- `.mcp.json`: the Logfire MCP server, for looking at production (EU region by default; `LOGFIRE_MCP_URL` points it at another).
 - `Makefile`: one target per task (below). `scripts/`: what the Makefile runs (`doctor.sh`, `steps.sh`, `db-name.sh`).
 - `docker-compose.yml`: the local PostgreSQL 18 on port 5434, one Compose project (`enver`) shared by every checkout of the repository.
 - `.github/workflows/ci.yml`: the CI; `.github/scripts/what-changed.sh` decides which half a pull request can affect. `make check` audits the workflows with zizmor: keep `persist-credentials: false` on checkouts and pinned actions. Its `ty preview` job is informational: it never fails. `.github/dependabot.yml`: weekly grouped dependency updates.
 - `vercel.json`: one Vercel project with two services, the visor and the API (Python functions) under `/api`. `.github/workflows/deploy.yml`: migrates, then deploys production.
 - `.agents/skills/`: skills for agents (`.claude/skills` links here). The project's own procedures
-  (`change-the-api`, `add-a-screen`, `ship-a-change`, `use-the-api`) are directories; `fastapi`, `typer` and
+  (`change-the-api`, `add-a-screen`, `ship-a-change`, `use-the-api`, `look-at-production`) are
+  directories; `fastapi`, `typer` and
   `logfire-instrumentation` are links to the skills those libraries ship in `backend/.venv`, so they
   follow the installed version (`make setup` creates their targets, `make check` checks them). Never
   edit a linked skill. `.vscode/`: editor settings that match the checks.
