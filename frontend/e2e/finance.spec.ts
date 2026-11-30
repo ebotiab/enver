@@ -60,6 +60,9 @@ const summary = {
     ],
     planned: [],
     planned_cents: 0,
+    planned_income: [],
+    planned_income_cents: null,
+    available_cents: null,
   },
 }
 
@@ -110,6 +113,16 @@ const everything = {
   'GET /api/categories': categories,
   'GET /api/accounts': accounts,
   'GET /api/fixed-expenses': fixedExpenses,
+  'GET /api/planned-incomes': [
+    {
+      id: 3,
+      name: 'Paga extra de Navidad',
+      amount_cents: 120000,
+      frequency: 'yearly',
+      start_month: '2026-12',
+      end_month: null,
+    },
+  ],
 }
 
 test('shows what the month spent against its budget and says which category is over', async ({
@@ -400,17 +413,136 @@ test('shows the fixed expenses planned for the month apart from what was spent',
   const spent = page.getByText('Gastado', { exact: true }).locator('xpath=following-sibling::p[1]')
   await expect(spent).toHaveText(/^0,00\s€$/)
   const section = page.locator('section', { has: page.getByRole('heading', { name: 'Previsto' }) })
-  await expect(section.getByText(/No cuentan como gastado hasta que anotas/)).toBeVisible()
+  await expect(
+    section.getByText(/No cuentan como cobrado ni gastado hasta que anotas/),
+  ).toBeVisible()
   await expect(section.getByText(/^Gimnasio\s*Ocio\s*35,00\s€$/)).toBeVisible()
   await expect(section.getByText(/^Dominio web\s*Sin categoría · anual\s*15,00\s€$/)).toBeVisible()
-  await expect(section.getByText(/^Total previsto\s*50,00\s€$/)).toBeVisible()
+  await expect(section.getByText(/^Gastos fijos\s*50,00\s€$/)).toBeVisible()
 })
 
-test('a month with nothing planned shows no planned section', async ({ page }) => {
+test('without planned income the month budget is unknown, not zero', async ({ page }) => {
   await mockApi(page, { 'GET /api/finance/summary': summary, 'GET /api/categories': categories })
   await page.goto('/dinero')
-  await expect(page.getByRole('heading', { name: 'Por categoría' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Previsto' })).toHaveCount(0)
+  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Previsto' }) })
+  await expect(section.getByText(/^Ingresos previstos\s*Desconocido$/)).toBeVisible()
+  await expect(section.getByText(/^Queda tras los gastos fijos\s*Desconocido$/)).toBeVisible()
+  await expect(section.getByText(/lo que queda es desconocido, no cero/)).toBeVisible()
+  // Income collected (1.900 €) is shown on its own and is not taken for a plan.
+  await expect(page.getByText(/^Ingresos cobrados\s*1\.900,00\s€$/)).toBeVisible()
+  await expect(section.getByText(/^Gastos fijos\s*0,00\s€$/)).toBeVisible()
+  await section.getByRole('link', { name: 'Añádelos en Presupuesto' }).click()
+  await expect(page.getByRole('heading', { name: 'Ingresos previstos' })).toBeVisible()
+})
+
+test('shows planned income apart from income collected and what it leaves', async ({ page }) => {
+  await mockApi(page, {
+    'GET /api/finance/summary': {
+      ...summary,
+      spending: {
+        ...summary.spending,
+        planned: [
+          {
+            fixed_expense_id: 7,
+            name: 'Alquiler',
+            amount_cents: 85000,
+            category_id: null,
+            frequency: 'monthly',
+          },
+        ],
+        planned_cents: 85000,
+        planned_income: [
+          { planned_income_id: 3, name: 'Nómina', amount_cents: 235000, frequency: 'monthly' },
+          { planned_income_id: 4, name: 'Paga extra', amount_cents: 120000, frequency: 'yearly' },
+        ],
+        planned_income_cents: 355000,
+        available_cents: 270000,
+      },
+    },
+    'GET /api/categories': categories,
+  })
+  await page.goto('/dinero')
+  await expect(page.getByText(/^Ingresos cobrados\s*1\.900,00\s€$/)).toBeVisible()
+  const section = page.locator('section', { has: page.getByRole('heading', { name: 'Previsto' }) })
+  await expect(section.getByText(/^Ingresos previstos\s*3\.550,00\s€$/)).toBeVisible()
+  await expect(section.getByText(/^Gastos fijos\s*850,00\s€$/)).toBeVisible()
+  await expect(section.getByText(/^Queda tras los gastos fijos\s*2\.700,00\s€$/)).toBeVisible()
+  await expect(section.getByText(/^Nómina\s*Ingreso\s*\+2\.350,00\s€$/)).toBeVisible()
+  await expect(section.getByText(/^Paga extra\s*Ingreso · anual\s*\+1\.200,00\s€$/)).toBeVisible()
+  await expect(section.getByText(/lo que queda es desconocido/)).toHaveCount(0)
+})
+
+test('adds planned income in the budget and changes it to a one-off', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/categories': categories,
+    'GET /api/planned-incomes': [],
+  })
+  await page.goto('/dinero?v=presupuesto')
+  await expect(page.getByText('Todavía no tienes ingresos previstos.')).toBeVisible()
+  await page.getByRole('button', { name: 'Nuevo ingreso previsto' }).click()
+  let sheet = page.getByRole('dialog', { name: 'Nuevo ingreso previsto' })
+  await sheet.getByLabel('Nombre').fill('Nómina')
+  await sheet.getByLabel('Importe').fill('2.350')
+  await sheet.getByLabel('Primer mes').fill('2027-01')
+  await sheet.getByRole('button', { name: 'Añadir ingreso previsto' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('POST /api/planned-incomes')).toEqual([
+    {
+      name: 'Nómina',
+      amount_cents: 235000,
+      frequency: 'monthly',
+      start_month: '2027-01',
+      end_month: null,
+    },
+  ])
+
+  const bonus = {
+    id: 4,
+    name: 'Bonus',
+    amount_cents: 50000,
+    frequency: 'monthly',
+    start_month: '2027-03',
+    end_month: null,
+  }
+  api.answer('GET /api/planned-incomes', [bonus])
+  await page.reload()
+  await page.getByRole('button', { name: /Bonus.*Cada mes desde marzo de 2027.*500/ }).click()
+  sheet = page.getByRole('dialog', { name: 'Editar ingreso previsto' })
+  await sheet.getByLabel('Último mes').fill('2027-03')
+  await sheet.getByRole('button', { name: 'Guardar' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('PUT /api/planned-incomes/4')).toEqual([
+    {
+      name: 'Bonus',
+      amount_cents: 50000,
+      frequency: 'monthly',
+      start_month: '2027-03',
+      end_month: '2027-03',
+    },
+  ])
+})
+
+test('deletes planned income', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/categories': categories,
+    'GET /api/planned-incomes': [
+      {
+        id: 4,
+        name: 'Nómina',
+        amount_cents: 235000,
+        frequency: 'monthly',
+        start_month: '2026-01',
+        end_month: null,
+      },
+    ],
+  })
+  await page.goto('/dinero?v=presupuesto')
+  await page.getByRole('button', { name: /Nómina/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Editar ingreso previsto' })
+  await sheet.getByRole('button', { name: 'Eliminar' }).click()
+  await sheet.getByRole('button', { name: 'Sí, eliminar' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('DELETE /api/planned-incomes/4')).toHaveLength(1)
 })
 
 test('lists the fixed expenses in the budget and adds one', async ({ page }) => {

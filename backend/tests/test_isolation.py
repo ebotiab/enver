@@ -46,6 +46,11 @@ RESOURCES = {
         {"name": "Privado", "amount_cents": 100, "start_month": "2026-11"},
         ["/api/fixed-expenses"],
     ),
+    "planned-incomes": (
+        "/api/planned-incomes",
+        {"name": "Privado", "amount_cents": 100, "start_month": "2026-11"},
+        ["/api/planned-incomes"],
+    ),
 }
 
 
@@ -112,11 +117,17 @@ async def test_per_day_data_is_kept_per_user(api: Api) -> None:
         "/api/fixed-expenses",
         json={"name": "De Ada", "amount_cents": 100, "start_month": "2026-11"},
     )
+    await api.ada.post(
+        "/api/planned-incomes",
+        json={"name": "De Ada", "amount_cents": 100, "start_month": "2026-11"},
+    )
     spending = (await api.bob.get("/api/finance/summary?month=2026-11")).json()["spending"]
     assert (spending["planned"], spending["planned_cents"]) == ([], 0)
+    assert (spending["planned_income"], spending["planned_income_cents"]) == ([], None)
     # An export only carries the caller's data.
     assert (await api.bob.get("/api/export")).json()["meals"] == []
     assert (await api.bob.get("/api/export")).json()["fixed_expenses"] == []
+    assert (await api.bob.get("/api/export")).json()["planned_incomes"] == []
 
 
 async def test_another_user_cannot_see_change_or_delete_a_note(api: Api) -> None:

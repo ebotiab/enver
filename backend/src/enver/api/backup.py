@@ -21,7 +21,7 @@ from .deps import ConnectionDep
 from .finance import AccountInput, Category, TransactionInput, Valuation
 from .meals import MealInput, PantryItemInput, Recipe, Slot
 from .notes import NoteInput
-from .plan import FixedExpenseInput
+from .plan import FixedExpenseInput, PlannedIncomeInput
 from .profile import ProfileInput, ensure_profile
 from .training import Measurement, Routine, WorkoutInput
 
@@ -82,6 +82,7 @@ class Backup(BaseModel):
     categories: list[Category] = Field(default_factory=list)
     transactions: list[TransactionInput] = Field(default_factory=list)
     fixed_expenses: list[FixedExpenseInput] = Field(default_factory=list)
+    planned_incomes: list[PlannedIncomeInput] = Field(default_factory=list)
     notes: list[NoteInput] = Field(default_factory=list)
 
 
@@ -223,6 +224,15 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
             """,
             user_id,
         )
+        planned_incomes = await conn.fetch(
+            """
+            SELECT name, amount_cents, frequency,
+                   to_char(start_month, 'YYYY-MM') AS start_month,
+                   to_char(end_month, 'YYYY-MM') AS end_month
+            FROM planned_incomes WHERE user_id = $1 ORDER BY id
+            """,
+            user_id,
+        )
         notes = await conn.fetch(
             "SELECT slug, title, body FROM context_notes WHERE user_id = $1 ORDER BY slug",
             user_id,
@@ -246,6 +256,7 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
             "categories": [dict(row) for row in categories],
             "transactions": [dict(row) for row in transactions],
             "fixed_expenses": [dict(row) for row in fixed_expenses],
+            "planned_incomes": [dict(row) for row in planned_incomes],
             "notes": [dict(row) for row in notes],
         }
     )
@@ -283,6 +294,7 @@ async def wipe_user_data(conn: asyncpg.Connection, user_id: int) -> None:
         "DELETE FROM shopping_extras WHERE user_id = $1",
         "DELETE FROM transactions WHERE user_id = $1",
         "DELETE FROM fixed_expenses WHERE user_id = $1",
+        "DELETE FROM planned_incomes WHERE user_id = $1",
         "DELETE FROM categories WHERE user_id = $1",
         "DELETE FROM accounts WHERE user_id = $1",
         "DELETE FROM context_notes WHERE user_id = $1",
@@ -564,6 +576,23 @@ async def import_user(
         )
         await conn.executemany(
             """
+            INSERT INTO planned_incomes (user_id, name, amount_cents, frequency, start_month, end_month)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            """,
+            [
+                (
+                    user_id,
+                    i.name,
+                    i.amount_cents,
+                    i.frequency,
+                    first_day(i.start_month),
+                    first_day(i.end_month) if i.end_month else None,
+                )
+                for i in backup.planned_incomes
+            ],
+        )
+        await conn.executemany(
+            """
             INSERT INTO context_notes (user_id, slug, title, body) VALUES ($1, $2, $3, $4)
             ON CONFLICT (user_id, slug) DO UPDATE
             SET title = EXCLUDED.title, body = EXCLUDED.body, updated_at = now()
@@ -585,6 +614,7 @@ async def import_user(
         "categories": len(backup.categories),
         "transactions": len(backup.transactions),
         "fixed_expenses": len(backup.fixed_expenses),
+        "planned_incomes": len(backup.planned_incomes),
         "notes": len(backup.notes),
     }
 

@@ -4,13 +4,7 @@ import { ChevronLeft, ChevronRight, Plus, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 
-import {
-  $api,
-  type Category,
-  type FinanceSummary,
-  type PlannedExpense,
-  type Transaction,
-} from '../../api/client'
+import { $api, type Category, type FinanceSummary, type Transaction } from '../../api/client'
 import { useCurrency } from '../../app/session'
 import { cx } from '../../lib/cx'
 import { addMonths, formatMonth, formatRelativeDay, monthOf, today } from '../../lib/dates'
@@ -27,8 +21,8 @@ import {
   movementDetail,
   movementEffect,
   movementsByDay,
-  plannedDetail,
 } from './month'
+import { MonthPlan } from './MonthPlan'
 import { ImportForm } from './ImportForm'
 import { TransactionForm } from './TransactionForm'
 
@@ -160,7 +154,7 @@ function Spending({
           )}
         </div>
         <p className="flex items-baseline justify-between gap-3 px-4 py-3">
-          <span className="text-ink-soft">Ingresos</span>
+          <span className="text-ink-soft">Ingresos cobrados</span>
           <span>{formatMoney(spending.income_cents, currency)}</span>
         </p>
       </Panel>
@@ -190,57 +184,8 @@ function Spending({
         </Section>
       )}
 
-      {spending.planned.length > 0 && (
-        <Planned
-          planned={spending.planned}
-          total={spending.planned_cents}
-          categories={categories}
-          currency={currency}
-        />
-      )}
+      <MonthPlan spending={spending} categories={categories} currency={currency} />
     </>
-  )
-}
-
-/** The fixed expenses that fall in the month: expected, not spent until there is a movement. */
-function Planned({
-  planned,
-  total,
-  categories,
-  currency,
-}: {
-  planned: PlannedExpense[]
-  total: number
-  categories: readonly Category[]
-  currency: string
-}) {
-  return (
-    <Section title="Previsto">
-      <p className="mb-3 text-sm text-ink-soft">
-        Gastos fijos y suscripciones de este mes. No cuentan como gastado hasta que anotas el
-        movimiento.
-      </p>
-      <Panel className="divide-y divide-line">
-        {planned.map((expense) => (
-          <p
-            key={expense.fixed_expense_id}
-            className="flex items-baseline justify-between gap-3 px-4 py-3"
-          >
-            <span className="min-w-0">
-              <span className="block font-medium">{expense.name}</span>
-              <span className="block text-sm text-ink-soft">
-                {plannedDetail(expense, categories)}
-              </span>
-            </span>
-            <span className="shrink-0">{formatMoney(expense.amount_cents, currency)}</span>
-          </p>
-        ))}
-        <p className="flex items-baseline justify-between gap-3 px-4 py-3 font-semibold">
-          <span>Total previsto</span>
-          <span>{formatMoney(total, currency)}</span>
-        </p>
-      </Panel>
-    </Section>
   )
 }
 

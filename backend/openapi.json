@@ -3679,6 +3679,194 @@
         }
       }
     },
+    "/api/planned-incomes": {
+      "get": {
+        "tags": [
+          "plan"
+        ],
+        "summary": "List Planned Incomes",
+        "description": "Planned income, by name.",
+        "operationId": "list_planned_incomes_api_planned_incomes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlannedIncome"
+                  },
+                  "type": "array",
+                  "title": "Response List Planned Incomes Api Planned Incomes Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "plan"
+        ],
+        "summary": "Create Planned Income",
+        "description": "Add planned income. It is expected, never collected: record the movement when it comes.",
+        "operationId": "create_planned_income_api_planned_incomes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannedIncomeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedIncome"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
+    "/api/planned-incomes/{income_id}": {
+      "put": {
+        "tags": [
+          "plan"
+        ],
+        "summary": "Update Planned Income",
+        "operationId": "update_planned_income_api_planned_incomes__income_id__put",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "income_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Income Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannedIncomeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedIncome"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "plan"
+        ],
+        "summary": "Delete Planned Income",
+        "description": "Delete planned income. The income already collected stays.",
+        "operationId": "delete_planned_income_api_planned_incomes__income_id__delete",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "income_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Income Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/notes": {
       "get": {
         "tags": [
@@ -4423,6 +4611,13 @@
             "type": "array",
             "title": "Fixed Expenses"
           },
+          "planned_incomes": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedIncomeInput"
+            },
+            "type": "array",
+            "title": "Planned Incomes"
+          },
           "notes": {
             "items": {
               "$ref": "#/components/schemas/NoteInput"
@@ -4797,6 +4992,39 @@
         ],
         "title": "Exercise"
       },
+      "ExpectedIncome": {
+        "properties": {
+          "planned_income_id": {
+            "type": "integer",
+            "title": "Planned Income Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "amount_cents": {
+            "type": "integer",
+            "title": "Amount Cents"
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "monthly",
+              "yearly"
+            ],
+            "title": "Frequency"
+          }
+        },
+        "type": "object",
+        "required": [
+          "planned_income_id",
+          "name",
+          "amount_cents",
+          "frequency"
+        ],
+        "title": "ExpectedIncome",
+        "description": "Planned income in a month it falls in: expected, not collected."
+      },
       "FinanceSummary": {
         "properties": {
           "assets_cents": {
@@ -4846,17 +5074,6 @@
             "exclusiveMinimum": 0.0,
             "title": "Amount Cents"
           },
-          "category_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Category Id"
-          },
           "frequency": {
             "type": "string",
             "enum": [
@@ -4888,6 +5105,17 @@
               }
             ],
             "title": "End Month"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
           },
           "id": {
             "type": "integer",
@@ -4917,17 +5145,6 @@
             "exclusiveMinimum": 0.0,
             "title": "Amount Cents"
           },
-          "category_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Category Id"
-          },
           "frequency": {
             "type": "string",
             "enum": [
@@ -4959,6 +5176,17 @@
               }
             ],
             "title": "End Month"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
           }
         },
         "type": "object",
@@ -5606,6 +5834,35 @@
           "planned_cents": {
             "type": "integer",
             "title": "Planned Cents"
+          },
+          "planned_income": {
+            "items": {
+              "$ref": "#/components/schemas/ExpectedIncome"
+            },
+            "type": "array",
+            "title": "Planned Income"
+          },
+          "planned_income_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Income Cents"
+          },
+          "available_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Cents"
           }
         },
         "type": "object",
@@ -5616,7 +5873,10 @@
           "budget_cents",
           "by_category",
           "planned",
-          "planned_cents"
+          "planned_cents",
+          "planned_income",
+          "planned_income_cents",
+          "available_cents"
         ],
         "title": "MonthSpending"
       },
@@ -5876,6 +6136,122 @@
         ],
         "title": "PlannedExpense",
         "description": "A fixed expense in a month it falls in: expected, not spent."
+      },
+      "PlannedIncome": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "amount_cents": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Amount Cents"
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "monthly",
+              "yearly"
+            ],
+            "title": "Frequency",
+            "default": "monthly"
+          },
+          "start_month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "Start Month",
+            "examples": [
+              "2026-11"
+            ]
+          },
+          "end_month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                "examples": [
+                  "2026-11"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Month"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "amount_cents",
+          "start_month",
+          "id"
+        ],
+        "title": "PlannedIncome"
+      },
+      "PlannedIncomeInput": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "amount_cents": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Amount Cents"
+          },
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "monthly",
+              "yearly"
+            ],
+            "title": "Frequency",
+            "default": "monthly"
+          },
+          "start_month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+            "title": "Start Month",
+            "examples": [
+              "2026-11"
+            ]
+          },
+          "end_month": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+                "examples": [
+                  "2026-11"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Month"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "amount_cents",
+          "start_month"
+        ],
+        "title": "PlannedIncomeInput",
+        "description": "Income expected (a salary, an extra payment), apart from the income collected."
       },
       "Profile": {
         "properties": {

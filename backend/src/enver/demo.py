@@ -547,6 +547,21 @@ def demo_backup(today: dt.date | None = None) -> Backup:
             "categories": categories,
             "transactions": transactions,
             "fixed_expenses": fixed_expenses,
+            "planned_incomes": [
+                {"name": "Nómina", "amount_cents": 235_000, "start_month": year_start},
+                {
+                    "name": "Paga extra de verano",
+                    "amount_cents": 120_000,
+                    "frequency": "yearly",
+                    "start_month": f"{today.year - 1}-06",
+                },
+                {
+                    "name": "Paga extra de Navidad",
+                    "amount_cents": 120_000,
+                    "frequency": "yearly",
+                    "start_month": f"{today.year - 1}-12",
+                },
+            ],
             "notes": [
                 {
                     "slug": "como-trabajo",

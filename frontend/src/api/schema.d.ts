@@ -919,6 +919,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/planned-incomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Planned Incomes
+         * @description Planned income, by name.
+         */
+        get: operations["list_planned_incomes_api_planned_incomes_get"];
+        put?: never;
+        /**
+         * Create Planned Income
+         * @description Add planned income. It is expected, never collected: record the movement when it comes.
+         */
+        post: operations["create_planned_income_api_planned_incomes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/planned-incomes/{income_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Planned Income */
+        put: operations["update_planned_income_api_planned_incomes__income_id__put"];
+        post?: never;
+        /**
+         * Delete Planned Income
+         * @description Delete planned income. The income already collected stays.
+         */
+        delete: operations["delete_planned_income_api_planned_incomes__income_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notes": {
         parameters: {
             query?: never;
@@ -1177,6 +1222,8 @@ export interface components {
             transactions?: components["schemas"]["TransactionInput"][];
             /** Fixed Expenses */
             fixed_expenses?: components["schemas"]["FixedExpenseInput"][];
+            /** Planned Incomes */
+            planned_incomes?: components["schemas"]["PlannedIncomeInput"][];
             /** Notes */
             notes?: components["schemas"]["NoteInput"][];
         };
@@ -1317,6 +1364,23 @@ export interface components {
              */
             notes: string;
         };
+        /**
+         * ExpectedIncome
+         * @description Planned income in a month it falls in: expected, not collected.
+         */
+        ExpectedIncome: {
+            /** Planned Income Id */
+            planned_income_id: number;
+            /** Name */
+            name: string;
+            /** Amount Cents */
+            amount_cents: number;
+            /**
+             * Frequency
+             * @enum {string}
+             */
+            frequency: "monthly" | "yearly";
+        };
         /** FinanceSummary */
         FinanceSummary: {
             /** Assets Cents */
@@ -1335,8 +1399,6 @@ export interface components {
             name: string;
             /** Amount Cents */
             amount_cents: number;
-            /** Category Id */
-            category_id?: number | null;
             /**
              * Frequency
              * @default monthly
@@ -1350,6 +1412,8 @@ export interface components {
             start_month: string;
             /** End Month */
             end_month?: string | null;
+            /** Category Id */
+            category_id?: number | null;
             /** Id */
             id: number;
         };
@@ -1359,8 +1423,6 @@ export interface components {
             name: string;
             /** Amount Cents */
             amount_cents: number;
-            /** Category Id */
-            category_id?: number | null;
             /**
              * Frequency
              * @default monthly
@@ -1374,6 +1436,8 @@ export interface components {
             start_month: string;
             /** End Month */
             end_month?: string | null;
+            /** Category Id */
+            category_id?: number | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1644,6 +1708,12 @@ export interface components {
             planned: components["schemas"]["PlannedExpense"][];
             /** Planned Cents */
             planned_cents: number;
+            /** Planned Income */
+            planned_income: components["schemas"]["ExpectedIncome"][];
+            /** Planned Income Cents */
+            planned_income_cents: number | null;
+            /** Available Cents */
+            available_cents: number | null;
         };
         /** NetWorthPoint */
         NetWorthPoint: {
@@ -1759,6 +1829,51 @@ export interface components {
              * @enum {string}
              */
             frequency: "monthly" | "yearly";
+        };
+        /** PlannedIncome */
+        PlannedIncome: {
+            /** Name */
+            name: string;
+            /** Amount Cents */
+            amount_cents: number;
+            /**
+             * Frequency
+             * @default monthly
+             * @enum {string}
+             */
+            frequency: "monthly" | "yearly";
+            /**
+             * Start Month
+             * @example 2026-11
+             */
+            start_month: string;
+            /** End Month */
+            end_month?: string | null;
+            /** Id */
+            id: number;
+        };
+        /**
+         * PlannedIncomeInput
+         * @description Income expected (a salary, an extra payment), apart from the income collected.
+         */
+        PlannedIncomeInput: {
+            /** Name */
+            name: string;
+            /** Amount Cents */
+            amount_cents: number;
+            /**
+             * Frequency
+             * @default monthly
+             * @enum {string}
+             */
+            frequency: "monthly" | "yearly";
+            /**
+             * Start Month
+             * @example 2026-11
+             */
+            start_month: string;
+            /** End Month */
+            end_month?: string | null;
         };
         /** Profile */
         Profile: {
@@ -4519,6 +4634,123 @@ export interface operations {
             header?: never;
             path: {
                 expense_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_planned_incomes_api_planned_incomes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannedIncome"][];
+                };
+            };
+        };
+    };
+    create_planned_income_api_planned_incomes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlannedIncomeInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannedIncome"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_planned_income_api_planned_incomes__income_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                income_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlannedIncomeInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlannedIncome"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_planned_income_api_planned_incomes__income_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                income_id: number;
             };
             cookie?: never;
         };

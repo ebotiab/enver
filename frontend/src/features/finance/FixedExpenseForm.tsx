@@ -7,11 +7,9 @@ import { Button } from '../../ui/Button'
 import { DeleteButton } from '../../ui/DeleteButton'
 import { FormActions, SelectField, TextField } from '../../ui/Field'
 import { monthsInOrder } from './fixed'
+import { MonthRangeFields } from './MonthRangeFields'
 
 type Frequency = NonNullable<FixedExpense['frequency']>
-
-/** A month as the API writes it, for the browsers that show `type="month"` as plain text. */
-const MONTH_PATTERN = '\\d{4}-(0[1-9]|1[0-2])'
 
 type Props = {
   /** The fixed expense to edit; omit to add one. */
@@ -112,39 +110,19 @@ export function FixedExpenseForm({ expense, onDone }: Props) {
             </option>
           ))}
       </SelectField>
-      {/* A month picker is too wide for half a phone: one below the other there. */}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <TextField
-          label="Primer mes"
-          type="month"
-          required
-          pattern={MONTH_PATTERN}
-          placeholder="2026-01"
-          value={start}
-          onChange={(event) => {
-            setStart(event.target.value)
-            setInvalidEnd(false)
-          }}
-        />
-        <TextField
-          label="Último mes"
-          hint="opcional"
-          type="month"
-          pattern={MONTH_PATTERN}
-          placeholder="2026-12"
-          aria-invalid={invalidEnd}
-          value={end}
-          onChange={(event) => {
-            setEnd(event.target.value)
-            setInvalidEnd(false)
-          }}
-        />
-      </div>
-      {invalidEnd && (
-        <p role="alert" className="-mt-2 text-sm text-danger">
-          El último mes no puede ser anterior al primero.
-        </p>
-      )}
+      <MonthRangeFields
+        start={start}
+        end={end}
+        invalid={invalidEnd}
+        onStart={(month) => {
+          setStart(month)
+          setInvalidEnd(false)
+        }}
+        onEnd={(month) => {
+          setEnd(month)
+          setInvalidEnd(false)
+        }}
+      />
       <p className="text-sm text-ink-soft">
         {frequency === 'yearly'
           ? 'Uno anual aparece cada año en el mes del primero. '
