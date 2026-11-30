@@ -38,6 +38,11 @@ export default defineConfig({
     // The visor is in Spanish and shows local dates: the tests run where its first user lives.
     locale: 'es-ES',
     timezoneId: 'Europe/Madrid',
+    // Where Playwright cannot download its own browser (a cloud coding session),
+    // ENVER_CHROME_PATH names a Chrome that is already installed (scripts/cloud-setup.sh).
+    launchOptions: process.env.ENVER_CHROME_PATH
+      ? { executablePath: process.env.ENVER_CHROME_PATH }
+      : {},
   },
   webServer: {
     command: `npm run dev -- --port ${port} --strictPort --host 127.0.0.1`,

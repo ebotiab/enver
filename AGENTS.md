@@ -19,16 +19,15 @@ commits or issues: tests and the demo use made-up data), and **every row belongs
 - **The owner speaks Spanish.** Talk to them in Spanish. Code, comments, docs, commits and pull
   requests are in English; the visor's text and the GitHub issues are in Spanish.
 - **State.** The owner's private installation is deployed (Vercel for the app, Neon for the
-  database). Its address, the names of the cloud projects and where the connection strings are
-  kept are in the owner's private notes (`CLAUDE.local.md`, not in the repository). Moving the
-  owner's data in from their previous app is still to do. Changing cloud services, and anything
-  that needs a password or a token of the owner's, needs their explicit go-ahead: you never
-  handle those.
-- **Deploying.** A push to `main` runs the CI and then `.github/workflows/deploy.yml`, which
-  migrates and deploys only when the repository has the secret `VERCEL_TOKEN` (the owner creates
-  it). Until then a deploy is done by hand from the owner's machine, in this order: migrate the
-  production database (`DATABASE_URL=<direct> uv run enver migrate` in `backend/`), then
-  `vercel deploy --prod --yes` from the repository root.
+  database) and holds their real data, moved in from their previous app. Its address, the names
+  of the cloud projects and where the connection strings are kept are in the owner's private
+  notes on their own machine (`CLAUDE.local.md`, not in the repository). Changing cloud
+  services, touching production data, and anything that needs a password or a token of the
+  owner's need their explicit go-ahead: you never handle those.
+- **Deploying.** Merging to `main` is deploying: the CI runs and then
+  `.github/workflows/deploy.yml` migrates the production database and deploys. Nothing is
+  deployed by hand. A migration therefore runs against real data: make it safe to apply once,
+  never destructive without the owner's say, and covered by a test.
 - **What to work on.** The repository's issues are the roadmap (`gh issue list`): each says what
   to build, the rules to keep and the level of agent it needs ("Issues", below). One issue, one
   branch, one pull request (`ship-a-change`).
@@ -40,6 +39,29 @@ commits or issues: tests and the demo use made-up data), and **every row belongs
   repository, a test, an issue or a commit message, and use the demo account to try things. To
   read or write the owner's account on their behalf, use the API with a key they give you
   (`.agents/skills/use-the-api`), not the database.
+
+## Cloud sessions
+
+A session started from claude.ai/code (or `claude --cloud`) runs in a container, not on the
+owner's computer. `scripts/cloud-setup.sh` prepares it at start (the `SessionStart` hook in
+`.claude/settings.json`) and prints one line with the result; `docs/cloud-sessions.md` explains
+what it does. What changes for you there:
+
+- If the set-up line says "NOT fully ready", fix that first (the log is
+  `/tmp/enver-cloud-setup.log`), and include the fix to `scripts/cloud-setup.sh` in your pull
+  request: the next session should not hit it again.
+- There is no Docker: PostgreSQL already runs on port 5434 and `make` uses it. The browser tests
+  use the image's Chrome. Everything else is the same: `make check` must pass.
+- `gh pr …` and `gh issue …` do not work there. Read an issue with
+  `gh api repos/{owner}/{repo}/issues/<n>` and open the pull request with the REST API
+  (`ship-a-change`, "In a cloud session").
+- **Open the pull request and stop: do not merge.** Merging deploys to production, which holds
+  the owner's real data; the owner merges. Say in your last message what the pull request does,
+  which checks passed and anything they should look at.
+- You have no private notes, no production access and no real data, and you do not need them:
+  use `make demo`.
+- The skills are plain files in `.agents/skills/<name>/SKILL.md`: read them from there if they
+  are not offered as skills.
 
 ## Issues: what to build, and with how much model
 
@@ -82,7 +104,8 @@ through: they can raise the level.
   - `src/features/<area>/`: one folder per screen: `today`, `agenda`, `training`, `meals`, `finance`, `settings`. `src/ui/`: the shared primitives. `src/lib/`: dates, money.
   - `src/RequireSignIn.tsx`: the sign-in form, shown until `/api/auth/me` answers with a user; then `App`. The session cookie is HttpOnly: the visor never sees a token and never stores one.
   - `src/**/*.test.ts`: unit tests (Vitest). `e2e/`: browser tests (Playwright); they answer `/api` themselves through `e2e/api.ts` (`mockApi`).
-- `docs/`: `design.md` (goals, decisions and the rules the code keeps), `agents-api.md` (using the API from a script or an agent), `tour.md` and `screenshots/` (the app with made-up data).
+- `docs/`: `design.md` (goals, decisions and the rules the code keeps), `agents-api.md` (using the API from a script or an agent), `cloud-sessions.md` (working from a cloud session), `tour.md` and `screenshots/` (the app with made-up data).
+- `.claude/settings.json`: the `SessionStart` hook that prepares a cloud session (`scripts/cloud-setup.sh`); it does nothing on a laptop.
 - `Makefile`: one target per task (below). `scripts/`: what the Makefile runs (`doctor.sh`, `steps.sh`, `db-name.sh`).
 - `docker-compose.yml`: the local PostgreSQL 18 on port 5434, one Compose project (`enver`) shared by every checkout of the repository.
 - `.github/workflows/ci.yml`: the CI; `.github/scripts/what-changed.sh` decides which half a pull request can affect. `make check` audits the workflows with zizmor: keep `persist-credentials: false` on checkouts and pinned actions. Its `ty preview` job is informational: it never fails. `.github/dependabot.yml`: weekly grouped dependency updates.

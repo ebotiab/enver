@@ -9,6 +9,10 @@ bad() { printf '  FAIL  %s\n        fix: %s\n' "$1" "$2"; problems=$((problems +
 # version_at_least <found> <wanted>: true if found >= wanted (dotted numbers).
 version_at_least() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n1)" = "$2" ]; }
 
+# Without Docker (a cloud coding session), a PostgreSQL that already answers on the project's port
+# is enough: scripts/cloud-setup.sh starts one there.
+pg_without_docker() { command -v pg_isready >/dev/null 2>&1 && pg_isready -q -h localhost -p 5434; }
+
 printf 'Checking tools for %s\n' Enver
 
 if command -v git >/dev/null 2>&1; then ok "git $(git --version | awk '{print $3}')"
@@ -65,9 +69,13 @@ if command -v docker >/dev/null 2>&1; then
         bad "the container $container belongs to the Compose project $project, not $expected" "docker rm -f $container  (data lives in volumes, not containers: PostgreSQL's stays in ${project}_postgres18; make setup then starts this project's own and migrates it)"
       fi
     done
+  elif pg_without_docker; then
+    ok "PostgreSQL on localhost:5434, without Docker"
   else
     bad "docker is installed but its daemon is not running" "start Docker Desktop (or: sudo systemctl start docker)"
   fi
+elif pg_without_docker; then
+  ok "PostgreSQL on localhost:5434, without Docker"
 else
   bad "docker is not installed (needed for the local PostgreSQL)" "install Docker Desktop: https://docs.docker.com/get-docker/"
 fi

@@ -162,6 +162,13 @@ allow auto-merge (Settings → General → "Allow auto-merge").
 **After a deploy.** `cd backend && uv run enver obs status --commit <sha> --wait 15` says when the commit is live
 and lists any error since.
 
+## Cloud sessions
+
+Claude Code can also work on the repository from a session in the cloud (claude.ai/code, the
+Claude apps, `claude --cloud`): the repository prepares the session by itself, and the session
+ends with a pull request for you to merge. [docs/cloud-sessions.md](docs/cloud-sessions.md)
+has the details.
+
 ## Skills for coding agents
 
 `.agents/skills/` (also `.claude/skills/`) gives agents the project's own procedures and links to

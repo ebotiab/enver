@@ -6,11 +6,24 @@ cd "$(dirname "$0")/.."
 dev=$1
 local_postgres=$2
 test_db=$dev-test
-pg=(docker compose exec -T postgres)
 user=enver
 
-docker compose up -d --wait postgres \
-  || docker compose up -d --wait postgres
+if docker info >/dev/null 2>&1; then
+  pg=(docker compose exec -T postgres)
+  docker compose up -d --wait postgres \
+    || docker compose up -d --wait postgres
+else
+  # No Docker (a cloud coding session): use a PostgreSQL server that already listens where the
+  # project expects it, with the container's user and password (scripts/cloud-setup.sh).
+  port=${local_postgres##*:}
+  export PGHOST=localhost PGPORT="$port" PGPASSWORD="$user"
+  pg=(env)
+  if ! pg_isready -q; then
+    echo "Docker is not running and no PostgreSQL answers on localhost:$port." >&2
+    echo "Start Docker, or a PostgreSQL there with user and password '$user' (scripts/cloud-setup.sh)." >&2
+    exit 1
+  fi
+fi
 
 database_exists() {
   "${pg[@]}" psql -XAt -v ON_ERROR_STOP=1 -U "$user" -d "$user" -v db="$1" <<'SQL'

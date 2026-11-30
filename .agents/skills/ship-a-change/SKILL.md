@@ -43,3 +43,24 @@ This is the order.
    Done only when it exits 0 (the commit is deployed and has no errors). Exit 1: investigate the
    errors it lists before finishing. Exit 2: the deploy did not arrive; look at the platform's
    deploy log. Exit 3: there is no Logfire read token; tell the user and check by hand.
+
+## In a cloud session
+
+A session started from claude.ai/code or `claude --cloud` cannot use `gh pr …` or `gh issue …`
+(its GitHub access refuses the API they use), and it never merges: merging deploys to
+production, and that is the owner's call. Steps 1 to 4 are the same; then:
+
+- **Pull request**, with the REST API (the title follows "Commit style"; write the body to a
+  file first):
+
+  ```bash
+  gh api "repos/{owner}/{repo}/pulls" -f title="✨ Add habit streaks" -f head="$(git branch --show-current)" -f base=main -F body=@/tmp/pr-body.md --jq .html_url
+  ```
+
+  If that is refused too, push the branch and say so: the owner opens the pull request with the
+  "Create PR" button of the session.
+- **Checks**: `gh api "repos/{owner}/{repo}/commits/$(git rev-parse HEAD)/check-runs" --jq '.check_runs[] | "\(.name): \(.conclusion)"'`.
+  Fix what fails and push again.
+- **Stop there.** Do not merge. End with the pull request's address, what it changes, which
+  checks passed and what deserves the owner's attention.
+
