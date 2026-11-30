@@ -44,6 +44,8 @@ async def test_an_export_imported_into_another_account_is_the_same_data(api: Api
     assert (await api.bob.post("/api/import?replace=true", json=exported)).status_code == 200
     copied = (await api.bob.get("/api/export")).json()
     assert without_volatile(copied) == without_volatile(exported)
+    assert copied["profile"]["assistant_notes"] == demo["profile"]["assistant_notes"] != ""
+    assert (await api.bob.get("/api/profile")).json()["assistant_notes"] != ""
     # References are remapped, not copied: bob's meals point to bob's recipes.
     recipes = {recipe["id"] for recipe in (await api.bob.get("/api/recipes")).json()}
     week = f"start={TODAY}&end={TODAY + dt.timedelta(days=6)}"

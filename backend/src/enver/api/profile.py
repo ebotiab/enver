@@ -1,4 +1,4 @@
-"""The signed-in person's settings: name, time zone, currency and body goals."""
+"""The signed-in person's settings: name, time zone, currency, goals and notes for assistants."""
 
 import datetime as dt
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -21,6 +21,9 @@ class ProfileInput(BaseModel):
     currency: str = Field(default="EUR", pattern="^[A-Z]{3}$")
     height_cm: float | None = Field(default=None, gt=0, lt=300)
     target_weight_kg: float | None = Field(default=None, gt=0, lt=500)
+    #: What an assistant should know before writing down or planning something for the person
+    #: (how they eat, how they train, what not to assume). Agents read it from `GET /api/profile`.
+    assistant_notes: str = Field(default="", max_length=8000)
 
     @field_validator("timezone")
     @classmethod
@@ -40,7 +43,7 @@ class Profile(ProfileInput):
 async def ensure_profile(conn: asyncpg.Connection, user_id: int) -> asyncpg.Record:
     """The user's profile row, created with the starting categories the first time."""
     row = await conn.fetchrow(
-        "SELECT display_name, timezone, currency, height_cm, target_weight_kg"
+        "SELECT display_name, timezone, currency, height_cm, target_weight_kg, assistant_notes"
         " FROM profiles WHERE user_id = $1",
         user_id,
     )
@@ -50,7 +53,7 @@ async def ensure_profile(conn: asyncpg.Connection, user_id: int) -> asyncpg.Reco
         row = await conn.fetchrow(
             """
             INSERT INTO profiles (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING
-            RETURNING display_name, timezone, currency, height_cm, target_weight_kg
+            RETURNING display_name, timezone, currency, height_cm, target_weight_kg, assistant_notes
             """,
             user_id,
         )
@@ -88,9 +91,10 @@ async def update_profile(profile: ProfileInput, user: CurrentUser, conn: Connect
     row = await conn.fetchrow(
         """
         UPDATE profiles
-        SET display_name = $2, timezone = $3, currency = $4, height_cm = $5, target_weight_kg = $6
+        SET display_name = $2, timezone = $3, currency = $4, height_cm = $5, target_weight_kg = $6,
+            assistant_notes = $7
         WHERE user_id = $1
-        RETURNING display_name, timezone, currency, height_cm, target_weight_kg
+        RETURNING display_name, timezone, currency, height_cm, target_weight_kg, assistant_notes
         """,
         user.id,
         profile.display_name.strip(),
@@ -98,6 +102,7 @@ async def update_profile(profile: ProfileInput, user: CurrentUser, conn: Connect
         profile.currency,
         profile.height_cm,
         profile.target_weight_kg,
+        profile.assistant_notes.strip(),
     )
     assert row is not None  # noqa: S101 - ensure_profile created it
     return Profile(email=user.email, **dict(row))

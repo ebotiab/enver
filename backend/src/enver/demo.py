@@ -489,6 +489,10 @@ def demo_backup(today: dt.date | None = None) -> Backup:
                 "timezone": "Europe/Madrid",
                 "height_cm": 172,
                 "target_weight_kg": 72,
+                "assistant_notes": (
+                    "Cocino para dos, de lunes a viernes. A mediodía, platos de cuchara."
+                    " Sin marisco. Entreno por la tarde."
+                ),
             },
             "tasks": tasks,
             "events": events,

@@ -16,6 +16,30 @@ test('saves the profile, reading decimal commas', async ({ page }) => {
       currency: 'EUR',
       height_cm: 170,
       target_weight_kg: 67.5,
+      assistant_notes: '',
+    },
+  ])
+})
+
+test('keeps notes for assistants in the profile', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/profile': { ...profile, assistant_notes: 'Cocino para dos.' },
+  })
+  await page.goto('/ajustes')
+  const notes = page.getByLabel('Notas para asistentes')
+  await expect(notes).toHaveValue('Cocino para dos.')
+  await expect(notes).toHaveAccessibleDescription(/antes de apuntar o planificar algo por ti/)
+  await notes.fill('Cocino para dos. Sin gluten.')
+  await page.getByRole('button', { name: 'Guardar perfil' }).click()
+  await expect(page.getByText('Perfil guardado.')).toBeVisible()
+  expect(api.sent('PUT /api/profile')).toEqual([
+    {
+      display_name: 'Ada',
+      timezone: profile.timezone,
+      currency: 'EUR',
+      height_cm: 170,
+      target_weight_kg: 68,
+      assistant_notes: 'Cocino para dos. Sin gluten.',
     },
   ])
 })

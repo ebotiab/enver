@@ -236,7 +236,7 @@ async def ensure_profile_readonly(
 ) -> dict[str, object] | None:
     row = await conn.fetchrow(
         """
-        SELECT display_name, timezone, currency, height_cm, target_weight_kg
+        SELECT display_name, timezone, currency, height_cm, target_weight_kg, assistant_notes
         FROM profiles WHERE user_id = $1
         """,
         user_id,
@@ -287,7 +287,7 @@ async def import_user(
                 """
                 UPDATE profiles
                 SET display_name = $2, timezone = $3, currency = $4, height_cm = $5,
-                    target_weight_kg = $6
+                    target_weight_kg = $6, assistant_notes = $7
                 WHERE user_id = $1
                 """,
                 user_id,
@@ -296,6 +296,7 @@ async def import_user(
                 p.currency,
                 p.height_cm,
                 p.target_weight_kg,
+                p.assistant_notes,
             )
         await conn.executemany(
             "INSERT INTO tasks (user_id, title, notes, due_on, done_at) VALUES ($1, $2, $3, $4, $5)",

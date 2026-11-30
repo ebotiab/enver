@@ -4733,6 +4733,12 @@
             ],
             "title": "Target Weight Kg"
           },
+          "assistant_notes": {
+            "type": "string",
+            "maxLength": 8000,
+            "title": "Assistant Notes",
+            "default": ""
+          },
           "email": {
             "type": "string",
             "title": "Email"
@@ -4795,6 +4801,12 @@
               }
             ],
             "title": "Target Weight Kg"
+          },
+          "assistant_notes": {
+            "type": "string",
+            "maxLength": 8000,
+            "title": "Assistant Notes",
+            "default": ""
           }
         },
         "type": "object",

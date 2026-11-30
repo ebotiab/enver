@@ -6,7 +6,7 @@ import { useProfile, useSession } from '../../app/session'
 import { today } from '../../lib/dates'
 import { formatNumber, parseNumber } from '../../lib/money'
 import { Button } from '../../ui/Button'
-import { CheckField, FormActions, TextField } from '../../ui/Field'
+import { CheckField, FormActions, TextAreaField, TextField } from '../../ui/Field'
 import { LoadError, Loading, PageHeader, Panel, Section } from '../../ui/Page'
 import { toast } from '../../ui/toast'
 
@@ -59,6 +59,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
     profile.target_weight_kg == null ? '' : formatNumber(profile.target_weight_kg),
   )
   const [currency, setCurrency] = useState(profile.currency)
+  const [notes, setNotes] = useState(profile.assistant_notes)
   const save = $api.useMutation('put', '/api/profile')
 
   function submit(event: FormEvent) {
@@ -71,6 +72,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
           currency: currency.toUpperCase(),
           height_cm: parseNumber(height),
           target_weight_kg: parseNumber(target),
+          assistant_notes: notes,
         },
       },
       { onSuccess: () => toast('Perfil guardado.') },
@@ -108,6 +110,20 @@ function ProfileForm({ profile }: { profile: Profile }) {
           value={currency}
           onChange={(event) => setCurrency(event.target.value)}
         />
+      </div>
+      <div className="grid gap-1.5">
+        <TextAreaField
+          label="Notas para asistentes"
+          rows={5}
+          maxLength={8000}
+          aria-describedby="assistant-notes-help"
+          value={notes}
+          onChange={(event) => setNotes(event.target.value)}
+        />
+        <p id="assistant-notes-help" className="text-sm text-ink-soft">
+          Lo que un asistente debe saber antes de apuntar o planificar algo por ti: cómo comes, cómo
+          entrenas, qué no debe dar por hecho.
+        </p>
       </div>
       <p className="text-sm text-ink-soft">
         Zona horaria: {profile.timezone ?? 'la de este navegador'}. Con ella se decide qué día es

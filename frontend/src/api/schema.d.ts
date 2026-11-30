@@ -1390,6 +1390,11 @@ export interface components {
             height_cm?: number | null;
             /** Target Weight Kg */
             target_weight_kg?: number | null;
+            /**
+             * Assistant Notes
+             * @default
+             */
+            assistant_notes: string;
             /** Email */
             email: string;
         };
@@ -1411,6 +1416,11 @@ export interface components {
             height_cm?: number | null;
             /** Target Weight Kg */
             target_weight_kg?: number | null;
+            /**
+             * Assistant Notes
+             * @default
+             */
+            assistant_notes: string;
         };
         /** Recipe */
         Recipe: {
