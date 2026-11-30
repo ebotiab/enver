@@ -55,7 +55,10 @@ export function movementDetail(transaction: Transaction, categories: readonly Ca
 }
 
 /** "54,30 €" for what leaves, "+1.900,00 €" for what comes in. */
-export function movementAmount(transaction: Transaction, currency: string): string {
+export function movementAmount(
+  transaction: Pick<Transaction, 'amount_cents' | 'kind'>,
+  currency: string,
+): string {
   const amount = formatMoney(transaction.amount_cents, currency)
   return movementEffect(transaction.kind) === 'received' ? `+${amount}` : amount
 }

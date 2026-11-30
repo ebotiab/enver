@@ -1,6 +1,6 @@
 // Mes: what was spent in one month against its budgets, category by category, and every
 // movement of the month by day.
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 
@@ -22,6 +22,7 @@ import {
   movementEffect,
   movementsByDay,
 } from './month'
+import { ImportForm } from './ImportForm'
 import { TransactionForm } from './TransactionForm'
 
 /** The month on screen, kept in the URL (`?mes=YYYY-MM`); the current month leaves it clean. */
@@ -46,6 +47,7 @@ export function MonthView() {
   const current = monthOf(today())
   const [month, setMonth] = useMonth(current)
   const [editing, setEditing] = useState<Transaction | 'new' | null>(null)
+  const [importing, setImporting] = useState(false)
   const query = { params: { query: { month } } }
   const summary = $api.useQuery('get', '/api/finance/summary', query)
   const transactions = $api.useQuery('get', '/api/transactions', query)
@@ -93,6 +95,7 @@ export function MonthView() {
               categories={categories.data}
               onEdit={setEditing}
               onAdd={() => setEditing('new')}
+              onImport={() => setImporting(true)}
             />
           </div>
         </div>
@@ -109,6 +112,9 @@ export function MonthView() {
             onDone={() => setEditing(null)}
           />
         )}
+      </Sheet>
+      <Sheet open={importing} onClose={() => setImporting(false)} title="Importar movimientos">
+        <ImportForm onDone={() => setImporting(false)} />
       </Sheet>
     </>
   )
@@ -205,12 +211,14 @@ function Movements({
   categories,
   onEdit,
   onAdd,
+  onImport,
 }: {
   month: string
   transactions: Transaction[]
   categories: Category[]
   onEdit: (transaction: Transaction) => void
   onAdd: () => void
+  onImport: () => void
 }) {
   const currency = useCurrency()
   const date = today()
@@ -220,10 +228,16 @@ function Movements({
     <Section
       title="Movimientos"
       action={
-        <Button onClick={onAdd}>
-          <Plus className="size-5" aria-hidden />
-          Anotar movimiento
-        </Button>
+        <div className="flex items-center gap-1">
+          <IconButton label="Importar movimientos de un CSV" onClick={onImport}>
+            <Upload className="size-5" aria-hidden />
+          </IconButton>
+          <Button onClick={onAdd}>
+            <Plus className="size-5" aria-hidden />
+            {/* On a phone the word "movimiento" only reaches screen readers: it leaves room. */}
+            Anotar<span className="max-sm:sr-only"> movimiento</span>
+          </Button>
+        </div>
       }
     >
       {days.length === 0 && (

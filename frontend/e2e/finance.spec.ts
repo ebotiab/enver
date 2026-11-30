@@ -195,7 +195,8 @@ test('asks for another month, keeps it in the URL and comes back', async ({ page
   // A link to a month opens on that month.
   await page.goto('/dinero?mes=2026-02')
   await expect(page.getByRole('heading', { name: 'Febrero de 2026' })).toBeVisible()
-  expect(asked).toContain('/api/finance/summary?month=2026-02')
+  // The heading comes from the URL at once; the request may follow a moment later.
+  await expect.poll(() => asked).toContain('/api/finance/summary?month=2026-02')
 })
 
 test('shows the net worth and the accounts grouped by kind', async ({ page }) => {
@@ -356,5 +357,139 @@ test('fits a phone 375 px wide', async ({ page }) => {
     // Nothing may stick out of the screen: the page must not scroll sideways.
     const width = await page.evaluate<number>('document.documentElement.scrollWidth')
     expect(width).toBeLessThanOrEqual(375)
+  }
+})
+
+// Importing from a bank's CSV ----------------------------------------------------------------
+
+function candidate(line: number, description: string, amount_cents: number, extra = {}) {
+  return {
+    line,
+    day: '2026-11-0' + String(line),
+    description,
+    amount_cents,
+    kind: 'expense',
+    category_id: null,
+    currency: 'EUR',
+    other_currency: false,
+    duplicate: false,
+    selected: true,
+    ...extra,
+  }
+}
+
+const preview = {
+  rows: [
+    candidate(2, 'Panadería Inventada', 1250, { category_id: 1 }),
+    candidate(3, 'Librería Ficticia con un nombre muy largo de verdad', 2000, {
+      duplicate: true,
+      selected: false,
+    }),
+    candidate(4, 'Nómina Ejemplo', 150000, { kind: 'income' }),
+  ],
+  skipped: 1,
+}
+
+const CSV = 'Fecha;Concepto;Importe\n02/11/2026;Panadería Inventada;-12,50\n'
+
+async function openImport(page: import('@playwright/test').Page) {
+  await page.goto('/dinero')
+  await page.getByRole('button', { name: 'Importar movimientos de un CSV' }).click()
+  return page.getByRole('dialog', { name: 'Importar movimientos' })
+}
+
+test('previews a CSV, lets each row be changed and saves only after confirming', async ({
+  page,
+}) => {
+  const api = await mockApi(page, {
+    ...everything,
+    'POST /api/transactions/import/preview': preview,
+    'POST /api/transactions/import': { imported: 2 },
+  })
+  const sheet = await openImport(page)
+  await sheet.getByLabel('Archivo CSV').setInputFiles({
+    name: 'banco.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(CSV),
+  })
+
+  const rows = sheet.getByRole('list', { name: 'Movimientos del archivo' }).getByRole('listitem')
+  await expect(rows).toHaveCount(3)
+  expect(api.sent('POST /api/transactions/import/preview')).toEqual([{ text: CSV }])
+  await expect(sheet.getByText('1 parece ya anotado y queda sin marcar.')).toBeVisible()
+  // Each row shows its kind and its proposed category; the duplicate is marked and not chosen.
+  const bakery = rows.filter({ hasText: 'Panadería Inventada' })
+  await expect(bakery.getByLabel('Tipo')).toHaveValue('expense')
+  await expect(bakery.getByLabel('Categoría')).toHaveValue('1')
+  const duplicate = rows.filter({ hasText: 'Librería Ficticia' })
+  await expect(duplicate.getByText('Posible duplicado')).toBeVisible()
+  await expect(duplicate.getByRole('checkbox')).not.toBeChecked()
+  // Nothing is saved while reviewing.
+  expect(api.sent('POST /api/transactions/import')).toEqual([])
+
+  await bakery.getByLabel('Categoría').selectOption('Ocio')
+  await rows.filter({ hasText: 'Nómina Ejemplo' }).getByLabel('Tipo').selectOption('Traspaso')
+  await sheet.getByRole('button', { name: 'Importar 2 movimientos' }).click()
+
+  await expect(sheet).toBeHidden()
+  await expect(page.getByText('2 movimientos importados.')).toBeVisible()
+  expect(api.sent('POST /api/transactions/import')).toEqual([
+    {
+      rows: [
+        {
+          day: '2026-11-02',
+          description: 'Panadería Inventada',
+          amount_cents: 1250,
+          kind: 'expense',
+          category_id: 2,
+          account: '',
+        },
+        {
+          day: '2026-11-04',
+          description: 'Nómina Ejemplo',
+          amount_cents: 150000,
+          kind: 'transfer',
+          category_id: null,
+          account: '',
+        },
+      ],
+    },
+  ])
+})
+
+test('says why a pasted CSV cannot be imported and saves nothing', async ({ page }) => {
+  const api = await mockApi(page, everything)
+  await page.route('**/api/transactions/import/preview', (route) =>
+    route.fulfill({
+      status: 422,
+      json: { detail: { code: 'missing_columns', missing: ['amount'], line: null } },
+    }),
+  )
+  const sheet = await openImport(page)
+  await sheet.getByLabel('O pega el contenido').fill('Fecha;Concepto\n02/11/2026;Algo\n')
+  await sheet.getByRole('button', { name: 'Revisar' }).click()
+
+  await expect(sheet.getByRole('alert')).toHaveText(
+    'Al archivo le faltan columnas: importe. Hacen falta la fecha, el concepto y el importe.',
+  )
+  expect(api.sent('POST /api/transactions/import')).toEqual([])
+})
+
+test('the import preview fits a phone 375 px wide', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 })
+  await mockApi(page, { ...everything, 'POST /api/transactions/import/preview': preview })
+  const sheet = await openImport(page)
+  await sheet.getByLabel('O pega el contenido').fill(CSV)
+  await sheet.getByRole('button', { name: 'Revisar' }).click()
+  await expect(sheet.getByRole('button', { name: 'Importar 2 movimientos' })).toBeVisible()
+  const width = await page.evaluate<number>('document.documentElement.scrollWidth')
+  expect(width).toBeLessThanOrEqual(375)
+  // Every row of the preview, with its selects, fits inside the screen.
+  const list = sheet.getByRole('list', { name: 'Movimientos del archivo' })
+  const box = await list.boundingBox()
+  expect(box && box.x + box.width).toBeLessThanOrEqual(375)
+  for (const select of await list.getByRole('combobox').all()) {
+    const edge = await select.boundingBox()
+    expect(edge && edge.x + edge.width).toBeLessThanOrEqual(375)
   }
 })

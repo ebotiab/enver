@@ -3331,6 +3331,106 @@
         }
       }
     },
+    "/api/transactions/import/preview": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "Preview Import",
+        "description": "Read a bank's CSV and say what importing it would add. Saves nothing.\n\nA file that cannot be imported answers 422 with `detail.code`: `unreadable`, `empty`,\n`missing_columns` (`detail.missing` names them), `too_many_rows`, `bad_date` or `bad_amount`\n(`detail.line` points at the line).",
+        "operationId": "preview_import_api_transactions_import_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CsvFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPreview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
+    "/api/transactions/import": {
+      "post": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "Import Transactions",
+        "description": "Save the chosen rows of a preview as movements with `source = \"csv\"`: all or none.\n\nNo account's value changes: valuations are only entered on their own.",
+        "operationId": "import_transactions_api_transactions_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/enver__api__finance__ImportResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
     "/api/finance/summary": {
       "get": {
         "tags": [
@@ -3467,7 +3567,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ImportResult"
+                  "$ref": "#/components/schemas/enver__api__backup__ImportResult"
                 }
               }
             }
@@ -3548,7 +3648,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ImportResult"
+                  "$ref": "#/components/schemas/enver__api__backup__ImportResult"
                 }
               }
             }
@@ -4042,6 +4142,20 @@
         ],
         "title": "Credentials"
       },
+      "CsvFile": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 2000000,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "CsvFile"
+      },
       "Event": {
         "properties": {
           "title": {
@@ -4400,21 +4514,183 @@
         ],
         "title": "Health"
       },
-      "ImportResult": {
+      "ImportCandidate": {
         "properties": {
-          "imported": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "type": "object",
-            "title": "Imported"
+          "line": {
+            "type": "integer",
+            "title": "Line"
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "amount_cents": {
+            "type": "integer",
+            "title": "Amount Cents"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "expense",
+              "income",
+              "refund",
+              "investment",
+              "withdrawal",
+              "transfer"
+            ],
+            "title": "Kind"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "other_currency": {
+            "type": "boolean",
+            "title": "Other Currency"
+          },
+          "duplicate": {
+            "type": "boolean",
+            "title": "Duplicate"
+          },
+          "selected": {
+            "type": "boolean",
+            "title": "Selected"
           }
         },
         "type": "object",
         "required": [
-          "imported"
+          "line",
+          "day",
+          "description",
+          "amount_cents",
+          "kind",
+          "category_id",
+          "currency",
+          "other_currency",
+          "duplicate",
+          "selected"
         ],
-        "title": "ImportResult"
+        "title": "ImportCandidate"
+      },
+      "ImportLine": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Description"
+          },
+          "amount_cents": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Amount Cents"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "expense",
+              "income",
+              "refund",
+              "investment",
+              "withdrawal",
+              "transfer"
+            ],
+            "title": "Kind",
+            "default": "expense"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "account": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Account",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "description",
+          "amount_cents"
+        ],
+        "title": "ImportLine"
+      },
+      "ImportPreview": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ImportCandidate"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "skipped"
+        ],
+        "title": "ImportPreview"
+      },
+      "ImportRequest": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ImportLine"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "title": "ImportRequest"
       },
       "Ingredient": {
         "properties": {
@@ -6274,6 +6550,35 @@
           "title"
         ],
         "title": "WorkoutInput"
+      },
+      "enver__api__backup__ImportResult": {
+        "properties": {
+          "imported": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Imported"
+          }
+        },
+        "type": "object",
+        "required": [
+          "imported"
+        ],
+        "title": "ImportResult"
+      },
+      "enver__api__finance__ImportResult": {
+        "properties": {
+          "imported": {
+            "type": "integer",
+            "title": "Imported"
+          }
+        },
+        "type": "object",
+        "required": [
+          "imported"
+        ],
+        "title": "ImportResult"
       }
     },
     "securitySchemes": {

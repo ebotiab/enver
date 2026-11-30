@@ -11,6 +11,7 @@ import asyncpg
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
+from .. import bank_csv
 from ..auth.deps import CurrentUser
 from .common import MONTH_PATTERN, RowId, fetch_id, fetch_one, month_range, not_found
 from .deps import ConnectionDep
@@ -394,6 +395,162 @@ async def delete_transaction(transaction_id: RowId, user: CurrentUser, conn: Con
     )
     if deleted is None:
         raise not_found("Transaction")
+
+
+# Importing from a bank's CSV -------------------------------------------------------------------
+
+
+class CsvFile(BaseModel):
+    #: The file's content as text (CSV or TSV, as the bank exports it).
+    text: str = Field(max_length=bank_csv.MAX_CHARS)
+
+
+class ImportCandidate(BaseModel):
+    #: Line of the file (1 is the header).
+    line: int
+    day: dt.date
+    description: str
+    amount_cents: int
+    kind: TransactionKind
+    #: Proposed only when clear; otherwise null.
+    category_id: int | None
+    #: The currency the file gives, when it says.
+    currency: str | None
+    #: The currency is not the profile's: the amount would be wrong as it is.
+    other_currency: bool
+    #: A movement with the same day, amount and description is already there.
+    duplicate: bool
+    #: Whether to import it unless the person says otherwise.
+    selected: bool
+
+
+class ImportPreview(BaseModel):
+    rows: list[ImportCandidate]
+    #: Rows left out because they did not happen (pending, reverted…) or move nothing.
+    skipped: int
+
+
+class ImportLine(BaseModel):
+    day: dt.date
+    description: str = Field(min_length=1, max_length=200)
+    amount_cents: int = Field(gt=0, le=_MAX_CENTS)
+    kind: TransactionKind = "expense"
+    category_id: int | None = None
+    account: str = Field(default="", max_length=120)
+
+
+class ImportRequest(BaseModel):
+    rows: list[ImportLine] = Field(min_length=1, max_length=bank_csv.MAX_ROWS)
+
+
+class ImportResult(BaseModel):
+    imported: int
+
+
+@router.post("/transactions/import/preview")
+async def preview_import(file: CsvFile, user: CurrentUser, conn: ConnectionDep) -> ImportPreview:
+    """Read a bank's CSV and say what importing it would add. Saves nothing.
+
+    A file that cannot be imported answers 422 with `detail.code`: `unreadable`, `empty`,
+    `missing_columns` (`detail.missing` names them), `too_many_rows`, `bad_date` or `bad_amount`
+    (`detail.line` points at the line).
+    """
+    try:
+        parsed = bank_csv.parse(file.text)
+    except bank_csv.CsvError as error:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            {
+                "code": error.code,
+                "message": str(error),
+                "line": error.line,
+                "missing": error.missing,
+            },
+        ) from None
+    profile = await ensure_profile(conn, user.id)
+    categories = await conn.fetch(
+        "SELECT id, name FROM categories WHERE user_id = $1 AND archived_at IS NULL", user.id
+    )
+    history: dict[str, set[int]] = {}
+    for row in await conn.fetch(
+        "SELECT DISTINCT description, category_id FROM transactions"
+        " WHERE user_id = $1 AND category_id IS NOT NULL",
+        user.id,
+    ):
+        history.setdefault(bank_csv.normalize(row["description"]), set()).add(row["category_id"])
+    existing: set[tuple[dt.date, str, int]] = set()
+    if parsed.rows:
+        existing = {
+            bank_csv.duplicate_key(row["day"], row["description"], row["amount_cents"])
+            for row in await conn.fetch(
+                "SELECT day, description, amount_cents FROM transactions"
+                " WHERE user_id = $1 AND day BETWEEN $2 AND $3",
+                user.id,
+                min(r.day for r in parsed.rows),
+                max(r.day for r in parsed.rows),
+            )
+        }
+    names = {row["name"]: row["id"] for row in categories}
+    candidates = []
+    for row in parsed.rows:
+        duplicate = bank_csv.duplicate_key(row.day, row.description, row.amount_cents) in existing
+        other_currency = row.currency is not None and row.currency != profile["currency"]
+        categorized = row.kind in ("expense", "refund")
+        candidates.append(
+            ImportCandidate(
+                line=row.line,
+                day=row.day,
+                description=row.description,
+                amount_cents=row.amount_cents,
+                kind=row.kind,
+                category_id=bank_csv.propose_category(row.category, row.description, names, history)
+                if categorized
+                else None,
+                currency=row.currency,
+                other_currency=other_currency,
+                duplicate=duplicate,
+                selected=not duplicate and not other_currency,
+            )
+        )
+    return ImportPreview(rows=candidates, skipped=parsed.skipped)
+
+
+@router.post("/transactions/import", status_code=status.HTTP_201_CREATED)
+async def import_transactions(
+    request: ImportRequest, user: CurrentUser, conn: ConnectionDep
+) -> ImportResult:
+    """Save the chosen rows of a preview as movements with `source = "csv"`: all or none.
+
+    No account's value changes: valuations are only entered on their own.
+    """
+    category_ids = {row.category_id for row in request.rows if row.category_id is not None}
+    owned = await conn.fetchval(
+        "SELECT count(*) FROM categories WHERE user_id = $1 AND id = ANY($2::BIGINT[])",
+        user.id,
+        list(category_ids),
+    )
+    if owned != len(category_ids):
+        raise not_found("Category")
+    async with conn.transaction():
+        await conn.executemany(
+            """
+            INSERT INTO transactions (user_id, day, description, amount_cents, kind, category_id, account, source)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, 'csv')
+            """,
+            [
+                (
+                    user.id,
+                    row.day,
+                    row.description.strip(),
+                    row.amount_cents,
+                    row.kind,
+                    row.category_id,
+                    row.account,
+                )
+                for row in request.rows
+            ],
+        )
+    return ImportResult(imported=len(request.rows))
 
 
 # Summary -------------------------------------------------------------------------------------
