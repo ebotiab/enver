@@ -3551,6 +3551,193 @@
         }
       }
     },
+    "/api/flat-items": {
+      "get": {
+        "tags": [
+          "flat"
+        ],
+        "summary": "List Flat Items",
+        "description": "The list: to do first, then to agree on, then done; each group in the order written.",
+        "operationId": "list_flat_items_api_flat_items_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FlatItem"
+                  },
+                  "type": "array",
+                  "title": "Response List Flat Items Api Flat Items Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "flat"
+        ],
+        "summary": "Create Flat Item",
+        "operationId": "create_flat_item_api_flat_items_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlatItemInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlatItem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
+    "/api/flat-items/{item_id}": {
+      "put": {
+        "tags": [
+          "flat"
+        ],
+        "summary": "Update Flat Item",
+        "description": "Replace an item: its text, its state (to do, to agree on, done) or whose it is.",
+        "operationId": "update_flat_item_api_flat_items__item_id__put",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlatItemInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlatItem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "flat"
+        ],
+        "summary": "Delete Flat Item",
+        "operationId": "delete_flat_item_api_flat_items__item_id__delete",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/fixed-expenses": {
       "get": {
         "tags": [
@@ -4951,6 +5138,13 @@
             },
             "type": "array",
             "title": "Notes"
+          },
+          "flat_items": {
+            "items": {
+              "$ref": "#/components/schemas/FlatItemInput"
+            },
+            "type": "array",
+            "title": "Flat Items"
           }
         },
         "type": "object",
@@ -5523,6 +5717,91 @@
           "start_month"
         ],
         "title": "FixedExpenseInput"
+      },
+      "FlatItem": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Notes",
+            "default": ""
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "to_agree",
+              "done"
+            ],
+            "title": "Status",
+            "default": "todo"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "common"
+            ],
+            "title": "Scope",
+            "default": "common"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "id"
+        ],
+        "title": "FlatItem"
+      },
+      "FlatItemInput": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Notes",
+            "default": ""
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "to_agree",
+              "done"
+            ],
+            "title": "Status",
+            "default": "todo"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "personal",
+              "common"
+            ],
+            "title": "Scope",
+            "default": "common"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "FlatItemInput"
       },
       "HTTPValidationError": {
         "properties": {

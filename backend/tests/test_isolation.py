@@ -56,6 +56,7 @@ RESOURCES = {
         {"name": "Privado", "target_cents": 100, "target_day": DAY},
         ["/api/savings-goals"],
     ),
+    "flat-items": ("/api/flat-items", {"title": "Privada"}, ["/api/flat-items"]),
 }
 
 

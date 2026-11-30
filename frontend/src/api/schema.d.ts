@@ -894,6 +894,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/flat-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Flat Items
+         * @description The list: to do first, then to agree on, then done; each group in the order written.
+         */
+        get: operations["list_flat_items_api_flat_items_get"];
+        put?: never;
+        /** Create Flat Item */
+        post: operations["create_flat_item_api_flat_items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/flat-items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Flat Item
+         * @description Replace an item: its text, its state (to do, to agree on, done) or whose it is.
+         */
+        put: operations["update_flat_item_api_flat_items__item_id__put"];
+        post?: never;
+        /** Delete Flat Item */
+        delete: operations["delete_flat_item_api_flat_items__item_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/fixed-expenses": {
         parameters: {
             query?: never;
@@ -1315,6 +1357,8 @@ export interface components {
             savings_goals?: components["schemas"]["SavingsGoalInput"][];
             /** Notes */
             notes?: components["schemas"]["NoteInput"][];
+            /** Flat Items */
+            flat_items?: components["schemas"]["FlatItemInput"][];
         };
         /** Category */
         Category: {
@@ -1527,6 +1571,52 @@ export interface components {
             end_month?: string | null;
             /** Category Id */
             category_id?: number | null;
+        };
+        /** FlatItem */
+        FlatItem: {
+            /** Title */
+            title: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /**
+             * Status
+             * @default todo
+             * @enum {string}
+             */
+            status: "todo" | "to_agree" | "done";
+            /**
+             * Scope
+             * @default common
+             * @enum {string}
+             */
+            scope: "personal" | "common";
+            /** Id */
+            id: number;
+        };
+        /** FlatItemInput */
+        FlatItemInput: {
+            /** Title */
+            title: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            /**
+             * Status
+             * @default todo
+             * @enum {string}
+             */
+            status: "todo" | "to_agree" | "done";
+            /**
+             * Scope
+             * @default common
+             * @enum {string}
+             */
+            scope: "personal" | "common";
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -4782,6 +4872,123 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SharedSummary"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_flat_items_api_flat_items_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlatItem"][];
+                };
+            };
+        };
+    };
+    create_flat_item_api_flat_items_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlatItemInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlatItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_flat_item_api_flat_items__item_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlatItemInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlatItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_flat_item_api_flat_items__item_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

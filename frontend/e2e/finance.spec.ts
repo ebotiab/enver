@@ -1209,3 +1209,89 @@ test('unsharing an expense sends it to count whole again', async ({ page }) => {
     { amount_cents: 90000, split_count: null, paid_by_me: true, settled: false },
   ])
 })
+
+// The flat's list (the same module) -------------------------------------------------------------
+
+function flatItem(id: number, title: string, status: string, scope = 'common', notes = '') {
+  return { id, title, notes, status, scope }
+}
+
+const flatList = [
+  flatItem(1, 'Arreglar la persiana', 'todo', 'common', 'La del salón'),
+  flatItem(2, 'Turnos de limpieza', 'to_agree'),
+  flatItem(3, 'Comprar una lámpara', 'done', 'personal'),
+]
+
+test('with the module off, there is no Piso tab, not even by its address', async ({ page }) => {
+  const api = await mockApi(page, { ...everything, 'GET /api/flat-items': flatList })
+  await page.goto('/dinero?v=piso')
+  await expect(page.getByRole('heading', { name: 'Movimientos' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Piso' })).toBeHidden()
+  await expect(page.getByText('Arreglar la persiana')).toBeHidden()
+  expect(api.sent('GET /api/flat-items')).toEqual([])
+})
+
+test('shows the flat list by state, each thing personal or common', async ({ page }) => {
+  await mockApi(page, { ...sharedOn, 'GET /api/flat-items': flatList })
+  await page.goto('/dinero')
+  await page.getByRole('tab', { name: 'Piso' }).click()
+  await expect(page).toHaveURL(/v=piso/)
+  const headings = page.getByRole('heading', { level: 3 })
+  await expect(headings).toHaveText(['Por hacer', 'Por acordar', 'Hechas'])
+  await expect(
+    page.getByRole('button', { name: /Arreglar la persiana.*Común · La del salón/ }),
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: /Comprar una lámpara.*Personal/ })).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Hecha: Comprar una lámpara' })).toBeChecked()
+})
+
+test('adds a thing to the flat list', async ({ page }) => {
+  const api = await mockApi(page, sharedOn)
+  await page.goto('/dinero?v=piso')
+  await expect(page.getByText(/Nada en la lista/)).toBeVisible()
+  await page.getByRole('button', { name: 'Añadir a la lista' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Añadir a la lista' })
+  await sheet.getByLabel('Qué').fill('Turnos de limpieza')
+  await sheet.getByLabel('Estado').selectOption('Por acordar')
+  await sheet.getByRole('button', { name: 'Añadir', exact: true }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('POST /api/flat-items')).toEqual([
+    { title: 'Turnos de limpieza', notes: '', status: 'to_agree', scope: 'common' },
+  ])
+})
+
+test('edits a thing, changes its state, marks it done and deletes it', async ({ page }) => {
+  const api = await mockApi(page, { ...sharedOn, 'GET /api/flat-items': flatList })
+  await page.goto('/dinero?v=piso')
+  await page.getByRole('button', { name: /Turnos de limpieza/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Editar' })
+  await expect(sheet.getByLabel('Qué')).toHaveValue('Turnos de limpieza')
+  await sheet.getByLabel('Estado').selectOption('Por hacer')
+  await sheet.getByLabel('De quién').selectOption('Personal')
+  await sheet.getByRole('button', { name: 'Guardar' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('PUT /api/flat-items/2')).toEqual([
+    { title: 'Turnos de limpieza', notes: '', status: 'todo', scope: 'personal' },
+  ])
+
+  await page.getByRole('checkbox', { name: 'Hecha: Arreglar la persiana' }).check()
+  await expect.poll(() => api.sent('PUT /api/flat-items/1')).toHaveLength(1)
+  expect(api.sent('PUT /api/flat-items/1')).toEqual([
+    { title: 'Arreglar la persiana', notes: 'La del salón', status: 'done', scope: 'common' },
+  ])
+
+  await page.getByRole('button', { name: /Comprar una lámpara/ }).click()
+  const editing = page.getByRole('dialog', { name: 'Editar' })
+  await editing.getByRole('button', { name: 'Eliminar' }).click()
+  await editing.getByRole('button', { name: 'Sí, eliminar' }).click()
+  await expect.poll(() => api.sent('DELETE /api/flat-items/3')).toHaveLength(1)
+})
+
+test('the flat list fits a phone 375 px wide', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 })
+  await mockApi(page, { ...sharedOn, 'GET /api/flat-items': flatList })
+  await page.goto('/dinero?v=piso')
+  await expect(page.getByRole('heading', { name: 'Lista del piso' })).toBeVisible()
+  const width = await page.evaluate<number>('document.documentElement.scrollWidth')
+  expect(width).toBeLessThanOrEqual(375)
+})
