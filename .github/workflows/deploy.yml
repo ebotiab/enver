@@ -7,6 +7,11 @@
 # Repository secrets: DATABASE_URL (Neon *direct* connection string, without -pooler: migrations
 # need a session), VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID (from `vercel link`,
 # .vercel/project.json). Without them this workflow skips the deploy and says so.
+#
+# When the deploy ends, well or badly, the `notify` job says so on the pull request of the deployed
+# commit and mentions the repository's owner. The pull requests are opened with the owner's own
+# account, and GitHub does not notify anyone of what they did themselves: a comment from the
+# Actions bot is what reaches their inbox.
 name: Deploy
 
 on:
@@ -35,6 +40,8 @@ jobs:
       && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      ready: ${{ steps.secrets.outputs.ready }}
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -68,3 +75,34 @@ jobs:
       - name: Deploy to production
         if: steps.secrets.outputs.ready == 'true'
         run: npx --yes vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN"
+
+  notify:
+    name: Tell the owner
+    needs: deploy
+    # Also when the deploy failed; not when it was skipped (CI failed, or the secrets are missing).
+    if: always() && needs.deploy.outputs.ready == 'true' && needs.deploy.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      RESULT: ${{ needs.deploy.result }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Comment on the pull request of the deployed commit
+        run: |
+          number=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[0].number // empty')
+          if [ -z "$number" ]; then
+            echo "::notice::No pull request for $SHA: nothing to comment on."
+            exit 0
+          fi
+          if [ "$RESULT" = "success" ]; then
+            body="@$OWNER Desplegado en producción (\`${SHA:0:7}\`). Cómo verlo: la sección «How to see it» de este pull request."
+          else
+            body="@$OWNER El despliegue a producción ha fallado (\`${SHA:0:7}\`): $RUN_URL. Producción sigue en la versión anterior, salvo que la migración ya se hubiera aplicado."
+          fi
+          gh api "repos/$REPO/issues/$number/comments" -f body="$body" --silent
