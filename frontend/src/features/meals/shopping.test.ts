@@ -14,6 +14,7 @@ function line(fields: Partial<ShoppingLine> = {}): ShoppingLine {
     covered: false,
     recipes: ['Lentejas con verduras'],
     checked: false,
+    section_id: null,
     ...fields,
   }
 }
@@ -81,8 +82,8 @@ describe('shoppingProgress', () => {
         line({ key: 'sal|', covered: true, checked: true }),
       ],
       extras: [
-        { id: 1, name: 'Papel de cocina', checked: true },
-        { id: 2, name: 'Pilas', checked: false },
+        { id: 1, name: 'Papel de cocina', checked: true, section_id: null },
+        { id: 2, name: 'Pilas', checked: false, section_id: null },
       ],
     })
     expect(progress).toEqual({ bought: 2, total: 4 })

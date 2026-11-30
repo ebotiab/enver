@@ -2565,6 +2565,280 @@
         }
       }
     },
+    "/api/shopping-sections": {
+      "get": {
+        "tags": [
+          "meals"
+        ],
+        "summary": "List Sections",
+        "description": "The sections in the order of the route. The first visit gives a few to start with.",
+        "operationId": "list_sections_api_shopping_sections_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ShoppingSection"
+                  },
+                  "type": "array",
+                  "title": "Response List Sections Api Shopping Sections Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "meals"
+        ],
+        "summary": "Create Section",
+        "description": "Add a section at the end of the route.",
+        "operationId": "create_section_api_shopping_sections_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShoppingSectionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShoppingSection"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
+    "/api/shopping-sections/order": {
+      "put": {
+        "tags": [
+          "meals"
+        ],
+        "summary": "Reorder Sections",
+        "description": "Put the sections in a new order: `ids` names every section of the account, each once.",
+        "operationId": "reorder_sections_api_shopping_sections_order_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SectionOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
+    "/api/shopping-sections/assignments": {
+      "put": {
+        "tags": [
+          "meals"
+        ],
+        "summary": "Assign Section",
+        "description": "File a thing under a section by its name, for every list from now on (null: none).",
+        "operationId": "assign_section_api_shopping_sections_assignments_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Assignment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
+    "/api/shopping-sections/{section_id}": {
+      "put": {
+        "tags": [
+          "meals"
+        ],
+        "summary": "Rename Section",
+        "operationId": "rename_section_api_shopping_sections__section_id__put",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "section_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Section Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShoppingSectionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShoppingSection"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "meals"
+        ],
+        "summary": "Delete Section",
+        "description": "Delete a section. Nothing leaves the list: what was in it goes to no section.",
+        "operationId": "delete_section_api_shopping_sections__section_id__delete",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "section_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Section Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/accounts": {
       "get": {
         "tags": [
@@ -4951,6 +5225,33 @@
         ],
         "title": "AccountRecord"
       },
+      "Assignment": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "section_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "section_id"
+        ],
+        "title": "Assignment"
+      },
       "AutomaticBackups": {
         "properties": {
           "enabled": {
@@ -5089,6 +5390,31 @@
             },
             "type": "array",
             "title": "Shopping Extras"
+          },
+          "shopping_sections": {
+            "items": {
+              "$ref": "#/components/schemas/ShoppingSectionRecord"
+            },
+            "type": "array",
+            "title": "Shopping Sections"
+          },
+          "shopping_assignments": {
+            "items": {
+              "$ref": "#/components/schemas/ShoppingAssignmentRecord"
+            },
+            "type": "array",
+            "title": "Shopping Assignments"
+          },
+          "shopping_sections_given": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shopping Sections Given"
           },
           "accounts": {
             "items": {
@@ -7405,6 +7731,23 @@
         ],
         "title": "SavingsGoalInput"
       },
+      "SectionOrder": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "title": "SectionOrder"
+      },
       "SharedSummary": {
         "properties": {
           "month": {
@@ -7445,6 +7788,26 @@
           "transactions"
         ],
         "title": "SharedSummary"
+      },
+      "ShoppingAssignmentRecord": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "section_id": {
+            "type": "integer",
+            "title": "Section Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "section_id"
+        ],
+        "title": "ShoppingAssignmentRecord"
       },
       "ShoppingCheck": {
         "properties": {
@@ -7498,13 +7861,25 @@
           "checked": {
             "type": "boolean",
             "title": "Checked"
+          },
+          "section_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Id"
           }
         },
         "type": "object",
         "required": [
           "id",
           "name",
-          "checked"
+          "checked",
+          "section_id"
         ],
         "title": "ShoppingExtra"
       },
@@ -7553,6 +7928,39 @@
           "name"
         ],
         "title": "ShoppingExtraRecord"
+      },
+      "ShoppingGroup": {
+        "properties": {
+          "section_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ShoppingLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "section_id",
+          "name",
+          "lines"
+        ],
+        "title": "ShoppingGroup"
       },
       "ShoppingLine": {
         "properties": {
@@ -7615,6 +8023,17 @@
           "checked": {
             "type": "boolean",
             "title": "Checked"
+          },
+          "section_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Id"
           }
         },
         "type": "object",
@@ -7627,7 +8046,8 @@
           "to_buy",
           "covered",
           "recipes",
-          "checked"
+          "checked",
+          "section_id"
         ],
         "title": "ShoppingLine"
       },
@@ -7651,15 +8071,97 @@
             },
             "type": "array",
             "title": "Extras"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/ShoppingSection"
+            },
+            "type": "array",
+            "title": "Sections"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/ShoppingGroup"
+            },
+            "type": "array",
+            "title": "Groups"
           }
         },
         "type": "object",
         "required": [
           "week_start",
           "lines",
-          "extras"
+          "extras",
+          "sections",
+          "groups"
         ],
         "title": "ShoppingList"
+      },
+      "ShoppingSection": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "id",
+          "position"
+        ],
+        "title": "ShoppingSection"
+      },
+      "ShoppingSectionInput": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ShoppingSectionInput"
+      },
+      "ShoppingSectionRecord": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Position",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ShoppingSectionRecord"
       },
       "StoredBackup": {
         "properties": {

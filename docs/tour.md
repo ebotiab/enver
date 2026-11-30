@@ -46,7 +46,9 @@ physio's advice) never touches the others. The week shows what is planned, done 
 
 Plan the week from your recipes (or free text, like "Cena fuera"). The shopping list is computed
 from the menu: servings times each recipe's ingredients, minus what the pantry has in the same
-unit. Portions already cooked add nothing, and what is already at home stays visible.
+unit. Portions already cooked add nothing, and what is already at home stays visible. It comes
+grouped by the sections of your supermarket, in the order you walk it: file a thing under a
+section once and it goes there every week.
 
 <p>
   <img src="screenshots/menu-movil.png" width="30%" alt="Comida: the week's menu" />

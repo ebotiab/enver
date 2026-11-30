@@ -8,9 +8,10 @@ from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field, model_validator
 
 from ..auth.deps import CurrentUser
-from ..shopping import Need, Stock, shopping_list
+from ..shopping import Need, Section, Stock, group_by_section, name_key, shopping_list
 from .common import RowId, fetch_id, fetch_one, not_found
 from .deps import ConnectionDep
+from .sections import ShoppingSection, assignments_for, section_of, sections_for
 
 router = APIRouter(tags=["meals"])
 
@@ -361,18 +362,36 @@ class ShoppingLine(BaseModel):
     covered: bool
     recipes: list[str]
     checked: bool
+    #: The section of the supermarket its name is filed under; null when none.
+    section_id: int | None
 
 
 class ShoppingExtra(BaseModel):
     id: int
     name: str
     checked: bool
+    #: The section of the supermarket its name is filed under; null when none.
+    section_id: int | None
+
+
+class ShoppingGroup(BaseModel):
+    #: Null for the things that have no section yet.
+    section_id: int | None
+    #: The section's name, or "Sin sección".
+    name: str
+    lines: list[ShoppingLine]
 
 
 class ShoppingList(BaseModel):
     week_start: dt.date
+    #: Every line, the covered ones too, in the order the list has always had.
     lines: list[ShoppingLine]
     extras: list[ShoppingExtra]
+    #: The account's sections, in the order of its route.
+    sections: list[ShoppingSection]
+    #: What is left to buy (the lines the pantry does not cover) by section, in the order of the
+    #: route, with what has no section last. Sections with nothing are left out.
+    groups: list[ShoppingGroup]
 
 
 class ShoppingCheck(BaseModel):
@@ -428,23 +447,51 @@ async def get_shopping_list(week: dt.date, user: CurrentUser, conn: ConnectionDe
     lines = shopping_list(
         (Need(**dict(row)) for row in needs), (Stock(**dict(row)) for row in stock)
     )
+    sections = await sections_for(conn, user.id)
+    route = [Section(section.id, section.name) for section in sections]
+    known = {section.id for section in sections}
+    assigned = {
+        key: section_id
+        for key, section_id in (await assignments_for(conn, user.id)).items()
+        if section_id in known
+    }
+    shopping_lines = [
+        ShoppingLine(
+            key=line.key,
+            name=line.name,
+            unit=line.unit,
+            needed=None if line.needed is None else float(line.needed),
+            in_pantry=None if line.in_pantry is None else float(line.in_pantry),
+            to_buy=None if line.to_buy is None else float(line.to_buy),
+            covered=line.covered,
+            recipes=line.recipes,
+            checked=line.key in checked,
+            section_id=assigned.get(name_key(line.name)),
+        )
+        for line in lines
+    ]
+    groups = group_by_section(
+        [line for line in shopping_lines if not line.covered],
+        lambda line: line.name,
+        route,
+        assigned,
+    )
     return ShoppingList(
         week_start=week,
-        lines=[
-            ShoppingLine(
-                key=line.key,
-                name=line.name,
-                unit=line.unit,
-                needed=None if line.needed is None else float(line.needed),
-                in_pantry=None if line.in_pantry is None else float(line.in_pantry),
-                to_buy=None if line.to_buy is None else float(line.to_buy),
-                covered=line.covered,
-                recipes=line.recipes,
-                checked=line.key in checked,
-            )
-            for line in lines
+        lines=shopping_lines,
+        extras=[
+            ShoppingExtra(**dict(row), section_id=assigned.get(name_key(row["name"])))
+            for row in extras
         ],
-        extras=[ShoppingExtra(**dict(row)) for row in extras],
+        sections=sections,
+        groups=[
+            ShoppingGroup(
+                section_id=None if section is None else section.id,
+                name="Sin sección" if section is None else section.name,
+                lines=group,
+            )
+            for section, group in groups
+        ],
     )
 
 
@@ -490,7 +537,7 @@ async def add_shopping_extra(
         extra.name.strip(),
         extra.checked,
     )
-    return ShoppingExtra(**dict(row))
+    return ShoppingExtra(**dict(row), section_id=await section_of(conn, user.id, row["name"]))
 
 
 @router.put("/shopping/extras/{extra_id}")
@@ -509,7 +556,7 @@ async def update_shopping_extra(
     )
     if row is None:
         raise not_found("Shopping line")
-    return ShoppingExtra(**dict(row))
+    return ShoppingExtra(**dict(row), section_id=await section_of(conn, user.id, row["name"]))
 
 
 @router.delete("/shopping/extras/{extra_id}", status_code=status.HTTP_204_NO_CONTENT)

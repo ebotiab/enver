@@ -80,7 +80,7 @@ const DEFAULTS: Answers = {
   'GET /api/today': emptyToday,
   'GET /api/finance/summary': emptySummary,
   'GET /api/finance/shared': emptyShared,
-  'GET /api/shopping/*': { week_start: TODAY, lines: [], extras: [] },
+  'GET /api/shopping/*': { week_start: TODAY, lines: [], extras: [], sections: [], groups: [] },
   'GET /api/export': { format: 'enver', version: 1 },
   'GET /api/backups': { enabled: false, keep: 14, backups: [] },
 }

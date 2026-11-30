@@ -12,9 +12,10 @@ from typing import Annotated, Literal
 
 import asyncpg
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from ..auth.deps import CurrentUser
+from ..shopping import name_key
 from .agenda import EventInput
 from .common import fetch_id, first_day
 from .deps import ConnectionDep
@@ -60,6 +61,28 @@ class ShoppingCheckRecord(BaseModel):
     item_key: str
 
 
+class ShoppingSectionRecord(BaseModel):
+    #: Ties the assignments of the same document to it; not kept on import.
+    id: int
+    name: str = Field(min_length=1, max_length=60)
+    position: int = Field(default=0, ge=0)
+
+    @field_validator("name")
+    @classmethod
+    def _name_not_blank(cls, value: str) -> str:
+        value = " ".join(value.split())
+        if not value:
+            raise ValueError("A section needs a name.")
+        return value
+
+
+class ShoppingAssignmentRecord(BaseModel):
+    #: A name as it is remembered (`shopping.name_key`).
+    name: str = Field(min_length=1, max_length=200)
+    #: The `id` of a section in the same document.
+    section_id: int
+
+
 class ShoppingExtraRecord(BaseModel):
     week_start: dt.date
     name: str = Field(min_length=1, max_length=160)
@@ -82,6 +105,12 @@ class Backup(BaseModel):
     pantry: list[PantryItemInput] = Field(default_factory=list)
     shopping_checks: list[ShoppingCheckRecord] = Field(default_factory=list)
     shopping_extras: list[ShoppingExtraRecord] = Field(default_factory=list)
+    shopping_sections: list[ShoppingSectionRecord] = Field(default_factory=list)
+    shopping_assignments: list[ShoppingAssignmentRecord] = Field(default_factory=list)
+    #: Whether the account was already given the default sections: an account that deleted
+    #: them all keeps them deleted after a restore. Null (older documents): given if the
+    #: document brings sections.
+    shopping_sections_given: bool | None = None
     accounts: list[AccountRecord] = Field(default_factory=list)
     categories: list[Category] = Field(default_factory=list)
     transactions: list[TransactionInput] = Field(default_factory=list)
@@ -187,6 +216,20 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
             "SELECT week_start, item_key FROM shopping_checks WHERE user_id = $1 ORDER BY 1, 2",
             user_id,
         )
+        shopping_sections = await conn.fetch(
+            """
+            SELECT id, name, position FROM shopping_sections
+            WHERE user_id = $1 ORDER BY position, id
+            """,
+            user_id,
+        )
+        shopping_assignments = await conn.fetch(
+            """
+            SELECT name_key AS name, section_id FROM shopping_assignments
+            WHERE user_id = $1 ORDER BY name_key
+            """,
+            user_id,
+        )
         shopping_extras = await conn.fetch(
             "SELECT week_start, name, checked FROM shopping_extras WHERE user_id = $1 ORDER BY id",
             user_id,
@@ -270,6 +313,11 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
             "pantry": [dict(row) for row in pantry],
             "shopping_checks": [dict(row) for row in shopping_checks],
             "shopping_extras": [dict(row) for row in shopping_extras],
+            "shopping_sections": [dict(row) for row in shopping_sections],
+            "shopping_assignments": [dict(row) for row in shopping_assignments],
+            "shopping_sections_given": await conn.fetchval(
+                "SELECT shopping_sections_given FROM profiles WHERE user_id = $1", user_id
+            ),
             "accounts": [dict(row) for row in accounts],
             "categories": [dict(row) for row in categories],
             "transactions": [dict(row) for row in transactions],
@@ -313,6 +361,10 @@ async def wipe_user_data(conn: asyncpg.Connection, user_id: int) -> None:
         "DELETE FROM pantry_items WHERE user_id = $1",
         "DELETE FROM shopping_checks WHERE user_id = $1",
         "DELETE FROM shopping_extras WHERE user_id = $1",
+        "DELETE FROM shopping_assignments WHERE user_id = $1",
+        "DELETE FROM shopping_sections WHERE user_id = $1",
+        # Emptied, the account is given the default sections again the next time it opens them.
+        "UPDATE profiles SET shopping_sections_given = false WHERE user_id = $1",
         "DELETE FROM transactions WHERE user_id = $1",
         "DELETE FROM fixed_expenses WHERE user_id = $1",
         "DELETE FROM planned_incomes WHERE user_id = $1",
@@ -519,6 +571,36 @@ async def import_user(
             "INSERT INTO shopping_extras (user_id, week_start, name, checked) VALUES ($1, $2, $3, $4)",
             [(user_id, e.week_start, e.name, e.checked) for e in backup.shopping_extras],
         )
+        section_ids: dict[int, int] = {}
+        for section in backup.shopping_sections:
+            section_ids[section.id] = await fetch_id(
+                conn,
+                """
+                INSERT INTO shopping_sections (user_id, name, position) VALUES ($1, $2, $3)
+                ON CONFLICT (user_id, lower(name)) DO UPDATE SET position = EXCLUDED.position
+                RETURNING id
+                """,
+                user_id,
+                section.name,
+                section.position,
+            )
+        given = backup.shopping_sections_given
+        if given or (given is None and section_ids):
+            # Given already, or the document brings its own: no defaults on top of them.
+            await conn.execute(
+                "UPDATE profiles SET shopping_sections_given = true WHERE user_id = $1", user_id
+            )
+        await conn.executemany(
+            """
+            INSERT INTO shopping_assignments (user_id, name_key, section_id) VALUES ($1, $2, $3)
+            ON CONFLICT (user_id, name_key) DO UPDATE SET section_id = EXCLUDED.section_id
+            """,
+            [
+                (user_id, name_key(a.name), section_ids[a.section_id])
+                for a in backup.shopping_assignments
+                if a.section_id in section_ids and name_key(a.name)
+            ],
+        )
 
         account_ids: dict[int, int] = {}
         for account in backup.accounts:
@@ -663,6 +745,7 @@ async def import_user(
         "meals": len(backup.meals),
         "pantry": len(backup.pantry),
         "shopping_extras": len(backup.shopping_extras),
+        "shopping_sections": len(backup.shopping_sections),
         "accounts": len(backup.accounts),
         "categories": len(backup.categories),
         "transactions": len(backup.transactions),

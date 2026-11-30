@@ -14,3 +14,16 @@ DEFAULT_CATEGORIES = (
     "Compras",
     "Otros",
 )
+
+#: Sections of the supermarket, in the order of a usual route; given the first time the shopping
+#: list is opened (`api/sections.py`).
+DEFAULT_SHOPPING_SECTIONS = (
+    "Fruta y verdura",
+    "Carne y pescado",
+    "Lácteos y huevos",
+    "Panadería",
+    "Despensa",
+    "Congelados",
+    "Bebidas",
+    "Droguería",
+)

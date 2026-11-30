@@ -55,18 +55,37 @@ function line(name: string, fields: object) {
     covered: false,
     recipes: ['Lentejas con verduras'],
     checked: false,
+    section_id: null as number | null,
     ...fields,
   }
 }
 
+const sections = [
+  { id: 1, name: 'Fruta y verdura', position: 0 },
+  { id: 2, name: 'Lácteos y huevos', position: 1 },
+  { id: 3, name: 'Despensa', position: 2 },
+]
+
+const lentils_ = line('Lentejas', { needed: 180, in_pantry: 100, to_buy: 80 })
+const carrot = line('Zanahoria', {
+  key: 'zanahoria|',
+  unit: '',
+  needed: 2,
+  to_buy: 2,
+  checked: true,
+  section_id: 1,
+})
+
 const shopping = {
   week_start: TODAY,
-  lines: [
-    line('Lentejas', { needed: 180, in_pantry: 100, to_buy: 80 }),
-    line('Zanahoria', { key: 'zanahoria|', unit: '', needed: 2, to_buy: 2, checked: true }),
-    line('Sal', { key: 'sal|', unit: '', covered: true }),
+  lines: [lentils_, carrot, line('Sal', { key: 'sal|', unit: '', covered: true })],
+  extras: [{ id: 5, name: 'Papel de cocina', checked: false, section_id: null }],
+  sections,
+  // As the API gives them: by section in the order of the route, without a section last.
+  groups: [
+    { section_id: 1, name: 'Fruta y verdura', lines: [carrot] },
+    { section_id: null, name: 'Sin sección', lines: [lentils_] },
   ],
-  extras: [{ id: 5, name: 'Papel de cocina', checked: false }],
 }
 
 test('shows each planned meal in its day and slot', async ({ page }) => {
@@ -358,7 +377,13 @@ test('shows the same week in the menu and in the shopping list', async ({ page }
   }
   await mockApi(page, {
     'GET /api/meals': record([]),
-    'GET /api/shopping/*': record({ week_start: '2026-12-07', lines: [], extras: [] }),
+    'GET /api/shopping/*': record({
+      week_start: '2026-12-07',
+      lines: [],
+      extras: [],
+      sections: [],
+      groups: [],
+    }),
   })
   await page.goto('/comida')
   await page.getByRole('button', { name: 'Semana siguiente' }).click()
@@ -412,6 +437,70 @@ test('adds, ticks and removes other things to buy', async ({ page }) => {
     .toEqual([{ name: 'Papel de cocina', checked: true }])
   await page.getByRole('button', { name: 'Quitar Papel de cocina' }).click()
   await expect.poll(() => api.sent('DELETE /api/shopping/extras/5')).toHaveLength(1)
+})
+
+test('shows what to buy by section, in the order of the route, without a section last', async ({
+  page,
+}) => {
+  await mockApi(page, { 'GET /api/shopping/*': shopping })
+  await page.goto('/comida?v=compra')
+  await expect(page.getByRole('heading', { level: 3 })).toHaveText([
+    'Fruta y verdura',
+    'Sin sección',
+  ])
+  // Each line says its section.
+  await expect(
+    page.getByRole('button', { name: 'Sección de Zanahoria: Fruta y verdura' }),
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sección de Lentejas: Sin sección' })).toBeVisible()
+})
+
+test('files a line under a section from the line itself', async ({ page }) => {
+  const api = await mockApi(page, { 'GET /api/shopping/*': shopping })
+  await page.goto('/comida?v=compra')
+  await page.getByRole('button', { name: 'Sección de Lentejas: Sin sección' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Sección de Lentejas' })
+  await expect(sheet.getByRole('button', { name: 'Sin sección' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await sheet.getByRole('button', { name: 'Despensa' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('PUT /api/shopping-sections/assignments')).toEqual([
+    { name: 'Lentejas', section_id: 3 },
+  ])
+})
+
+test('adds, renames, moves and deletes the sections of the supermarket', async ({ page }) => {
+  const api = await mockApi(page, { 'GET /api/shopping/*': shopping })
+  await page.goto('/comida?v=compra')
+  await page.getByRole('button', { name: 'Secciones' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Secciones del súper' })
+
+  await sheet.getByLabel('Nueva sección').fill('Mercado')
+  await sheet.getByLabel('Nueva sección').press('Enter')
+  await expect.poll(() => api.sent('POST /api/shopping-sections')).toEqual([{ name: 'Mercado' }])
+
+  const name = sheet.getByLabel('Nombre de la sección Despensa')
+  await name.fill('Despensa seca')
+  await name.press('Enter')
+  await expect
+    .poll(() => api.sent('PUT /api/shopping-sections/3'))
+    .toEqual([{ name: 'Despensa seca' }])
+
+  // The first cannot go up nor the last down.
+  await expect(sheet.getByRole('button', { name: 'Subir Fruta y verdura' })).toBeDisabled()
+  await expect(sheet.getByRole('button', { name: 'Bajar Despensa' })).toBeDisabled()
+  await sheet.getByRole('button', { name: 'Bajar Fruta y verdura' }).click()
+  await expect
+    .poll(() => api.sent('PUT /api/shopping-sections/order'))
+    .toEqual([{ ids: [2, 1, 3] }])
+
+  // Deleting asks first: it forgets what was filed under the section.
+  await sheet.getByRole('button', { name: 'Borrar Lácteos y huevos' }).click()
+  expect(api.sent('DELETE /api/shopping-sections/2')).toEqual([])
+  await sheet.getByRole('button', { name: 'Sí, borrar' }).click()
+  await expect.poll(() => api.sent('DELETE /api/shopping-sections/2')).toHaveLength(1)
 })
 
 test('points to the menu when the week has nothing to buy', async ({ page }) => {
