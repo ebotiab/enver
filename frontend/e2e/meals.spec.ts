@@ -177,7 +177,7 @@ test('shows the same week in the menu and in the shopping list', async ({ page }
   await page.goto('/comida')
   await page.getByRole('button', { name: 'Semana siguiente' }).click()
   await expect(page.getByRole('heading', { name: 'Semana del 7 dic al 13 dic' })).toBeVisible()
-  expect(requested).toContain('/api/meals?start=2026-12-07&end=2026-12-13')
+  await expect.poll(() => requested).toContain('/api/meals?start=2026-12-07&end=2026-12-13')
 
   await page.getByRole('tab', { name: 'Compra' }).click()
   await expect(page.getByRole('heading', { name: 'Semana del 7 dic al 13 dic' })).toBeVisible()
