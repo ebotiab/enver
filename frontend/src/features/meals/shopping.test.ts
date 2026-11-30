@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { ShoppingLine } from '../../api/client'
-import { lineAmount, lineDetails, shoppingProgress } from './shopping'
+import { lineAmount, lineDetails, sectionRows, shareText, shoppingProgress } from './shopping'
 
 function line(fields: Partial<ShoppingLine> = {}): ShoppingLine {
   return {
@@ -87,5 +87,75 @@ describe('shoppingProgress', () => {
       ],
     })
     expect(progress).toEqual({ bought: 2, total: 4 })
+  })
+})
+
+const extra = (id: number, name: string, fields: object = {}) => ({
+  id,
+  name,
+  checked: false,
+  section_id: 1 as number | null,
+  ...fields,
+})
+
+describe('sectionRows', () => {
+  it('walks what is left to buy first and what is bought last, lines before extras', () => {
+    const rows = sectionRows({
+      lines: [line({ key: 'a', name: 'Ajo' }), line({ key: 'b', name: 'Berza', checked: true })],
+      extras: [extra(1, 'Limones'), extra(2, 'Perejil', { checked: true })],
+    })
+    expect(rows.map((row) => (row.kind === 'line' ? row.line.name : row.extra.name))).toEqual([
+      'Ajo',
+      'Limones',
+      'Berza',
+      'Perejil',
+    ])
+  })
+})
+
+describe('shareText', () => {
+  it('lists only what is left to buy, by section, with amounts, then other things', () => {
+    const text = shareText(
+      {
+        groups: [
+          {
+            section_id: 1,
+            name: 'Fruta y verdura',
+            lines: [
+              line({ key: 't', name: 'Tomate', to_buy: 2, unit: 'ud' }),
+              line({ key: 'p', name: 'Perejil', to_buy: null, unit: '' }),
+              line({ key: 'c', name: 'Cebolla', checked: true }),
+            ],
+            extras: [extra(1, 'Limones'), extra(2, 'Ajos', { checked: true })],
+          },
+          {
+            section_id: 2,
+            name: 'Despensa',
+            lines: [line({ key: 's', name: 'Sal', checked: true })],
+            extras: [],
+          },
+          {
+            section_id: null,
+            name: 'Sin sección',
+            lines: [line({ key: 'l', name: 'Lentejas', to_buy: 80 })],
+            extras: [],
+          },
+        ],
+        extras: [
+          extra(1, 'Limones'),
+          extra(3, 'Pilas', { section_id: null }),
+          extra(4, 'Velas', { section_id: null, checked: true }),
+        ],
+      },
+      'Lista de la compra',
+    )
+    expect(text.replace(/\u00a0/g, ' ')).toBe(
+      [
+        'Lista de la compra',
+        'Fruta y verdura\n- Tomate: 2 ud\n- Perejil\n- Limones',
+        'Sin sección\n- Lentejas: 80 g',
+        'Otras cosas\n- Pilas',
+      ].join('\n\n'),
+    )
   })
 })
