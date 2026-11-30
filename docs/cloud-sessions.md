@@ -81,6 +81,24 @@ The session knows nothing about you that is not in your account: write what an a
 know (how many people you cook for, which days, what you like) in Ajustes, "Notas para
 asistentes", and it reads it from `GET /api/profile`; or say it in the task.
 
+Longer personal context (your work and its schedule, a contract, a plan, the decisions you have
+taken) goes in **context notes**: Ajustes, "Notas de contexto", one note per subject with a short
+stable identifier (its slug). A script can keep one up to date from a file of yours with
+`PUT /api/notes/{slug}`. They are data of your account like any other: they stay in your
+database, enter your copies, and never the repository.
+
+### What a session does with the notes
+
+When a task depends on the owner's personal data or preferences (planning their week, their
+meals or training, anything about their work or money), a session:
+
+1. lists the notes, `GET /api/notes` (titles, slugs and dates only, no text);
+2. reads the one that matters, `GET /api/notes/{slug}`, and the profile's `assistant_notes`;
+3. asks for what they do not settle instead of assuming.
+
+What it reads stays in the conversation. It never copies a note's content, or a paraphrase of
+it, into the repository, an issue, a commit, a pull request, a test or the demo data.
+
 ## Letting cloud sessions see production
 
 Logfire is what lets an agent see what production is doing (README, "Deploy"). On your computer
