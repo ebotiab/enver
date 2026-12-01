@@ -323,12 +323,54 @@ export interface paths {
         };
         /**
          * List Habits
-         * @description The habits, each with whether it is ticked on `day`.
+         * @description The habits in their order, each with whether it is due and ticked on `day`, and its
+         *     streaks up to then.
          */
         get: operations["list_habits_api_habits_get"];
         put?: never;
         /** Create Habit */
         post: operations["create_habit_api_habits_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/habits/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Habit Checks
+         * @description Every tick between `start` and `end`, both included, archived habits too. At most 400
+         *     days.
+         */
+        get: operations["list_habit_checks_api_habits_checks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/habits/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order Habits
+         * @description Put the habits in this order. Habits left out keep their place.
+         */
+        put: operations["order_habits_api_habits_order_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1959,8 +2001,33 @@ export interface components {
             name: string;
             /** Position */
             position: number;
+            /** Weekdays */
+            weekdays: number[];
+            /** Archived */
+            archived: boolean;
+            /**
+             * Since
+             * Format: date
+             */
+            since: string;
             /** Done */
             done: boolean;
+            /** Due */
+            due: boolean;
+            /** Current Streak */
+            current_streak: number;
+            /** Best Streak */
+            best_streak: number;
+        };
+        /** HabitCheck */
+        HabitCheck: {
+            /** Habit Id */
+            habit_id: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
         };
         /** HabitInput */
         HabitInput: {
@@ -1971,6 +2038,14 @@ export interface components {
              * @default 0
              */
             position: number;
+            weekdays?: components["schemas"]["Weekdays"] | null;
+            /** Archived */
+            archived?: boolean | null;
+        };
+        /** HabitOrder */
+        HabitOrder: {
+            /** Ids */
+            ids: number[];
         };
         /** HabitRecord */
         HabitRecord: {
@@ -1981,6 +2056,12 @@ export interface components {
              * @default 0
              */
             position: number;
+            weekdays?: components["schemas"]["Weekdays"];
+            /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
             /** Checks */
             checks?: string[];
         };
@@ -3125,6 +3206,7 @@ export interface components {
              */
             approximate: boolean;
         };
+        Weekdays: number[];
         /**
          * When
          * @description The days and times of an event, or of one occurrence of a repeating one.
@@ -3906,6 +3988,8 @@ export interface operations {
             query?: {
                 /** @description Default: today. */
                 day?: string | null;
+                /** @description The archived habits instead. */
+                archived?: boolean;
             };
             header?: never;
             path?: never;
@@ -3954,6 +4038,69 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Habit"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_habit_checks_api_habits_checks_get: {
+        parameters: {
+            query: {
+                start: string;
+                end: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HabitCheck"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    order_habits_api_habits_order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HabitOrder"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

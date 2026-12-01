@@ -1,9 +1,9 @@
-// Agenda: the week (events and the tasks due each day), the month, every task, and the daily
-// habits.
+// Agenda: the week (events and the tasks due each day), the month, every task, and the habits
+// (HabitsView).
 import { ChevronLeft, ChevronRight, Plus, Repeat } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 
-import { $api, type Event, type Habit, type Task } from '../../api/client'
+import { $api, type Event, type Task } from '../../api/client'
 import { cx } from '../../lib/cx'
 import {
   addDays,
@@ -17,8 +17,6 @@ import {
   weekDays,
 } from '../../lib/dates'
 import { Button, IconButton } from '../../ui/Button'
-import { DeleteButton } from '../../ui/DeleteButton'
-import { FormActions, TextField } from '../../ui/Field'
 import { Empty, LoadError, Loading, PageHeader, Panel, Section } from '../../ui/Page'
 import { Sheet } from '../../ui/Sheet'
 import { Tabs } from '../../ui/Tabs'
@@ -27,6 +25,7 @@ import { useView } from '../../ui/useView'
 import { eventKey, isOn } from './days'
 import { EventForm } from './EventForm'
 import { GoToDate } from './GoToDate'
+import { HabitsView } from './HabitsView'
 import { MonthView } from './MonthView'
 import { repeatLabel } from './repeat'
 import { TaskForm } from './TaskForm'
@@ -54,7 +53,7 @@ export function AgendaPage() {
         {view === 'semana' && <Week {...day} />}
         {view === 'mes' && <MonthView {...day} />}
         {view === 'tareas' && <Tasks />}
-        {view === 'habitos' && <Habits />}
+        {view === 'habitos' && <HabitsView />}
       </div>
     </>
   )
@@ -336,115 +335,5 @@ function TaskList({ tasks, onEdit }: { tasks: Task[]; onEdit: (task: Task) => vo
         </div>
       ))}
     </Panel>
-  )
-}
-
-// Habits --------------------------------------------------------------------------------------
-
-function Habits() {
-  const habits = $api.useQuery('get', '/api/habits')
-  const [editing, setEditing] = useState<Habit | 'new' | null>(null)
-
-  if (habits.isPending) return <Loading />
-  if (habits.isError) return <LoadError retry={() => void habits.refetch()} />
-
-  return (
-    <>
-      <p className="mb-4 max-w-prose text-ink-soft">
-        Lo que quieres hacer cada día. Aparecen en Hoy para marcarlos.
-      </p>
-      {habits.data.length === 0 ? (
-        <Empty action={<Button onClick={() => setEditing('new')}>Añadir un hábito</Button>}>
-          Todavía no tienes hábitos.
-        </Empty>
-      ) : (
-        <>
-          <Panel className="divide-y divide-line">
-            {habits.data.map((habit) => (
-              <button
-                key={habit.id}
-                type="button"
-                onClick={() => setEditing(habit)}
-                className="block w-full px-4 py-3 text-left font-medium hover:bg-accent-soft"
-              >
-                {habit.name}
-              </button>
-            ))}
-          </Panel>
-          <Button className="mt-4" onClick={() => setEditing('new')}>
-            <Plus className="size-5" aria-hidden />
-            Añadir un hábito
-          </Button>
-        </>
-      )}
-      <Sheet
-        open={editing !== null}
-        onClose={() => setEditing(null)}
-        title={editing === 'new' ? 'Nuevo hábito' : 'Editar hábito'}
-      >
-        {editing && (
-          <HabitForm
-            habit={editing === 'new' ? undefined : editing}
-            position={habits.data.length}
-            onDone={() => setEditing(null)}
-          />
-        )}
-      </Sheet>
-    </>
-  )
-}
-
-function HabitForm({
-  habit,
-  position,
-  onDone,
-}: {
-  habit?: Habit
-  /** Where a new habit goes: after the existing ones. */
-  position: number
-  onDone: () => void
-}) {
-  const [name, setName] = useState(habit?.name ?? '')
-  const create = $api.useMutation('post', '/api/habits')
-  const update = $api.useMutation('put', '/api/habits/{habit_id}')
-  const remove = $api.useMutation('delete', '/api/habits/{habit_id}')
-  const busy = create.isPending || update.isPending || remove.isPending
-
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    if (habit) {
-      update.mutate(
-        { params: { path: { habit_id: habit.id } }, body: { name, position: habit.position } },
-        { onSuccess: onDone },
-      )
-    } else create.mutate({ body: { name, position } }, { onSuccess: onDone })
-  }
-
-  return (
-    <form onSubmit={submit} className="grid gap-4">
-      <TextField
-        label="Hábito"
-        required
-        maxLength={120}
-        placeholder="Leer 20 minutos"
-        // oxlint-disable-next-line jsx-a11y/no-autofocus -- the sheet opens to type this
-        autoFocus={!habit}
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-      />
-      <FormActions>
-        {habit && (
-          <DeleteButton
-            disabled={busy}
-            onDelete={() =>
-              remove.mutate({ params: { path: { habit_id: habit.id } } }, { onSuccess: onDone })
-            }
-          />
-        )}
-        <Button type="submit" disabled={busy}>
-          {habit ? 'Guardar' : 'Añadir hábito'}
-        </Button>
-      </FormActions>
-    </form>
   )
 }

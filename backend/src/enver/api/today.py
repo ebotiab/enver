@@ -43,6 +43,7 @@ class Today(BaseModel):
     tasks: list[Task]
     #: Every open task, including undated and future ones.
     open_task_count: int
+    #: The habits due today (their weekday), ticked or not.
     habits: list[Habit]
     meals: list[Meal]
     #: Routines planned for this weekday, each with today's workout once logged.
@@ -91,7 +92,7 @@ async def today(
         events=await events_between(conn, user.id, day, day),
         tasks=[Task(**dict(row)) for row in tasks],
         open_task_count=open_task_count,
-        habits=await habits_on(conn, user.id, day),
+        habits=[habit for habit in await habits_on(conn, user.id, day) if habit.due],
         meals=await meals_between(conn, user.id, day, day),
         routines=[
             TodayRoutine(

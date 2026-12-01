@@ -1,24 +1,8 @@
 // How a routine reads in the list, and the routine form's state turned into what the API takes.
 import type { Exercise, Routine } from '../../api/client'
 
-/** ISO weekdays in order, with the short name people use on a calendar and the full one. */
-export const WEEKDAYS = [
-  { value: 1, short: 'L', name: 'Lunes' },
-  { value: 2, short: 'M', name: 'Martes' },
-  { value: 3, short: 'X', name: 'Miércoles' },
-  { value: 4, short: 'J', name: 'Jueves' },
-  { value: 5, short: 'V', name: 'Viernes' },
-  { value: 6, short: 'S', name: 'Sábado' },
-  { value: 7, short: 'D', name: 'Domingo' },
-] as const
-
-/** "L, X, V". */
-export function weekdaysLabel(weekdays: readonly number[] | undefined): string {
-  const planned = WEEKDAYS.filter((weekday) => weekdays?.includes(weekday.value))
-  if (planned.length === 0) return 'Sin días fijos'
-  if (planned.length === 7) return 'Todos los días'
-  return planned.map((weekday) => weekday.short).join(', ')
-}
+export { moved } from '../../lib/list'
+export { WEEKDAYS, weekdaysLabel } from '../../lib/weekdays'
 
 /** "4 × 8-10, 40 kg, descanso 90 s": what to do in one exercise, without its name or notes. */
 export function exerciseDetail(exercise: Exercise): string {
@@ -72,16 +56,6 @@ export function fromDraft(draft: ExerciseDraft): Exercise {
     rest_seconds: optionalInt(draft.rest),
     notes: draft.notes.trim(),
   }
-}
-
-/** The list with the item at `index` moved `by` places; unchanged when it would leave the list. */
-export function moved<T>(items: readonly T[], index: number, by: number): T[] {
-  const target = index + by
-  const copy = [...items]
-  if (index < 0 || index >= copy.length || target < 0 || target >= copy.length) return copy
-  const [item] = copy.splice(index, 1)
-  copy.splice(target, 0, item as T)
-  return copy
 }
 
 /** Where a new routine goes: after the existing ones. */

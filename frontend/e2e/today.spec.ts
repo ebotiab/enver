@@ -56,7 +56,20 @@ const full = {
   ],
   tasks: [task],
   open_task_count: 4,
-  habits: [{ id: 5, name: 'Leer 20 minutos', position: 0, done: false }],
+  habits: [
+    {
+      id: 5,
+      name: 'Leer 20 minutos',
+      position: 0,
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+      archived: false,
+      since: '2026-11-01',
+      done: false,
+      due: true,
+      current_streak: 4,
+      best_streak: 9,
+    },
+  ],
   routines: [
     gym,
     { ...gym, id: 4, name: 'Pierna', paused: true, pause_note: 'En pausa por el fisio' },
@@ -109,6 +122,7 @@ test('ticks a task and a habit', async ({ page }) => {
   await expect(page.getByText('Era para el 28 nov')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Y 3 más' })).toBeVisible()
   await page.getByRole('checkbox', { name: 'Pedir cita con el dentista' }).check()
+  await expect(page.getByText('4 días seguidos')).toBeVisible()
   await page.getByRole('checkbox', { name: 'Leer 20 minutos' }).check()
   expect(api.sent('PUT /api/tasks/7')).toEqual([{ ...task, done: true }])
   expect(api.sent(`PUT /api/habits/5/checks/${TODAY}`)).toHaveLength(1)

@@ -1037,7 +1037,7 @@
           "agenda"
         ],
         "summary": "List Habits",
-        "description": "The habits, each with whether it is ticked on `day`.",
+        "description": "The habits in their order, each with whether it is due and ticked on `day`, and its\nstreaks up to then.",
         "operationId": "list_habits_api_habits_get",
         "security": [
           {
@@ -1066,6 +1066,18 @@
               "title": "Day"
             },
             "description": "Default: today."
+          },
+          {
+            "name": "archived",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "The archived habits instead.",
+              "default": false,
+              "title": "Archived"
+            },
+            "description": "The archived habits instead."
           }
         ],
         "responses": {
@@ -1141,6 +1153,115 @@
             }
           }
         }
+      }
+    },
+    "/api/habits/checks": {
+      "get": {
+        "tags": [
+          "agenda"
+        ],
+        "summary": "List Habit Checks",
+        "description": "Every tick between `start` and `end`, both included, archived habits too. At most 400\ndays.",
+        "operationId": "list_habit_checks_api_habits_checks_get",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HabitCheck"
+                  },
+                  "title": "Response List Habit Checks Api Habits Checks Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/habits/order": {
+      "put": {
+        "tags": [
+          "agenda"
+        ],
+        "summary": "Order Habits",
+        "description": "Put the habits in this order. Habits left out keep their place.",
+        "operationId": "order_habits_api_habits_order_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HabitOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
       }
     },
     "/api/habits/{habit_id}": {
@@ -6901,9 +7022,37 @@
             "type": "integer",
             "title": "Position"
           },
+          "weekdays": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Weekdays"
+          },
+          "archived": {
+            "type": "boolean",
+            "title": "Archived"
+          },
+          "since": {
+            "type": "string",
+            "format": "date",
+            "title": "Since"
+          },
           "done": {
             "type": "boolean",
             "title": "Done"
+          },
+          "due": {
+            "type": "boolean",
+            "title": "Due"
+          },
+          "current_streak": {
+            "type": "integer",
+            "title": "Current Streak"
+          },
+          "best_streak": {
+            "type": "integer",
+            "title": "Best Streak"
           }
         },
         "type": "object",
@@ -6911,9 +7060,34 @@
           "id",
           "name",
           "position",
-          "done"
+          "weekdays",
+          "archived",
+          "since",
+          "done",
+          "due",
+          "current_streak",
+          "best_streak"
         ],
         "title": "Habit"
+      },
+      "HabitCheck": {
+        "properties": {
+          "habit_id": {
+            "type": "integer",
+            "title": "Habit Id"
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "habit_id",
+          "day"
+        ],
+        "title": "HabitCheck"
       },
       "HabitInput": {
         "properties": {
@@ -6929,6 +7103,27 @@
             "minimum": 0.0,
             "title": "Position",
             "default": 0
+          },
+          "weekdays": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Weekdays"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "archived": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived"
           }
         },
         "type": "object",
@@ -6936,6 +7131,26 @@
           "name"
         ],
         "title": "HabitInput"
+      },
+      "HabitOrder": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer",
+              "maximum": 9.223372036854776e+18,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "title": "HabitOrder"
       },
       "HabitRecord": {
         "properties": {
@@ -6949,6 +7164,14 @@
             "type": "integer",
             "title": "Position",
             "default": 0
+          },
+          "weekdays": {
+            "$ref": "#/components/schemas/Weekdays"
+          },
+          "archived": {
+            "type": "boolean",
+            "title": "Archived",
+            "default": false
           },
           "checks": {
             "items": {
@@ -9891,6 +10114,16 @@
           "value_cents"
         ],
         "title": "ValuationInput"
+      },
+      "Weekdays": {
+        "items": {
+          "type": "integer",
+          "maximum": 7.0,
+          "minimum": 1.0
+        },
+        "type": "array",
+        "maxItems": 7,
+        "minItems": 1
       },
       "When": {
         "properties": {

@@ -97,14 +97,18 @@ async def ensure_profile(conn: asyncpg.Connection, user_id: int) -> asyncpg.Reco
     return row
 
 
-async def today_for(conn: asyncpg.Connection, user_id: int) -> dt.date:
-    """Today's date where the user lives (UTC until the visor reports a time zone)."""
+async def zone_for(conn: asyncpg.Connection, user_id: int) -> dt.tzinfo:
+    """Where the user lives (UTC until the visor reports a time zone)."""
     timezone = await conn.fetchval("SELECT timezone FROM profiles WHERE user_id = $1", user_id)
     try:
-        zone = ZoneInfo(timezone) if timezone else dt.UTC
+        return ZoneInfo(timezone) if timezone else dt.UTC
     except ZoneInfoNotFoundError, ValueError:
-        zone = dt.UTC
-    return dt.datetime.now(zone).date()
+        return dt.UTC
+
+
+async def today_for(conn: asyncpg.Connection, user_id: int) -> dt.date:
+    """Today's date where the user lives (UTC until the visor reports a time zone)."""
+    return dt.datetime.now(await zone_for(conn, user_id)).date()
 
 
 @router.get("")
