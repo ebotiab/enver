@@ -808,7 +808,8 @@ test.describe('the progress of each exercise', () => {
     await bench.getByLabel('Kg, serie 4 de Press banca').fill('42.5')
     await form.getByRole('button', { name: 'Quitar serie 3 de Remo' }).click()
     await form.getByRole('button', { name: 'Quitar serie 2 de Remo' }).click()
-    await form.getByLabel('Kg, serie 1 de Remo').fill('30')
+    // A phone in Spanish types a decimal comma.
+    await form.getByLabel('Kg, serie 1 de Remo').fill('30,5')
     await form.getByRole('button', { name: 'Registrar' }).click()
 
     await expect(form).toBeHidden()
@@ -818,7 +819,7 @@ test.describe('the progress of each exercise', () => {
       { exercise: 'Press banca', reps: 8, load_kg: 40 },
       { exercise: 'Press banca', reps: 8, load_kg: 40 },
       { exercise: 'Press banca', reps: 8, load_kg: 42.5 },
-      { exercise: 'Remo', reps: 12, load_kg: 30 },
+      { exercise: 'Remo', reps: 12, load_kg: 30.5 },
     ])
   })
 

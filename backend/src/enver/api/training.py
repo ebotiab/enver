@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 import asyncpg
 from fastapi import APIRouter, HTTPException, Query, status
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from ..auth.deps import CurrentUser
 from ..progress import SetDone, exercise_key, load_history, sessions_by_exercise
@@ -170,8 +170,10 @@ class WorkoutSet(BaseModel):
     exercise: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     #: Null: not counted (a hold, a set by time).
     reps: int | None = Field(default=None, ge=0, le=1000)
-    #: Null: no load (body weight, a band).
-    load_kg: float | None = Field(default=None, ge=0, lt=10_000)
+    #: Null: no load (body weight, a band). Kept with two decimals, as it is stored.
+    load_kg: Annotated[float, AfterValidator(lambda kg: round(kg, 2))] | None = Field(
+        default=None, ge=0, le=9999.99
+    )
 
 
 class WorkoutInput(BaseModel):

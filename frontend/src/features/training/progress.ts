@@ -11,10 +11,18 @@ export type SetDraft = { reps: string; load: string }
 /** The sets of one exercise in the form. */
 export type ExerciseSets = { exercise: string; sets: SetDraft[] }
 
-/** The first number of a free text: "8-10" gives 8, "22,5 kg" 22.5, "al fallo" nothing. */
-export function firstNumber(text: string): number | null {
-  const match = /\d+(?:[.,]\d+)?/.exec(text)
-  return match ? Number(match[0].replace(',', '.')) : null
+/** The reps a plan asks for, when it is a count: "10", "8-10", "10 por pierna"; not "30 s". */
+export function plannedReps(text: string): number | null {
+  const match = /^\s*(\d+)(?:\s*[-–]\s*\d+)?(?:\s*(?:reps?|repeticiones|por \p{L}+))?\s*$/iu.exec(
+    text,
+  )
+  return match ? Number(match[1]) : null
+}
+
+/** The load a plan asks for, when it is in kilos: "40 kg", "22,5"; not "RPE 8" or "banda roja". */
+export function plannedKg(text: string): number | null {
+  const match = /^\s*(\d+(?:[.,]\d+)?)\s*(?:kg|kilos?)?\s*$/i.exec(text)
+  return match ? Number((match[1] as string).replace(',', '.')) : null
 }
 
 function asText(value: number | null | undefined): string {
@@ -29,13 +37,13 @@ function asText(value: number | null | undefined): string {
 export function startingSets(exercise: Exercise, last: ExerciseProgress['last']): SetDraft[] {
   const done = last?.sets ?? []
   const count = exercise.sets ?? Math.max(done.length, 1)
-  const plannedReps = firstNumber(exercise.reps)
-  const plannedLoad = firstNumber(exercise.load)
+  const reps = plannedReps(exercise.reps)
+  const load = plannedKg(exercise.load)
   return Array.from({ length: count }, (_, index) => {
     const previous = done[Math.min(index, done.length - 1)]
     return {
-      reps: asText(plannedReps == null ? previous?.reps : Math.floor(plannedReps)),
-      load: asText(last ? previous?.load_kg : plannedLoad),
+      reps: asText(reps ?? previous?.reps),
+      load: asText(last ? previous?.load_kg : load),
     }
   })
 }

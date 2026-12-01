@@ -11389,8 +11389,8 @@
             "anyOf": [
               {
                 "type": "number",
-                "exclusiveMaximum": 10000.0,
-                "minimum": 0.0
+                "ge": 0,
+                "le": 9999.99
               },
               {
                 "type": "null"

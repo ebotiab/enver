@@ -66,6 +66,8 @@ async def test_a_set_needs_an_exercise_and_sensible_numbers(api: Api) -> None:
         {"exercise": "", "reps": 10},
         {"exercise": "Press banca", "reps": -1},
         {"exercise": "Press banca", "load_kg": -5},
+        # More than the column holds once rounded to two decimals.
+        {"exercise": "Press banca", "load_kg": 9999.996},
     ):
         workout = {"day": day(), "title": "Fuerza A", "sets": [wrong]}
         assert (await api.ada.post("/api/workouts", json=workout)).status_code == 422
@@ -139,3 +141,18 @@ async def test_an_exercise_is_followed_by_its_name_across_routines(api: Api) -> 
 
 async def test_the_progress_of_a_missing_routine_is_not_found(api: Api) -> None:
     assert (await api.ada.get("/api/routines/999/progress")).status_code == 404
+
+
+async def test_a_load_is_kept_with_two_decimals(api: Api) -> None:
+    workout = {"day": day(), "title": "Fuerza A", "sets": press((10, 33.333))}
+    created = (await api.ada.post("/api/workouts", json=workout)).json()
+    assert created["sets"][0]["load_kg"] == 33.33
+    [listed] = (await api.ada.get(f"/api/workouts?start={day()}&end={day()}")).json()
+    assert listed["sets"][0]["load_kg"] == 33.33
+
+
+async def test_an_older_backup_without_sets_still_imports(api: Api) -> None:
+    document = {"format": "enver", "version": 1, "workouts": [{"day": day(), "title": "Paseo"}]}
+    assert (await api.ada.post("/api/import", json=document)).status_code == 200
+    [workout] = (await api.ada.get(f"/api/workouts?start={day()}&end={day()}")).json()
+    assert workout["sets"] == []

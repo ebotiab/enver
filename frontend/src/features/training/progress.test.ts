@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import {
   exercisesOf,
-  firstNumber,
   lastSessionLabel,
   loadPoints,
+  plannedKg,
+  plannedReps,
   setsSummary,
   startingExercises,
   startingSets,
@@ -20,13 +21,22 @@ const press = {
   notes: '',
 }
 
-describe('firstNumber', () => {
-  it('reads the first number of a free text', () => {
-    expect(firstNumber('8-10')).toBe(8)
-    expect(firstNumber('22,5 kg')).toBe(22.5)
-    expect(firstNumber('40 kg')).toBe(40)
-    expect(firstNumber('al fallo')).toBeNull()
-    expect(firstNumber('')).toBeNull()
+describe('what a plan asks for', () => {
+  it('reads the reps only when they are a count', () => {
+    expect(plannedReps('10')).toBe(10)
+    expect(plannedReps('8-10')).toBe(8)
+    expect(plannedReps('10 por pierna')).toBe(10)
+    expect(plannedReps('30 s')).toBeNull()
+    expect(plannedReps('al fallo')).toBeNull()
+    expect(plannedReps('')).toBeNull()
+  })
+
+  it('reads the load only when it is in kilos', () => {
+    expect(plannedKg('40 kg')).toBe(40)
+    expect(plannedKg('22,5')).toBe(22.5)
+    expect(plannedKg('RPE 8')).toBeNull()
+    expect(plannedKg('50% 1RM')).toBeNull()
+    expect(plannedKg('banda roja')).toBeNull()
   })
 })
 
@@ -77,6 +87,10 @@ describe('startingSets', () => {
       { reps: '1', load: '' },
     ])
     expect(startingSets(plank, null)).toEqual([{ reps: '', load: '' }])
+    // A hold of 30 seconds is not 30 reps.
+    expect(startingSets({ ...plank, sets: 1, reps: '30 s' }, null)).toEqual([
+      { reps: '', load: '' },
+    ])
   })
 })
 

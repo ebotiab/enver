@@ -55,21 +55,19 @@ export function SetsEditor({ exercises, onChange, hints }: Props) {
                       <span className="text-sm text-ink-soft">Serie {number + 1}</span>
                       <input
                         aria-label={`Repeticiones, ${name}`}
-                        type="number"
                         inputMode="numeric"
-                        min={0}
-                        max={1000}
+                        pattern="[0-9]{1,4}"
+                        title="Un número entero"
                         className={INPUT}
                         value={set.reps}
                         onChange={(event) => update({ reps: event.target.value })}
                       />
                       <input
                         aria-label={`Kg, ${name}`}
-                        type="number"
+                        // Text, not a number input: a phone in Spanish types a decimal comma.
                         inputMode="decimal"
-                        min={0}
-                        max={9999}
-                        step="any"
+                        pattern="[0-9]{1,4}([.,][0-9]{1,2})?"
+                        title="Kilos, con hasta dos decimales"
                         className={INPUT}
                         value={set.load}
                         onChange={(event) => update({ load: event.target.value })}
