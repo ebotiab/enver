@@ -12,6 +12,7 @@ import { Empty, LoadError, Loading, Panel, Section } from '../../ui/Page'
 import { Sheet } from '../../ui/Sheet'
 import { Tick } from '../../ui/Tick'
 import { toast } from '../../ui/toast'
+import { RestockOffer } from './PantryOffers'
 import { SectionPicker } from './SectionPicker'
 import { SectionsSheet } from './SectionsSheet'
 import { lineAmount, lineDetails, sectionRows, shareText, shoppingProgress } from './shopping'
@@ -56,8 +57,10 @@ function List({
   const toBuy = list.lines.filter((line) => !line.covered)
   const covered = list.lines.filter((line) => line.covered)
   const others = list.extras.filter((extra) => extra.section_id === null)
-  const { bought, total } = shoppingProgress(list)
+  const progress = shoppingProgress(list)
   const [filing, setFiling] = useState<ShoppingLine | null>(null)
+  // The line just ticked as bought: offered to the pantry, never added without a yes.
+  const [bought, setBought] = useState<ShoppingLine | null>(null)
   const [editingSections, setEditingSections] = useState(false)
 
   async function share() {
@@ -88,11 +91,11 @@ function List({
           Esta semana todavía no tiene menú. Planifícala en Menú y aquí aparecerá qué comprar.
         </Empty>
       )}
-      {total > 0 && (
+      {progress.total > 0 && (
         <div className="grid gap-2">
           <div className="flex items-center justify-between gap-3">
             <p className="text-ink-soft">
-              {bought} de {total} comprado
+              {progress.bought} de {progress.total} comprado
             </p>
             <Button variant="outline" onClick={() => void share()}>
               <Share2 className="size-5" aria-hidden />
@@ -100,7 +103,7 @@ function List({
             </Button>
           </div>
           {/* What the pantry covers is not bought, so it does not count. */}
-          <Meter value={bought} max={total} label="Comprado de la lista" />
+          <Meter value={progress.bought} max={progress.total} label="Comprado de la lista" />
         </div>
       )}
       {(list.lines.length > 0 || list.groups.length > 0) && (
@@ -131,6 +134,7 @@ function List({
                         week={week}
                         section={group.name}
                         onFile={() => setFiling(row.line)}
+                        onBought={() => setBought(row.line)}
                       />
                     ) : (
                       <ExtraRow key={`extra-${row.extra.id}`} extra={row.extra} />
@@ -189,6 +193,14 @@ function List({
           />
         )}
       </Sheet>
+      <Sheet open={bought !== null} onClose={() => setBought(null)} title="¿Sumar a la despensa?">
+        {bought && (
+          <>
+            <p className="mb-4 font-medium">{bought.name}</p>
+            <RestockOffer line={bought} onDone={() => setBought(null)} />
+          </>
+        )}
+      </Sheet>
       <Sheet
         open={editingSections}
         onClose={() => setEditingSections(false)}
@@ -206,11 +218,14 @@ function LineRow({
   week,
   section,
   onFile,
+  onBought,
 }: {
   line: ShoppingLine
   week: string
   section: string
   onFile: () => void
+  /** Ticked as bought: the list offers it to the pantry. Unticking offers nothing. */
+  onBought: () => void
 }) {
   const check = $api.useMutation('put', '/api/shopping/{week}/checks')
   return (
@@ -221,7 +236,10 @@ function LineRow({
           checked={line.checked}
           label={line.name}
           onChange={(checked) =>
-            check.mutate({ params: { path: { week } }, body: { key: line.key, checked } })
+            check.mutate(
+              { params: { path: { week } }, body: { key: line.key, checked } },
+              { onSuccess: () => checked && onBought() },
+            )
           }
         />
         <span className="min-w-0 flex-1">

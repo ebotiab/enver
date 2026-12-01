@@ -1,6 +1,7 @@
 """Meals: recipes, the menu, the pantry and the shopping list of a week."""
 
 import datetime as dt
+from decimal import Decimal
 from typing import Annotated, Literal, Self
 
 import asyncpg
@@ -8,17 +9,20 @@ from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field, model_validator
 
 from ..auth.deps import CurrentUser
+from ..pantry import Use, UseStatus, pantry_use, restocked
 from ..shopping import (
     Need,
     Section,
     Stock,
     bought_last,
     group_by_section,
+    item_key,
     name_key,
     shopping_list,
 )
 from .common import RowId, fetch_id, fetch_one, not_found
 from .deps import ConnectionDep
+from .profile import ensure_profile
 from .sections import ShoppingSection, assignments_for, section_of, sections_for
 
 router = APIRouter(tags=["meals"])
@@ -276,6 +280,10 @@ async def delete_meal(day: dt.date, slot: Slot, user: CurrentUser, conn: Connect
 # Pantry --------------------------------------------------------------------------------------
 
 
+#: The most a pantry item can hold, in its unit.
+PANTRY_MAX = 1_000_000
+
+
 class PantryItemInput(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     #: Omit for "there is some": it covers whatever the menu needs.
@@ -326,6 +334,257 @@ async def create_pantry_item(
     except asyncpg.UniqueViolationError:
         raise _duplicate_item() from None
     return PantryItem(**dict(row))
+
+
+# The living pantry: what shopping adds, what cooking takes, and the review. Each route here is
+# the person's confirmation: ticking a line or marking a meal prepared never calls one by itself.
+
+
+class PantryRestock(BaseModel):
+    """Something bought, added to the pantry in its own unit."""
+
+    name: str = Field(min_length=1, max_length=120)
+    unit: str = Field(default="", max_length=20)
+    #: What was bought; null when no amount was given (then it is written as "there is some").
+    quantity: float | None = Field(default=None, gt=0, le=1_000_000)
+
+
+@router.post("/pantry/restock")
+async def restock_pantry(item: PantryRestock, user: CurrentUser, conn: ConnectionDep) -> PantryItem:
+    """Add what was bought to the item with the same name and unit, or write it down.
+
+    Never converts a unit, and never gives an amount to an item that had none.
+    """
+    async with conn.transaction():
+        rows = await conn.fetch(
+            """
+            SELECT id, name, unit, quantity FROM pantry_items WHERE user_id = $1
+            ORDER BY id FOR UPDATE
+            """,
+            user.id,
+        )
+        key = item_key(item.name, item.unit)
+        # The oldest of the items that share a key ("l" and "L"), as cooking takes from.
+        current = next((row for row in rows if item_key(row["name"], row["unit"]) == key), None)
+        bought = None if item.quantity is None else Decimal(str(item.quantity))
+        if current is None:
+            # Locked rows do not stop another request inserting the same item meanwhile.
+            try:
+                row = await fetch_one(
+                    conn,
+                    """
+                    INSERT INTO pantry_items (user_id, name, quantity, unit)
+                    VALUES ($1, $2, $3, $4)
+                    RETURNING id, name, quantity, unit, note, updated_at
+                    """,
+                    user.id,
+                    item.name.strip(),
+                    bought,
+                    item.unit.strip(),
+                )
+            except asyncpg.UniqueViolationError:
+                raise _duplicate_item() from None
+        else:
+            quantity = restocked(current["quantity"], bought)
+            if quantity is not None and quantity > PANTRY_MAX:
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT, "The pantry cannot hold that much."
+                )
+            row = await fetch_one(
+                conn,
+                """
+                UPDATE pantry_items SET quantity = $3, updated_at = now()
+                WHERE id = $1 AND user_id = $2
+                RETURNING id, name, quantity, unit, note, updated_at
+                """,
+                current["id"],
+                user.id,
+                quantity,
+            )
+    return PantryItem(**dict(row))
+
+
+class PantryUseLine(BaseModel):
+    name: str
+    unit: str
+    #: What the meals take; null when the recipe gives no amount ("to taste").
+    quantity: float | None
+    #: What the pantry has in the same unit; null when it has none or no amount.
+    in_pantry: float | None
+    #: What is left after taking it; null unless `status` is `used`.
+    left: float | None
+    #: `used`: taken. Untouched: `missing` (not in the pantry), `other_unit` (there, in another
+    #: unit: never converted), `to_taste` (no amount to take), `unmeasured` (there without an
+    #: amount: none is invented).
+    status: UseStatus
+    recipes: list[str]
+
+
+class PantryUse(BaseModel):
+    #: What the pantry gives first, then the rest.
+    uses: list[PantryUseLine]
+
+
+class PantryUseInput(BaseModel):
+    meal_ids: list[RowId] = Field(min_length=1, max_length=28)
+
+
+async def _pantry_stock(
+    conn: asyncpg.Connection, user_id: int, *, lock: bool
+) -> list[asyncpg.Record]:
+    """The user's pantry, oldest first: of two items that share a key, the first is the one used."""
+    if lock:
+        return await conn.fetch(
+            """
+            SELECT id, name, unit, quantity FROM pantry_items WHERE user_id = $1
+            ORDER BY id FOR UPDATE
+            """,
+            user_id,
+        )
+    return await conn.fetch(
+        "SELECT id, name, unit, quantity FROM pantry_items WHERE user_id = $1 ORDER BY id",
+        user_id,
+    )
+
+
+async def _pantry_use(
+    conn: asyncpg.Connection, user_id: int, meal_ids: list[int], stock: list[asyncpg.Record]
+) -> list[Use]:
+    """What cooking the meals takes from `stock`. 404 if a meal is not the user's."""
+    meal_ids = list(set(meal_ids))
+    found = await conn.fetchval(
+        "SELECT count(*) FROM meals WHERE user_id = $1 AND id = ANY($2::bigint[])",
+        user_id,
+        meal_ids,
+    )
+    if found != len(meal_ids):
+        raise not_found("Meal")
+    needs = await conn.fetch(
+        """
+        SELECT i.name, i.unit, i.quantity * m.servings AS quantity, r.name AS recipe
+        FROM meals m
+        JOIN recipes r ON r.id = m.recipe_id
+        JOIN recipe_ingredients i ON i.recipe_id = r.id
+        WHERE m.user_id = $1 AND m.id = ANY($2::bigint[])
+        ORDER BY m.day, i.position
+        """,
+        user_id,
+        meal_ids,
+    )
+    return pantry_use(
+        [Need(**dict(row)) for row in needs],
+        [Stock(row["name"], row["unit"], row["quantity"]) for row in stock],
+    )
+
+
+def _as_answer(uses: list[Use]) -> PantryUse:
+    return PantryUse(
+        uses=[
+            PantryUseLine(
+                name=use.name,
+                unit=use.unit,
+                quantity=None if use.quantity is None else float(use.quantity),
+                in_pantry=None if use.in_pantry is None else float(use.in_pantry),
+                left=None if use.left is None else float(use.left),
+                status=use.status,
+                recipes=use.recipes,
+            )
+            for use in uses
+        ]
+    )
+
+
+@router.get("/pantry/use")
+async def preview_pantry_use(
+    user: CurrentUser,
+    conn: ConnectionDep,
+    meal_id: Annotated[list[RowId], Query(min_length=1, max_length=28)],
+) -> PantryUse:
+    """What cooking these meals would take from the pantry. Changes nothing: it is the offer."""
+    stock = await _pantry_stock(conn, user.id, lock=False)
+    return _as_answer(await _pantry_use(conn, user.id, meal_id, stock))
+
+
+@router.post("/pantry/use")
+async def use_pantry(body: PantryUseInput, user: CurrentUser, conn: ConnectionDep) -> PantryUse:
+    """Take what these cooked meals used from the pantry: only the same thing in the same unit,
+    never below zero. The rest is listed and left as it was."""
+    async with conn.transaction():
+        stock = await _pantry_stock(conn, user.id, lock=True)
+        ids: dict[str, int] = {}
+        for row in stock:
+            ids.setdefault(item_key(row["name"], row["unit"]), row["id"])
+        uses = await _pantry_use(conn, user.id, body.meal_ids, stock)
+        await conn.executemany(
+            """
+            UPDATE pantry_items SET quantity = $3, updated_at = now()
+            WHERE id = $1 AND user_id = $2
+            """,
+            [(ids[use.key], user.id, use.left) for use in uses if use.status == "used"],
+        )
+    return _as_answer(uses)
+
+
+class PantryReview(BaseModel):
+    #: When the pantry was last gone over; null if never.
+    reviewed_at: dt.datetime | None
+
+
+class PantryReviewItem(BaseModel):
+    id: RowId
+    #: Null for "there is some". Required: an amount is never dropped because it was left out.
+    quantity: float | None = Field(ge=0, le=PANTRY_MAX)
+
+
+class PantryReviewInput(BaseModel):
+    #: The amounts as they are now.
+    items: list[PantryReviewItem] = Field(default_factory=list, max_length=1000)
+    #: What has run out and goes.
+    removed: list[RowId] = Field(default_factory=list, max_length=1000)
+
+
+@router.get("/pantry/review")
+async def get_pantry_review(user: CurrentUser, conn: ConnectionDep) -> PantryReview:
+    return PantryReview(
+        reviewed_at=await conn.fetchval(
+            "SELECT pantry_reviewed_at FROM profiles WHERE user_id = $1", user.id
+        )
+    )
+
+
+@router.put("/pantry/review")
+async def save_pantry_review(
+    review: PantryReviewInput, user: CurrentUser, conn: ConnectionDep
+) -> PantryReview:
+    """Save a review of the pantry, all or nothing, and remember when it was done."""
+    await ensure_profile(conn, user.id)
+    async with conn.transaction():
+        ids = [item.id for item in review.items] + review.removed
+        found = await conn.fetchval(
+            "SELECT count(*) FROM pantry_items WHERE user_id = $1 AND id = ANY($2::bigint[])",
+            user.id,
+            ids,
+        )
+        if found != len(set(ids)):
+            raise not_found("Pantry item")
+        await conn.executemany(
+            """
+            UPDATE pantry_items SET quantity = $3, updated_at = now()
+            WHERE id = $1 AND user_id = $2 AND quantity IS DISTINCT FROM $3
+            """,
+            [(item.id, user.id, item.quantity) for item in review.items],
+        )
+        await conn.execute(
+            "DELETE FROM pantry_items WHERE user_id = $1 AND id = ANY($2::bigint[])",
+            user.id,
+            review.removed,
+        )
+        reviewed_at = await conn.fetchval(
+            "UPDATE profiles SET pantry_reviewed_at = now() WHERE user_id = $1"
+            " RETURNING pantry_reviewed_at",
+            user.id,
+        )
+    return PantryReview(reviewed_at=reviewed_at)
 
 
 @router.put("/pantry/{item_id}")

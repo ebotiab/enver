@@ -639,6 +639,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pantry/restock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restock Pantry
+         * @description Add what was bought to the item with the same name and unit, or write it down.
+         *
+         *     Never converts a unit, and never gives an amount to an item that had none.
+         */
+        post: operations["restock_pantry_api_pantry_restock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pantry/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Pantry Use
+         * @description What cooking these meals would take from the pantry. Changes nothing: it is the offer.
+         */
+        get: operations["preview_pantry_use_api_pantry_use_get"];
+        put?: never;
+        /**
+         * Use Pantry
+         * @description Take what these cooked meals used from the pantry: only the same thing in the same unit,
+         *     never below zero. The rest is listed and left as it was.
+         */
+        post: operations["use_pantry_api_pantry_use_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pantry/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Pantry Review */
+        get: operations["get_pantry_review_api_pantry_review_get"];
+        /**
+         * Save Pantry Review
+         * @description Save a review of the pantry, all or nothing, and remember when it was done.
+         */
+        put: operations["save_pantry_review_api_pantry_review_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/pantry/{item_id}": {
         parameters: {
             query?: never;
@@ -1656,6 +1724,8 @@ export interface components {
             shopping_assignments?: components["schemas"]["ShoppingAssignmentRecord"][];
             /** Shopping Sections Given */
             shopping_sections_given?: boolean | null;
+            /** Pantry Reviewed At */
+            pantry_reviewed_at?: string | null;
             /** Accounts */
             accounts?: components["schemas"]["AccountRecord"][];
             /** Categories */
@@ -2546,6 +2616,70 @@ export interface components {
              * @default
              */
             note: string;
+        };
+        /**
+         * PantryRestock
+         * @description Something bought, added to the pantry in its own unit.
+         */
+        PantryRestock: {
+            /** Name */
+            name: string;
+            /**
+             * Unit
+             * @default
+             */
+            unit: string;
+            /** Quantity */
+            quantity?: number | null;
+        };
+        /** PantryReview */
+        PantryReview: {
+            /** Reviewed At */
+            reviewed_at: string | null;
+        };
+        /** PantryReviewInput */
+        PantryReviewInput: {
+            /** Items */
+            items?: components["schemas"]["PantryReviewItem"][];
+            /** Removed */
+            removed?: number[];
+        };
+        /** PantryReviewItem */
+        PantryReviewItem: {
+            /** Id */
+            id: number;
+            /** Quantity */
+            quantity: number | null;
+        };
+        /** PantryUse */
+        PantryUse: {
+            /** Uses */
+            uses: components["schemas"]["PantryUseLine"][];
+        };
+        /** PantryUseInput */
+        PantryUseInput: {
+            /** Meal Ids */
+            meal_ids: number[];
+        };
+        /** PantryUseLine */
+        PantryUseLine: {
+            /** Name */
+            name: string;
+            /** Unit */
+            unit: string;
+            /** Quantity */
+            quantity: number | null;
+            /** In Pantry */
+            in_pantry: number | null;
+            /** Left */
+            left: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "used" | "missing" | "other_unit" | "to_taste" | "unmeasured";
+            /** Recipes */
+            recipes: string[];
         };
         /** PasswordChange */
         PasswordChange: {
@@ -4933,6 +5067,156 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PantryItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restock_pantry_api_pantry_restock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PantryRestock"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PantryItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_pantry_use_api_pantry_use_get: {
+        parameters: {
+            query: {
+                meal_id: number[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PantryUse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    use_pantry_api_pantry_use_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PantryUseInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PantryUse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_pantry_review_api_pantry_review_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PantryReview"];
+                };
+            };
+        };
+    };
+    save_pantry_review_api_pantry_review_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PantryReviewInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PantryReview"];
                 };
             };
             /** @description Validation Error */

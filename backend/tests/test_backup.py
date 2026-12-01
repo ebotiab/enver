@@ -337,3 +337,15 @@ async def test_a_moved_occurrence_in_a_document_is_checked_like_one_moved_by_han
     ):
         document = {"events": [{**event, "changes": [change]}]}
         assert (await api.ada.post("/api/import", json=document)).status_code == 422, change
+
+
+async def test_the_last_pantry_review_travels_in_the_backup(api: Api) -> None:
+    await api.ada.post("/api/pantry", json={"name": "Arroz", "quantity": 200, "unit": "g"})
+    reviewed = (await api.ada.put("/api/pantry/review", json={})).json()["reviewed_at"]
+    exported = (await api.ada.get("/api/export")).json()
+    assert exported["pantry_reviewed_at"] is not None
+    assert (await api.bob.post("/api/import?replace=true", json=exported)).status_code == 200
+    assert (await api.bob.get("/api/pantry/review")).json() == {"reviewed_at": reviewed}
+    # Replacing with a document that has none forgets it.
+    assert (await api.bob.post("/api/import?replace=true", json={})).status_code == 200
+    assert (await api.bob.get("/api/pantry/review")).json() == {"reviewed_at": None}

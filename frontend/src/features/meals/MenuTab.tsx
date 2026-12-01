@@ -20,6 +20,7 @@ import { followingMeals } from './cooking'
 import { MealForm } from './MealForm'
 import { mealDetails } from './menu'
 import { MenuTemplates } from './MenuTemplates'
+import { PantryUseOffer } from './PantryOffers'
 import { mealName, SLOT_LABELS, SLOTS, type Slot } from './slots'
 import type { Week } from './useWeek'
 import { WeekNav } from './WeekNav'
@@ -45,8 +46,23 @@ export function MenuTab({ week }: { week: Week }) {
   const recipes = $api.useQuery('get', '/api/recipes')
   const [editing, setEditing] = useState<Editing>(null)
   const [tool, setTool] = useState<Tool | null>(null)
+  // The meals just marked prepared, offered to take what they used from the pantry.
+  const [cooked, setCooked] = useState<number[] | null>(null)
   const recipe = recipes.data?.find((candidate) => candidate.id === editing?.meal?.recipe_id)
   const cooking = editing?.cooking === true && recipe !== undefined
+
+  /** Close the meal and offer the pantry, unless its recipe lists nothing to take. */
+  function offerPantry(prepared: Meal[]) {
+    setEditing(null)
+    // A recipe not in the list (archived) may still have ingredients: the offer will say.
+    const hasIngredients = prepared.some((meal) => {
+      const found = recipes.data?.find((candidate) => candidate.id === meal.recipe_id)
+      return found === undefined || (found.ingredients ?? []).length > 0
+    })
+    if (hasIngredients) {
+      setCooked(prepared.map((meal) => meal.id))
+    }
+  }
 
   return (
     <>
@@ -128,6 +144,7 @@ export function MenuTab({ week }: { week: Week }) {
                 slot={editing.slot}
                 meal={editing.meal}
                 onShowRecipe={recipe && (() => setEditing({ ...editing, cooking: true }))}
+                onPrepared={(saved) => offerPantry([saved])}
                 onDone={() => setEditing(null)}
               />
             </div>
@@ -137,11 +154,20 @@ export function MenuTab({ week }: { week: Week }) {
                 meal={editing.meal}
                 following={followingMeals(meals.data ?? [], editing.meal)}
                 onBack={() => setEditing({ ...editing, cooking: false })}
+                onPrepared={offerPantry}
                 onDone={() => setEditing(null)}
               />
             )}
           </>
         )}
+      </Sheet>
+
+      <Sheet
+        open={cooked !== null}
+        onClose={() => setCooked(null)}
+        title="¿Descontar de la despensa?"
+      >
+        {cooked && <PantryUseOffer mealIds={cooked} onDone={() => setCooked(null)} />}
       </Sheet>
 
       <Sheet open={tool !== null} onClose={() => setTool(null)} title={tool ? TOOLS[tool] : ''}>

@@ -86,6 +86,12 @@ a manual to be used.
   never zero.
 - The pantry is subtracted from the shopping list only when the unit matches: no conversion is
   guessed. A portion marked as prepared adds nothing to the list. Covered lines stay visible.
+- The pantry follows shopping and cooking only when the person says yes (`pantry.py`). Ticking a
+  line as bought offers to add it, and marking a meal as prepared offers to take its
+  ingredients; ticking, marking or unmarking alone never changes the pantry. Only the same thing
+  in the same unit is touched, a quantity never goes below zero, and an amount nobody gave is
+  never invented: an ingredient "to taste" takes nothing, and an item kept as "there is some"
+  stays so. What cannot be taken is listed, untouched. A review of the pantry saves its day.
 - The shopping list is grouped by the sections of the supermarket, in the order of the person's
   route. A thing goes in the section its name was filed under (ignoring case and spaces), for
   every recipe and week; a section is never guessed, and what has none goes last. Deleting a

@@ -311,3 +311,30 @@ async def test_another_person_cannot_move_cancel_or_read_an_occurrence(api: Api)
     assert (await api.bob.get("/api/events?start=2026-03-01&end=2026-04-30")).json() == []
     mine = await api.ada.get("/api/events?start=2026-03-30&end=2026-03-30")
     assert len(mine.json()) == 1
+
+
+async def test_the_living_pantry_only_reaches_ones_own_pantry_and_meals(api: Api) -> None:
+    rice = (await api.ada.post("/api/pantry", json={"name": "Arroz", "quantity": 200})).json()
+    recipe = (
+        await api.ada.post(
+            "/api/recipes",
+            json={"name": "Arroz", "ingredients": [{"name": "Arroz", "quantity": 80}]},
+        )
+    ).json()
+    meal = (await api.ada.put(f"/api/meals/{DAY}/lunch", json={"recipe_id": recipe["id"]})).json()
+    await api.ada.put("/api/pantry/review", json={})
+
+    # Bob's purchase goes into his own pantry, never Ada's item of the same name.
+    await api.bob.post("/api/pantry/restock", json={"name": "Arroz", "quantity": 500})
+    # He can neither preview nor take Ada's meal from any pantry, nor review her items.
+    assert (await api.bob.get(f"/api/pantry/use?meal_id={meal['id']}")).status_code == 404
+    assert (
+        await api.bob.post("/api/pantry/use", json={"meal_ids": [meal["id"]]})
+    ).status_code == 404
+    review = {"items": [{"id": rice["id"], "quantity": 0}]}
+    assert (await api.bob.put("/api/pantry/review", json=review)).status_code == 404
+
+    assert [i["quantity"] for i in (await api.ada.get("/api/pantry")).json()] == [200]
+    assert [i["quantity"] for i in (await api.bob.get("/api/pantry")).json()] == [500]
+    assert (await api.bob.get("/api/pantry/review")).json() == {"reviewed_at": None}
+    assert (await api.ada.get("/api/pantry/review")).json()["reviewed_at"] is not None

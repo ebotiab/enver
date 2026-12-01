@@ -53,7 +53,11 @@ from the menu: servings times each recipe's ingredients, minus what the pantry h
 unit. Portions already cooked add nothing, and what is already at home stays visible. It comes
 grouped by the sections of your supermarket, in the order you walk it: file a thing under a
 section once and it goes there every week. What you tick goes to the end of its section, a bar
-shows how far you are, and "Compartir lista" sends what is left to buy as text.
+shows how far you are, and "Compartir lista" sends what is left to buy as text. The pantry keeps
+up without being typed in: tick a line as bought and it offers to add it (in the same unit, with
+the amount you really bought), mark a meal as prepared and it offers to take what the recipe used.
+Nothing changes until you accept, and "Revisar despensa" goes over everything at once and says
+when you last did.
 
 <p>
   <img src="screenshots/menu-movil.png" width="30%" alt="Comida: the week's menu" />

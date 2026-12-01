@@ -17,10 +17,12 @@ type Props = {
   meal?: Meal
   /** Opens cooking mode for the planned recipe. */
   onShowRecipe?: () => void
+  /** Saved as just prepared (it was not before), with a recipe: offer to take from the pantry. */
+  onPrepared?: (saved: Meal) => void
   onDone: () => void
 }
 
-export function MealForm({ day, slot, meal, onShowRecipe, onDone }: Props) {
+export function MealForm({ day, slot, meal, onShowRecipe, onPrepared, onDone }: Props) {
   const recipes = $api.useQuery('get', '/api/recipes')
   // The chosen recipe's id as the select holds it; empty for free text.
   const [recipeId, setRecipeId] = useState(String(meal?.recipe_id ?? ''))
@@ -53,7 +55,11 @@ export function MealForm({ day, slot, meal, onShowRecipe, onDone }: Props) {
       note,
       prepared,
     }
-    save.mutate({ params: { path }, body }, { onSuccess: onDone })
+    const justPrepared = prepared && !meal?.prepared && body.recipe_id !== null
+    save.mutate(
+      { params: { path }, body },
+      { onSuccess: (saved) => (justPrepared && onPrepared ? onPrepared(saved) : onDone()) },
+    )
   }
 
   return (

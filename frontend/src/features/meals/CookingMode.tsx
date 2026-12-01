@@ -21,11 +21,13 @@ type Props = {
   /** Later meals of the same recipe still to prepare: a pot cooked for several days feeds them. */
   following: Meal[]
   onBack: () => void
+  /** Marked as prepared at the end: offer to take what they used from the pantry. */
+  onPrepared: (meals: Meal[]) => void
   onDone: () => void
 }
 
 /** Page 0 lists the ingredients, then one page per step, then the last one offers to finish. */
-export function CookingMode({ recipe, meal, following, onBack, onDone }: Props) {
+export function CookingMode({ recipe, meal, following, onBack, onPrepared, onDone }: Props) {
   useWakeLock()
   const steps = stepsOf(recipe.steps)
   const last = steps.length + 1
@@ -123,6 +125,7 @@ export function CookingMode({ recipe, meal, following, onBack, onDone }: Props) 
         <Finish
           meal={meal}
           following={following}
+          onPrepared={onPrepared}
           onDone={onDone}
           onBack={() => setPage(last - 1)}
         />
@@ -207,11 +210,13 @@ function RunningTimers({ timers, now }: { timers: Record<string, number>; now: n
 function Finish({
   meal,
   following,
+  onPrepared,
   onDone,
   onBack,
 }: {
   meal: Meal
   following: Meal[]
+  onPrepared: (meals: Meal[]) => void
   onDone: () => void
   onBack: () => void
 }) {
@@ -245,7 +250,7 @@ function Finish({
           }),
         ),
       )
-      onDone()
+      onPrepared(marked)
     } catch {
       // client.ts already shows the failure; the view stays open to try again.
     }
