@@ -16,9 +16,10 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from ..auth.deps import CurrentUser
+from ..habits import EVERY_DAY
 from ..recurrence import Repeat
 from ..shopping import name_key
-from .agenda import EventInput, When
+from .agenda import EventInput, Weekdays, When
 from .common import fetch_id, first_day
 from .deps import ConnectionDep
 from .finance import AccountInput, Category, TransactionInput, Valuation
@@ -99,6 +100,9 @@ class EventRecord(EventInput):
 class HabitRecord(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     position: int = 0
+    #: ISO weekdays it is due on; backups made before habits had them meant every day.
+    weekdays: Weekdays = Field(default_factory=lambda: sorted(EVERY_DAY))
+    archived: bool = False
     #: The days it was ticked.
     checks: list[dt.date] = Field(default_factory=list)
 
@@ -276,7 +280,7 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
         )
         habits = await conn.fetch(
             """
-            SELECT h.name, h.position,
+            SELECT h.name, h.position, h.weekdays, h.archived_at IS NOT NULL AS archived,
                    COALESCE(array_agg(c.day ORDER BY c.day) FILTER (WHERE c.day IS NOT NULL), '{}')
                        AS checks
             FROM habits h
@@ -622,10 +626,16 @@ async def import_user(
             )
         for habit in backup.habits:
             habit_id = await conn.fetchval(
-                "INSERT INTO habits (user_id, name, position) VALUES ($1, $2, $3) RETURNING id",
+                """
+                INSERT INTO habits (user_id, name, position, weekdays, archived_at)
+                VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END)
+                RETURNING id
+                """,
                 user_id,
                 habit.name,
                 habit.position,
+                sorted(set(habit.weekdays)),
+                habit.archived,
             )
             await conn.executemany(
                 "INSERT INTO habit_checks (habit_id, day) VALUES ($1, $2) ON CONFLICT DO NOTHING",

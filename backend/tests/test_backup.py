@@ -57,6 +57,16 @@ async def test_an_export_imported_into_another_account_is_the_same_data(api: Api
     copied = (await api.bob.get("/api/export")).json()
     assert without_volatile(copied) == without_volatile(exported)
     assert copied["profile"]["assistant_notes"] == demo["profile"]["assistant_notes"] != ""
+    # Habits travel with their weekdays and whether they are archived.
+    assert copied["habits"] == demo["habits"]
+    assert {h["name"]: h["weekdays"] for h in copied["habits"]}["Estirar al levantarse"] == [
+        1,
+        2,
+        3,
+        4,
+        5,
+    ]
+    assert [h["name"] for h in copied["habits"] if h["archived"]] == ["Meditar 10 minutos"]
     assert (await api.bob.get("/api/profile")).json()["assistant_notes"] != ""
     assert copied["notes"] == demo["notes"] != []
     assert len(copied["fixed_expenses"]) == len(demo["fixed_expenses"]) > 0

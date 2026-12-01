@@ -109,6 +109,15 @@ async def test_rows_cannot_point_to_another_users_rows(api: Api) -> None:
     assert changed.status_code == 404
     assert (await api.bob.get(f"/api/accounts/{account['id']}/values")).status_code == 404
     assert (await api.bob.put(f"/api/habits/{habit['id']}/checks/{DAY}")).status_code == 404
+    # The history by range only has the ticks of whoever asks, archived habits included.
+    assert (await api.ada.put(f"/api/habits/{habit['id']}/checks/{DAY}")).status_code == 204
+    archive = {"name": "De Ada", "archived": True}
+    assert (await api.ada.put(f"/api/habits/{habit['id']}", json=archive)).status_code == 204
+    assert (await api.bob.get(f"/api/habits/checks?start={DAY}&end={DAY}")).json() == []
+    assert len((await api.ada.get(f"/api/habits/checks?start={DAY}&end={DAY}")).json()) == 1
+    assert (await api.bob.get("/api/habits?archived=true")).json() == []
+    order = {"ids": [habit["id"]]}
+    assert (await api.bob.put("/api/habits/order", json=order)).status_code == 404
 
 
 async def test_per_day_data_is_kept_per_user(api: Api) -> None:

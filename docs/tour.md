@@ -27,7 +27,8 @@ appointment, an expense, a workout or a weight from anywhere.
 ## Agenda
 
 The week with its plans and the tasks due each day; every task, grouped by when it is due; and
-the habits you want to keep every day.
+the habits you want to keep, every day or on some weekdays, each with its streak and its last
+weeks.
 
 <img src="screenshots/agenda-movil.png" width="30%" alt="Agenda: the week" />
 

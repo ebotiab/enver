@@ -1,5 +1,5 @@
 // Home: what today holds. The day line (events and meals in order), what to train, what is
-// pending, the daily habits, and a glance at weight and the month's spending.
+// pending, the habits due today, and a glance at weight and the month's spending.
 import { Check, Pause } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
@@ -7,6 +7,7 @@ import { Link } from 'react-router'
 import { $api, type Task, type Today, type Workout } from '../../api/client'
 import { accent } from '../../app/areas'
 import { useCurrency, useProfile } from '../../app/session'
+import { cx } from '../../lib/cx'
 import { formatDayMonth, formatLongDay, today } from '../../lib/dates'
 import { formatMoney, formatNumber } from '../../lib/money'
 import { Button } from '../../ui/Button'
@@ -238,7 +239,14 @@ function Habits({ data }: { data: Today }) {
                 else uncheck.mutate({ params })
               }}
             />
-            <span className={habit.done ? 'text-ink-soft' : ''}>{habit.name}</span>
+            <span className={cx('min-w-0 flex-1', habit.done && 'text-ink-soft')}>
+              {habit.name}
+            </span>
+            {habit.current_streak > 0 && (
+              <span className="shrink-0 text-sm text-ink-faint">
+                {habit.current_streak === 1 ? '1 día' : `${habit.current_streak} días`} seguidos
+              </span>
+            )}
           </div>
         ))}
       </Panel>

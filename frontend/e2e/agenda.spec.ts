@@ -124,16 +124,114 @@ test('edits and deletes a task, asking before deleting', async ({ page }) => {
   expect(api.sent('DELETE /api/tasks/2')).toHaveLength(1)
 })
 
-test('adds a habit', async ({ page }) => {
-  const api = await mockApi(page, {
-    'GET /api/habits': [{ id: 1, name: 'Leer', position: 0, done: false }],
-  })
+function habit(id: number, name: string, extra: Record<string, unknown> = {}) {
+  return {
+    id,
+    name,
+    position: id - 1,
+    weekdays: [1, 2, 3, 4, 5, 6, 7],
+    archived: false,
+    since: '2026-11-01',
+    done: false,
+    due: true,
+    current_streak: 0,
+    best_streak: 0,
+    ...extra,
+  }
+}
+
+/** Active habits for `/api/habits`, archived ones for `/api/habits?archived=true`. */
+function habitLists(active: unknown[], archived: unknown[] = []) {
+  return (route: { request: () => { url: () => string } }) =>
+    new URL(route.request().url()).searchParams.get('archived') === 'true' ? archived : active
+}
+
+test('adds a habit due only on some weekdays', async ({ page }) => {
+  const api = await mockApi(page, { 'GET /api/habits': habitLists([habit(1, 'Leer')]) })
   await page.goto('/agenda?v=habitos')
   await page.getByRole('button', { name: 'Añadir un hábito' }).click()
   const sheet = page.getByRole('dialog', { name: 'Nuevo hábito' })
   await sheet.getByLabel('Hábito').fill('Estirar')
+  await sheet.getByRole('checkbox', { name: 'Sábado' }).uncheck()
+  await sheet.getByRole('checkbox', { name: 'Domingo' }).uncheck()
   await sheet.getByRole('button', { name: 'Añadir hábito' }).click()
-  expect(api.sent('POST /api/habits')).toEqual([{ name: 'Estirar', position: 1 }])
+  expect(api.sent('POST /api/habits')).toEqual([
+    { name: 'Estirar', position: 1, weekdays: [1, 2, 3, 4, 5] },
+  ])
+})
+
+test('shows each habit with its streaks and which days of the last weeks it was done', async ({
+  page,
+}) => {
+  const requested: string[] = []
+  await mockApi(page, {
+    'GET /api/habits': habitLists([
+      habit(1, 'Leer', { current_streak: 2, best_streak: 9 }),
+      habit(2, 'Correr', { weekdays: [1, 3, 5] }),
+    ]),
+    'GET /api/habits/checks': (route: { request: () => { url: () => string } }) => {
+      requested.push(new URL(route.request().url()).search)
+      return [
+        { habit_id: 1, day: '2026-11-28' },
+        { habit_id: 1, day: '2026-11-29' },
+        { habit_id: 2, day: '2026-11-27' },
+      ]
+    },
+  })
+  await page.goto('/agenda?v=habitos')
+  await expect(page.getByText('Racha de 2 días · mejor 9 días')).toBeVisible()
+  await expect(page.getByText('Sin racha todavía · L, X, V')).toBeVisible()
+  // Twelve weeks, from the Monday eleven weeks before this one up to today.
+  expect(requested).toContain('?start=2026-09-14&end=2026-11-30')
+
+  const reading = page.getByRole('figure', { name: 'Últimas 12 semanas de Leer' })
+  await expect(reading.getByRole('img', { name: 'Domingo, 29 de noviembre: hecho' })).toBeVisible()
+  await expect(
+    reading.getByRole('img', { name: 'Viernes, 27 de noviembre: sin hacer' }),
+  ).toBeVisible()
+  await expect(
+    reading.getByRole('img', { name: 'Lunes, 30 de noviembre: pendiente' }),
+  ).toBeVisible()
+  const running = page.getByRole('figure', { name: 'Últimas 12 semanas de Correr' })
+  await expect(running.getByRole('img', { name: 'Viernes, 27 de noviembre: hecho' })).toBeVisible()
+  await expect(running.getByRole('img', { name: 'Sábado, 28 de noviembre: no toca' })).toBeVisible()
+  // Nothing before the habit started, nothing after today.
+  await expect(running.getByRole('img', { name: /31 de octubre/ })).toHaveCount(0)
+  await expect(running.getByRole('img', { name: /1 de diciembre/ })).toHaveCount(0)
+})
+
+test('puts a habit lower in the list', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/habits': habitLists([habit(1, 'Leer'), habit(2, 'Correr'), habit(3, 'Estirar')]),
+  })
+  await page.goto('/agenda?v=habitos')
+  await expect(page.getByRole('button', { name: 'Subir Leer' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Bajar Leer' }).click()
+  await expect.poll(() => api.sent('PUT /api/habits/order')).toEqual([{ ids: [2, 1, 3] }])
+})
+
+test('archives a habit and brings an archived one back', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/habits': habitLists(
+      [habit(1, 'Leer', { weekdays: [6, 7] })],
+      [habit(4, 'Meditar', { archived: true, best_streak: 5 })],
+    ),
+  })
+  await page.goto('/agenda?v=habitos')
+  await page.getByRole('button', { name: /^Leer/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Editar hábito' })
+  await expect(sheet.getByRole('checkbox', { name: 'Lunes' })).not.toBeChecked()
+  await expect(sheet.getByRole('checkbox', { name: 'Sábado' })).toBeChecked()
+  await sheet.getByRole('button', { name: 'Archivar' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('PUT /api/habits/1')).toEqual([{ name: 'Leer', position: 0, archived: true }])
+
+  await expect(page.getByRole('heading', { name: 'Archivados' })).toBeVisible()
+  await expect(page.getByText('Sin racha · mejor 5 días')).toBeVisible()
+  await page.getByRole('button', { name: 'Recuperar Meditar' }).click()
+  await expect
+    .poll(() => api.sent('PUT /api/habits/4'))
+    .toEqual([{ name: 'Meditar', position: 1, archived: false }])
 })
 
 test('shows the month with its events marked and opens the week of a tapped day', async ({

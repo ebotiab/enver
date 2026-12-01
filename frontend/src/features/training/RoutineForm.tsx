@@ -5,7 +5,8 @@ import { Button } from '../../ui/Button'
 import { DeleteButton } from '../../ui/DeleteButton'
 import { CheckField, FormActions, TextAreaField, TextField } from '../../ui/Field'
 import { ExerciseEditor } from './ExerciseEditor'
-import { fromDraft, toDraft, WEEKDAYS } from './routine'
+import { WeekdayPicker } from '../../ui/WeekdayPicker'
+import { fromDraft, toDraft } from './routine'
 
 type Props = {
   /** The routine to edit; omit to create one. */
@@ -28,13 +29,6 @@ export function RoutineForm({ routine, position, onDone }: Props) {
   const update = $api.useMutation('put', '/api/routines/{routine_id}')
   const remove = $api.useMutation('delete', '/api/routines/{routine_id}')
   const busy = create.isPending || update.isPending || remove.isPending
-
-  function toggleWeekday(value: number, planned: boolean) {
-    setWeekdays((current) => {
-      const others = current.filter((weekday) => weekday !== value)
-      return planned ? [...others, value].sort((a, b) => a - b) : others
-    })
-  }
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -66,29 +60,7 @@ export function RoutineForm({ routine, position, onDone }: Props) {
         value={name}
         onChange={(event) => setName(event.target.value)}
       />
-      <fieldset>
-        <legend className="mb-1.5 text-sm font-medium text-ink-soft">Días</legend>
-        <div className="flex flex-wrap gap-1.5">
-          {WEEKDAYS.map((weekday) => (
-            // A native checkbox drawn as a chip: the letter is what you see, the name what is read.
-            <span key={weekday.value} className="relative inline-flex size-10">
-              <input
-                type="checkbox"
-                aria-label={weekday.name}
-                checked={weekdays.includes(weekday.value)}
-                onChange={(event) => toggleWeekday(weekday.value, event.target.checked)}
-                className="peer size-10 cursor-pointer appearance-none rounded-full border border-line bg-surface transition-colors checked:border-accent checked:bg-accent hover:border-accent"
-              />
-              <span
-                aria-hidden
-                className="pointer-events-none absolute inset-0 flex items-center justify-center font-medium text-ink-soft peer-checked:text-on-accent"
-              >
-                {weekday.short}
-              </span>
-            </span>
-          ))}
-        </div>
-      </fieldset>
+      <WeekdayPicker value={weekdays} onChange={setWeekdays} />
       <TextField
         label="Duración prevista"
         hint="minutos, opcional"

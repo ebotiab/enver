@@ -177,20 +177,35 @@ def demo_backup(today: dt.date | None = None) -> Backup:
         },
         {"title": "Cumpleaños de papá", "starts_on": day(16)},
     ]
-    habit_names = [
-        "Leer 20 minutos",
-        "Estirar al levantarse",
-        "2 litros de agua",
-        "Sin pantallas tras las 23:00",
+    # Every day, except stretching on weekdays only; reading has a run of the last days, and an
+    # archived habit keeps its old history.
+    habit_plans = [
+        ("Leer 20 minutos", [1, 2, 3, 4, 5, 6, 7]),
+        ("Estirar al levantarse", [1, 2, 3, 4, 5]),
+        ("2 litros de agua", [1, 2, 3, 4, 5, 6, 7]),
+        ("Sin pantallas tras las 23:00", [1, 2, 3, 4, 5, 6, 7]),
     ]
-    habits = [
+    habits: list[dict[str, Any]] = []
+    for position, (name, weekdays) in enumerate(habit_plans):
+        ticked = {day(-n) for n in range(1, 22) if rng.random() < 0.72}
+        if position == 0:
+            ticked |= {day(-n) for n in range(1, 7)}
+        habits.append(
+            {
+                "name": name,
+                "position": position,
+                "weekdays": weekdays,
+                "checks": sorted(d for d in ticked if d.isoweekday() in weekdays),
+            }
+        )
+    habits.append(
         {
-            "name": name,
-            "position": position,
-            "checks": [day(-n) for n in range(1, 22) if rng.random() < 0.72],
+            "name": "Meditar 10 minutos",
+            "position": len(habits),
+            "archived": True,
+            "checks": [day(-n) for n in range(59, 39, -1)],
         }
-        for position, name in enumerate(habit_names)
-    ]
+    )
 
     routines = [
         {

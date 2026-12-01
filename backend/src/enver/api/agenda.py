@@ -1,4 +1,4 @@
-"""Agenda: tasks, events (plans and appointments) and daily habits."""
+"""Agenda: tasks, events (plans and appointments) and habits."""
 
 import datetime as dt
 from typing import Annotated, Literal, Self
@@ -8,10 +8,11 @@ from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field, model_validator
 
 from ..auth.deps import CurrentUser
+from ..habits import EVERY_DAY, streaks
 from ..recurrence import Repeat, is_occurrence, next_due, occurrences
 from .common import RowId, fetch_id, fetch_one, not_found
 from .deps import ConnectionDep
-from .profile import today_for
+from .profile import today_for, zone_for
 
 router = APIRouter(tags=["agenda"])
 
@@ -520,33 +521,92 @@ async def cancel_occurrence(
 
 # Habits --------------------------------------------------------------------------------------
 
+type Weekdays = Annotated[
+    list[Annotated[int, Field(ge=1, le=7)]], Field(min_length=1, max_length=7)
+]
+
 
 class HabitInput(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     position: int = Field(default=0, ge=0, le=10_000)
+    #: ISO weekdays it is due on, 1 Monday … 7 Sunday. `null` keeps them; a new habit is due
+    #: every day.
+    weekdays: Weekdays | None = None
+    #: An archived habit leaves Hoy and the list and keeps its history; `false` brings it back.
+    #: `null` keeps it as it is.
+    archived: bool | None = None
 
 
 class Habit(BaseModel):
     id: int
     name: str
     position: int
+    weekdays: list[int]
+    archived: bool
+    #: The first day of its history: the day it was created, or its first tick if earlier
+    #: (a habit brought from a backup).
+    since: dt.date
     #: Ticked on the day asked for.
     done: bool
+    #: Due on the day asked for (its weekday is one of `weekdays`).
+    due: bool
+    #: Due days in a row ticked up to the day asked for; that day, not ticked yet, does not
+    #: break it.
+    current_streak: int
+    #: The longest run of due days ticked, up to the day asked for.
+    best_streak: int
 
 
-async def habits_on(conn: asyncpg.Connection, user_id: int, day: dt.date) -> list[Habit]:
+class HabitCheck(BaseModel):
+    habit_id: int
+    day: dt.date
+
+
+class HabitOrder(BaseModel):
+    #: The habits in their new order; the first goes first.
+    ids: list[RowId] = Field(min_length=1, max_length=500)
+
+
+async def habits_on(
+    conn: asyncpg.Connection, user_id: int, day: dt.date, *, archived: bool = False
+) -> list[Habit]:
+    """The habits (the archived ones instead with `archived`), as they stand on `day`."""
     rows = await conn.fetch(
         """
-        SELECT h.id, h.name, h.position, c.habit_id IS NOT NULL AS done
+        SELECT h.id, h.name, h.position, h.weekdays, h.archived_at IS NOT NULL AS archived,
+               h.created_at,
+               COALESCE(array_agg(c.day) FILTER (WHERE c.day IS NOT NULL), '{}') AS checks
         FROM habits h
-        LEFT JOIN habit_checks c ON c.habit_id = h.id AND c.day = $2
-        WHERE h.user_id = $1 AND h.archived_at IS NULL
+        LEFT JOIN habit_checks c ON c.habit_id = h.id
+        WHERE h.user_id = $1 AND (h.archived_at IS NOT NULL) = $2
+        GROUP BY h.id
         ORDER BY h.position, h.id
         """,
         user_id,
-        day,
+        archived,
     )
-    return [Habit(**dict(row)) for row in rows]
+    zone = await zone_for(conn, user_id)
+    habits = []
+    for row in rows:
+        weekdays = sorted(row["weekdays"])
+        checks = set(row["checks"])
+        since = min([*checks, row["created_at"].astimezone(zone).date()])
+        streak = streaks(checks, frozenset(weekdays), day)
+        habits.append(
+            Habit(
+                id=row["id"],
+                name=row["name"],
+                position=row["position"],
+                weekdays=weekdays,
+                archived=row["archived"],
+                since=since,
+                done=day in checks,
+                due=day.isoweekday() in weekdays,
+                current_streak=streak.current,
+                best_streak=streak.best,
+            )
+        )
+    return habits
 
 
 @router.get("/habits")
@@ -554,21 +614,93 @@ async def list_habits(
     user: CurrentUser,
     conn: ConnectionDep,
     day: Annotated[dt.date | None, Query(description="Default: today.")] = None,
+    archived: Annotated[bool, Query(description="The archived habits instead.")] = False,
 ) -> list[Habit]:
-    """The habits, each with whether it is ticked on `day`."""
-    return await habits_on(conn, user.id, day or await today_for(conn, user.id))
+    """The habits in their order, each with whether it is due and ticked on `day`, and its
+    streaks up to then."""
+    return await habits_on(conn, user.id, day or await today_for(conn, user.id), archived=archived)
+
+
+@router.get("/habits/checks")
+async def list_habit_checks(
+    user: CurrentUser,
+    conn: ConnectionDep,
+    start: dt.date,
+    end: dt.date,
+) -> list[HabitCheck]:
+    """Every tick between `start` and `end`, both included, archived habits too. At most 400
+    days."""
+    if end < start or (end - start).days > 400:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "The range must be 0 to 400 days."
+        )
+    rows = await conn.fetch(
+        """
+        SELECT c.habit_id, c.day
+        FROM habit_checks c JOIN habits h ON h.id = c.habit_id
+        WHERE h.user_id = $1 AND c.day BETWEEN $2 AND $3
+        ORDER BY c.day, c.habit_id
+        """,
+        user.id,
+        start,
+        end,
+    )
+    return [HabitCheck(**dict(row)) for row in rows]
 
 
 @router.post("/habits", status_code=status.HTTP_201_CREATED)
 async def create_habit(habit: HabitInput, user: CurrentUser, conn: ConnectionDep) -> Habit:
+    weekdays = sorted(set(habit.weekdays or EVERY_DAY))
+    archived = bool(habit.archived)
     habit_id = await fetch_id(
         conn,
-        "INSERT INTO habits (user_id, name, position) VALUES ($1, $2, $3) RETURNING id",
+        """
+        INSERT INTO habits (user_id, name, position, weekdays, archived_at)
+        VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END)
+        RETURNING id
+        """,
         user.id,
         habit.name.strip(),
         habit.position,
+        weekdays,
+        archived,
     )
-    return Habit(id=habit_id, name=habit.name.strip(), position=habit.position, done=False)
+    today = await today_for(conn, user.id)
+    return Habit(
+        id=habit_id,
+        name=habit.name.strip(),
+        position=habit.position,
+        weekdays=weekdays,
+        archived=archived,
+        since=today,
+        done=False,
+        due=today.isoweekday() in weekdays,
+        current_streak=0,
+        best_streak=0,
+    )
+
+
+@router.put("/habits/order", status_code=status.HTTP_204_NO_CONTENT)
+async def order_habits(order: HabitOrder, user: CurrentUser, conn: ConnectionDep) -> None:
+    """Put the habits in this order. Habits left out keep their place."""
+    if len(set(order.ids)) != len(order.ids):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "A habit appears twice.")
+    async with conn.transaction():
+        updated = await conn.fetchval(
+            """
+            WITH moved AS (
+                UPDATE habits h SET position = o.ord - 1
+                FROM unnest($2::BIGINT[]) WITH ORDINALITY AS o (id, ord)
+                WHERE h.id = o.id AND h.user_id = $1
+                RETURNING h.id
+            )
+            SELECT count(*) FROM moved
+            """,
+            user.id,
+            order.ids,
+        )
+        if updated != len(order.ids):
+            raise not_found("Habit")  # rolls the transaction back
 
 
 @router.put("/habits/{habit_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -576,11 +708,22 @@ async def update_habit(
     habit_id: RowId, habit: HabitInput, user: CurrentUser, conn: ConnectionDep
 ) -> None:
     updated = await conn.fetchval(
-        "UPDATE habits SET name = $3, position = $4 WHERE id = $1 AND user_id = $2 RETURNING id",
+        """
+        UPDATE habits
+        SET name = $3, position = $4, weekdays = COALESCE($5, weekdays),
+            archived_at = CASE
+                WHEN $6::BOOLEAN IS NULL THEN archived_at
+                WHEN $6 THEN COALESCE(archived_at, now())
+            END
+        WHERE id = $1 AND user_id = $2
+        RETURNING id
+        """,
         habit_id,
         user.id,
         habit.name.strip(),
         habit.position,
+        sorted(set(habit.weekdays)) if habit.weekdays else None,
+        habit.archived,
     )
     if updated is None:
         raise not_found("Habit")
