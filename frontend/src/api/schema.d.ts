@@ -243,7 +243,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Events */
+        /**
+         * List Events
+         * @description The events with a day in the range; a repeating one once per occurrence.
+         */
         get: operations["list_events_api_events_get"];
         put?: never;
         /** Create Event */
@@ -261,12 +264,49 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        /** Update Event */
+        /**
+         * Get Event
+         * @description An event as it was saved: for a repeating one, the series, to edit all of it.
+         */
+        get: operations["get_event_api_events__event_id__get"];
+        /**
+         * Update Event
+         * @description Replace an event; for a repeating one, the whole series.
+         *
+         *     Moved and cancelled occurrences stay as they are while their day is still in the series.
+         */
         put: operations["update_event_api_events__event_id__put"];
         post?: never;
-        /** Delete Event */
+        /**
+         * Delete Event
+         * @description Delete an event; for a repeating one, every occurrence.
+         */
         delete: operations["delete_event_api_events__event_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/events/{event_id}/occurrences/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Move Occurrence
+         * @description Move one occurrence of a repeating event (named by the day it falls on in the series) to
+         *     other days or times. The others do not change; moving it again replaces the move.
+         */
+        put: operations["move_occurrence_api_events__event_id__occurrences__day__put"];
+        post?: never;
+        /**
+         * Cancel Occurrence
+         * @description Cancel one occurrence of a repeating event; the others do not change.
+         */
+        delete: operations["cancel_occurrence_api_events__event_id__occurrences__day__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1504,7 +1544,7 @@ export interface components {
             /** Tasks */
             tasks?: components["schemas"]["TaskRecord"][];
             /** Events */
-            events?: components["schemas"]["EventInput"][];
+            events?: components["schemas"]["EventRecord"][];
             /** Habits */
             habits?: components["schemas"]["HabitRecord"][];
             /** Routines */
@@ -1612,10 +1652,16 @@ export interface components {
             /** Text */
             text: string;
         };
-        /** Event */
+        /**
+         * Event
+         * @description An event; in a list of days, one occurrence of it.
+         *
+         *     An occurrence of a repeating event carries the series' `id` and words, its own days and
+         *     times, and `occurs_on`: the day it falls on in the series, which names it to move or cancel
+         *     it (`/api/events/{id}/occurrences/{occurs_on}`), even once moved. `null` for a single event
+         *     and for the series itself (`GET /api/events/{id}`).
+         */
         Event: {
-            /** Title */
-            title: string;
             /**
              * Starts On
              * Format: date
@@ -1627,6 +1673,8 @@ export interface components {
             start_time?: string | null;
             /** End Time */
             end_time?: string | null;
+            /** Title */
+            title: string;
             /**
              * Location
              * @default
@@ -1637,13 +1685,40 @@ export interface components {
              * @default
              */
             notes: string;
+            repeat?: components["schemas"]["Repeat"] | null;
+            /** Repeat Until */
+            repeat_until?: string | null;
             /** Id */
             id: number;
+            /** Occurs On */
+            occurs_on?: string | null;
+        };
+        /**
+         * EventChangeRecord
+         * @description One occurrence of a repeating event, moved or cancelled.
+         */
+        EventChangeRecord: {
+            /**
+             * Occurs On
+             * Format: date
+             */
+            occurs_on: string;
+            /**
+             * Cancelled
+             * @default false
+             */
+            cancelled: boolean;
+            /** Starts On */
+            starts_on?: string | null;
+            /** Ends On */
+            ends_on?: string | null;
+            /** Start Time */
+            start_time?: string | null;
+            /** End Time */
+            end_time?: string | null;
         };
         /** EventInput */
         EventInput: {
-            /** Title */
-            title: string;
             /**
              * Starts On
              * Format: date
@@ -1655,6 +1730,8 @@ export interface components {
             start_time?: string | null;
             /** End Time */
             end_time?: string | null;
+            /** Title */
+            title: string;
             /**
              * Location
              * @default
@@ -1665,6 +1742,40 @@ export interface components {
              * @default
              */
             notes: string;
+            repeat?: components["schemas"]["Repeat"] | null;
+            /** Repeat Until */
+            repeat_until?: string | null;
+        };
+        /** EventRecord */
+        EventRecord: {
+            /**
+             * Starts On
+             * Format: date
+             */
+            starts_on: string;
+            /** Ends On */
+            ends_on?: string | null;
+            /** Start Time */
+            start_time?: string | null;
+            /** End Time */
+            end_time?: string | null;
+            /** Title */
+            title: string;
+            /**
+             * Location
+             * @default
+             */
+            location: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            repeat?: components["schemas"]["Repeat"] | null;
+            /** Repeat Until */
+            repeat_until?: string | null;
+            /** Changes */
+            changes?: components["schemas"]["EventChangeRecord"][];
         };
         /** Exercise */
         Exercise: {
@@ -2988,6 +3099,23 @@ export interface components {
              */
             approximate: boolean;
         };
+        /**
+         * When
+         * @description The days and times of an event, or of one occurrence of a repeating one.
+         */
+        When: {
+            /**
+             * Starts On
+             * Format: date
+             */
+            starts_on: string;
+            /** Ends On */
+            ends_on?: string | null;
+            /** Start Time */
+            start_time?: string | null;
+            /** End Time */
+            end_time?: string | null;
+        };
         /** Workout */
         Workout: {
             /** Routine Id */
@@ -3586,6 +3714,37 @@ export interface operations {
             };
         };
     };
+    get_event_api_events__event_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_event_api_events__event_id__put: {
         parameters: {
             query?: never;
@@ -3627,6 +3786,72 @@ export interface operations {
             header?: never;
             path: {
                 event_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    move_occurrence_api_events__event_id__occurrences__day__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: number;
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["When"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Event"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_occurrence_api_events__event_id__occurrences__day__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: number;
+                day: string;
             };
             cookie?: never;
         };

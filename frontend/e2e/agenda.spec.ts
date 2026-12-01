@@ -84,6 +84,8 @@ test('adds an event to a day', async ({ page }) => {
         end_time: null,
         location: 'Casa',
         notes: '',
+        repeat: null,
+        repeat_until: null,
       },
     ])
 })
@@ -252,4 +254,119 @@ test('stops repeating a task, saying the completed ones stay', async ({ page }) 
   await expect
     .poll(() => api.sent('PUT /api/tasks/5'))
     .toEqual([{ title: 'Regar las plantas', notes: '', due_on: TODAY, done: false, repeat: null }])
+})
+
+// Repeating events --------------------------------------------------------------------------
+
+/** One occurrence of a weekly series that started on 3 November. */
+function weekly(occurs_on: string, changes: Record<string, unknown> = {}) {
+  return {
+    ...physio,
+    id: 7,
+    starts_on: occurs_on,
+    repeat: 'weekly',
+    repeat_until: null,
+    occurs_on,
+    ...changes,
+  }
+}
+
+test('adds an event that repeats every week until a day', async ({ page }) => {
+  const api = await mockApi(page)
+  await page.goto('/agenda')
+  await page.getByRole('button', { name: 'Añadir a miércoles' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Nueva cita' })
+  await sheet.getByLabel('Plan o cita').fill('Inglés')
+  await sheet.getByLabel('Empieza').fill('19:00')
+  await sheet.getByLabel('Se repite').selectOption('Cada semana')
+  await sheet.getByLabel('Hasta el').fill('2027-06-30')
+  await sheet.getByRole('button', { name: 'Añadir a la agenda' }).click()
+  await expect
+    .poll(() => api.sent('POST /api/events'))
+    .toEqual([
+      {
+        title: 'Inglés',
+        starts_on: '2026-12-02',
+        ends_on: null,
+        start_time: '19:00',
+        end_time: null,
+        location: '',
+        notes: '',
+        repeat: 'weekly',
+        repeat_until: '2027-06-30',
+      },
+    ])
+})
+
+test('shows every occurrence of a repeating event in the week and the month', async ({ page }) => {
+  await mockApi(page, {
+    'GET /api/events': [weekly('2026-12-01'), weekly('2026-11-24', { starts_on: '2026-12-03' })],
+  })
+  await page.goto('/agenda')
+  await expect(page.getByRole('button', { name: /Fisio/ })).toHaveCount(2)
+  await page.getByRole('tab', { name: 'Mes' }).click()
+  await expect(page.getByRole('button', { name: 'Martes, 1 de diciembre: 1 cita' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Jueves, 3 de diciembre: 1 cita' })).toBeVisible()
+})
+
+test('moves only one day of a repeating event', async ({ page }) => {
+  const api = await mockApi(page, { 'GET /api/events': [weekly('2026-12-01')] })
+  await page.goto('/agenda')
+  await page.getByRole('button', { name: /Fisio/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Editar cita' })
+  await expect(sheet.getByText('se repite cada semana')).toBeVisible()
+  await expect(sheet.getByRole('radio', { name: 'Solo este día' })).toBeChecked()
+  await sheet.getByLabel('Día', { exact: true }).fill('2026-12-02')
+  await sheet.getByLabel('Empieza').fill('10:00')
+  await sheet.getByRole('button', { name: 'Guardar este día' }).click()
+  await expect
+    .poll(() => api.sent('PUT /api/events/7/occurrences/2026-12-01'))
+    .toEqual([{ starts_on: '2026-12-02', ends_on: null, start_time: '10:00', end_time: '19:15' }])
+  expect(api.sent('PUT /api/events/7')).toHaveLength(0)
+})
+
+test('cancels only one day of a repeating event, asking first', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/events': [weekly('2026-12-08', { starts_on: '2026-12-01' })],
+  })
+  await page.goto('/agenda')
+  await page.getByRole('button', { name: /Fisio/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Editar cita' })
+  await sheet.getByRole('button', { name: 'Eliminar' }).click()
+  await sheet.getByRole('button', { name: 'Sí, eliminar' }).click()
+  // Named by the day it falls on in the series, even once moved.
+  await expect.poll(() => api.sent('DELETE /api/events/7/occurrences/2026-12-08')).toHaveLength(1)
+  expect(api.sent('DELETE /api/events/7')).toHaveLength(0)
+})
+
+test('edits the whole series from one of its days', async ({ page }) => {
+  const series = { ...weekly('2026-11-03'), occurs_on: null }
+  const api = await mockApi(page, {
+    'GET /api/events': [weekly('2026-12-01')],
+    'GET /api/events/7': series,
+  })
+  await page.goto('/agenda')
+  await page.getByRole('button', { name: /Fisio/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Editar cita' })
+  await sheet.getByRole('radio', { name: 'Toda la serie' }).check()
+  // The series' own first day, not the one tapped.
+  await expect(sheet.getByLabel('Día', { exact: true })).toHaveValue('2026-11-03')
+  await expect(sheet.getByLabel('Se repite')).toHaveValue('weekly')
+  await sheet.getByLabel('Lugar').fill('Centro de salud')
+  await sheet.getByRole('button', { name: 'Guardar', exact: true }).click()
+  await expect
+    .poll(() => api.sent('PUT /api/events/7'))
+    .toEqual([
+      {
+        title: 'Fisio',
+        starts_on: '2026-11-03',
+        ends_on: null,
+        start_time: '18:30',
+        end_time: '19:15',
+        location: 'Centro de salud',
+        notes: '',
+        repeat: 'weekly',
+        repeat_until: null,
+      },
+    ])
 })

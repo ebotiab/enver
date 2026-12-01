@@ -24,7 +24,7 @@ import { Sheet } from '../../ui/Sheet'
 import { Tabs } from '../../ui/Tabs'
 import { Tick } from '../../ui/Tick'
 import { useView } from '../../ui/useView'
-import { isOn } from './days'
+import { eventKey, isOn } from './days'
 import { EventForm } from './EventForm'
 import { GoToDate } from './GoToDate'
 import { MonthView } from './MonthView'
@@ -138,7 +138,7 @@ function Week({ day: selected, chosen, setDay }: AgendaDay) {
                 </p>
                 <ul className="grid content-start gap-1.5">
                   {dayEvents.map((event) => (
-                    <li key={event.id}>
+                    <li key={eventKey(event)}>
                       <button
                         type="button"
                         onClick={() => setEditing({ kind: 'event', event, day })}

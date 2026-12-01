@@ -8,7 +8,7 @@ from fastapi import APIRouter, Query, status
 from pydantic import BaseModel, Field, model_validator
 
 from ..auth.deps import CurrentUser
-from ..recurrence import Repeat, next_due
+from ..recurrence import Repeat, is_occurrence, next_due, occurrences
 from .common import RowId, fetch_id, fetch_one, not_found
 from .deps import ConnectionDep
 from .profile import today_for
@@ -201,16 +201,16 @@ async def delete_task(task_id: RowId, user: CurrentUser, conn: ConnectionDep) ->
 # Events --------------------------------------------------------------------------------------
 
 
-class EventInput(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
+class When(BaseModel):
+    """The days and times of an event, or of one occurrence of a repeating one."""
+
     starts_on: dt.date
     #: Last day of an event that spans several; omit for a single day.
     ends_on: dt.date | None = None
-    #: Omit both times for an all-day event.
+    #: Omit both times for an all-day event. Local times: they keep their hour when the clocks
+    #: change.
     start_time: dt.time | None = None
     end_time: dt.time | None = None
-    location: str = Field(default="", max_length=300)
-    notes: str = Field(default="", max_length=4000)
 
     @model_validator(mode="after")
     def _coherent(self) -> Self:
@@ -223,26 +223,145 @@ class EventInput(BaseModel):
         return self
 
 
+class EventInput(When):
+    title: str = Field(min_length=1, max_length=200)
+    location: str = Field(default="", max_length=300)
+    notes: str = Field(default="", max_length=4000)
+    #: Repeat every week, month or year from `starts_on`. A monthly or yearly one keeps its day:
+    #: one of the 31st falls on the last day of shorter months.
+    repeat: Repeat | None = None
+    #: The last day an occurrence may start; omit to repeat forever.
+    repeat_until: dt.date | None = None
+
+    @model_validator(mode="after")
+    def _repeat_until(self) -> Self:
+        if self.repeat_until is not None:
+            if self.repeat is None:
+                raise ValueError("Only a repeating event has a last day to repeat.")
+            if self.repeat_until < self.starts_on:
+                raise ValueError("An event cannot stop repeating before it starts.")
+        return self
+
+
 class Event(EventInput):
+    """An event; in a list of days, one occurrence of it.
+
+    An occurrence of a repeating event carries the series' `id` and words, its own days and
+    times, and `occurs_on`: the day it falls on in the series, which names it to move or cancel
+    it (`/api/events/{id}/occurrences/{occurs_on}`), even once moved. `null` for a single event
+    and for the series itself (`GET /api/events/{id}`).
+    """
+
     id: int
+    occurs_on: dt.date | None = None
+
+
+def _span(event: asyncpg.Record) -> int:
+    """How many days an event lasts after the one it starts on."""
+    return ((event["ends_on"] or event["starts_on"]) - event["starts_on"]).days
+
+
+def _occurrence(series: asyncpg.Record, occurs_on: dt.date, when: When) -> Event:
+    return Event(
+        **{**dict(series), **when.model_dump()},
+        occurs_on=occurs_on,
+    )
+
+
+def _expand(
+    series: asyncpg.Record, changes: dict[dt.date, asyncpg.Record], start: dt.date, end: dt.date
+) -> list[Event]:
+    """The occurrences of a repeating event with a day in [start, end], changes applied."""
+    span = _span(series)
+    first, repeat, until = series["starts_on"], series["repeat"], series["repeat_until"]
+    found = []
+    for day in occurrences(first, repeat, until, start, end, span):
+        if day not in changes:
+            ends_on = day + dt.timedelta(days=span) if span else None
+            times = When(
+                starts_on=day,
+                ends_on=ends_on,
+                start_time=series["start_time"],
+                end_time=series["end_time"],
+            )
+            found.append(_occurrence(series, day, times))
+    for occurs_on, change in changes.items():
+        # A change of a day the series no longer has (its pattern was edited) is kept, unused.
+        if change["cancelled"] or not is_occurrence(first, repeat, until, occurs_on):
+            continue
+        if change["starts_on"] <= end and (change["ends_on"] or change["starts_on"]) >= start:
+            moved = When(**{key: change[key] for key in When.model_fields})
+            found.append(_occurrence(series, occurs_on, moved))
+    return found
+
+
+def _order(event: Event) -> tuple[dt.date, bool, dt.time, int]:
+    return (event.starts_on, event.start_time is not None, event.start_time or dt.time(), event.id)
 
 
 async def events_between(
     conn: asyncpg.Connection, user_id: int, start: dt.date, end: dt.date
 ) -> list[Event]:
-    """Events with at least one day in [start, end], in the order they happen."""
+    """Events with at least one day in [start, end], in the order they happen.
+
+    A repeating event appears once per occurrence in the range, as moved; cancelled ones do not.
+    """
     rows = await conn.fetch(
         """
-        SELECT id, title, starts_on, ends_on, start_time, end_time, location, notes
-        FROM events
-        WHERE user_id = $1 AND starts_on <= $3 AND COALESCE(ends_on, starts_on) >= $2
-        ORDER BY starts_on, start_time NULLS FIRST, id
+        SELECT id, title, starts_on, ends_on, start_time, end_time, location, notes, repeat,
+               repeat_until
+        FROM events e
+        WHERE user_id = $1 AND (
+            (repeat IS NULL AND starts_on <= $3 AND COALESCE(ends_on, starts_on) >= $2)
+            OR (repeat IS NOT NULL AND starts_on <= $3 AND (
+                repeat_until IS NULL
+                OR repeat_until + (COALESCE(ends_on, starts_on) - starts_on) >= $2))
+            OR (repeat IS NOT NULL AND EXISTS (
+                SELECT FROM event_exceptions x
+                WHERE x.event_id = e.id AND NOT x.cancelled
+                  AND x.starts_on <= $3 AND COALESCE(x.ends_on, x.starts_on) >= $2))
+        )
         """,
         user_id,
         start,
         end,
     )
-    return [Event(**dict(row)) for row in rows]
+    repeating = [row["id"] for row in rows if row["repeat"] is not None]
+    changes: dict[int, dict[dt.date, asyncpg.Record]] = {}
+    if repeating:
+        for change in await conn.fetch(
+            """
+            SELECT x.event_id, x.occurs_on, x.cancelled, x.starts_on, x.ends_on, x.start_time,
+                   x.end_time
+            FROM event_exceptions x JOIN events e ON e.id = x.event_id
+            WHERE e.user_id = $1 AND x.event_id = ANY($2::bigint[])
+            """,
+            user_id,
+            repeating,
+        ):
+            changes.setdefault(change["event_id"], {})[change["occurs_on"]] = change
+    found = []
+    for row in rows:
+        if row["repeat"] is None:
+            found.append(Event(**dict(row)))
+        else:
+            found.extend(_expand(row, changes.get(row["id"], {}), start, end))
+    return sorted(found, key=_order)
+
+
+async def _series(conn: asyncpg.Connection, user_id: int, event_id: int) -> asyncpg.Record:
+    row = await conn.fetchrow(
+        """
+        SELECT id, title, starts_on, ends_on, start_time, end_time, location, notes, repeat,
+               repeat_until
+        FROM events WHERE id = $1 AND user_id = $2
+        """,
+        event_id,
+        user_id,
+    )
+    if row is None:
+        raise not_found("Event")
+    return row
 
 
 @router.get("/events")
@@ -252,7 +371,14 @@ async def list_events(
     start: Annotated[dt.date, Query(description="First day, inclusive.")],
     end: Annotated[dt.date, Query(description="Last day, inclusive.")],
 ) -> list[Event]:
+    """The events with a day in the range; a repeating one once per occurrence."""
     return await events_between(conn, user.id, start, end)
+
+
+@router.get("/events/{event_id}")
+async def get_event(event_id: RowId, user: CurrentUser, conn: ConnectionDep) -> Event:
+    """An event as it was saved: for a repeating one, the series, to edit all of it."""
+    return Event(**dict(await _series(conn, user.id, event_id)))
 
 
 @router.post("/events", status_code=status.HTTP_201_CREATED)
@@ -260,8 +386,9 @@ async def create_event(event: EventInput, user: CurrentUser, conn: ConnectionDep
     event_id = await fetch_id(
         conn,
         """
-        INSERT INTO events (user_id, title, starts_on, ends_on, start_time, end_time, location, notes)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        INSERT INTO events (user_id, title, starts_on, ends_on, start_time, end_time, location,
+                            notes, repeat, repeat_until)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
         RETURNING id
         """,
         user.id,
@@ -272,19 +399,25 @@ async def create_event(event: EventInput, user: CurrentUser, conn: ConnectionDep
         event.end_time,
         event.location,
         event.notes,
+        event.repeat,
+        event.repeat_until,
     )
-    return Event(id=event_id, **event.model_dump())
+    return Event(id=event_id, **event.model_dump(exclude={"title"}), title=event.title.strip())
 
 
 @router.put("/events/{event_id}")
 async def update_event(
     event_id: RowId, event: EventInput, user: CurrentUser, conn: ConnectionDep
 ) -> Event:
+    """Replace an event; for a repeating one, the whole series.
+
+    Moved and cancelled occurrences stay as they are while their day is still in the series.
+    """
     updated = await conn.fetchval(
         """
         UPDATE events
         SET title = $3, starts_on = $4, ends_on = $5, start_time = $6, end_time = $7,
-            location = $8, notes = $9
+            location = $8, notes = $9, repeat = $10, repeat_until = $11
         WHERE id = $1 AND user_id = $2
         RETURNING id
         """,
@@ -297,19 +430,76 @@ async def update_event(
         event.end_time,
         event.location,
         event.notes,
+        event.repeat,
+        event.repeat_until,
     )
     if updated is None:
         raise not_found("Event")
-    return Event(id=event_id, **event.model_dump())
+    return Event(id=event_id, **event.model_dump(exclude={"title"}), title=event.title.strip())
 
 
 @router.delete("/events/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_event(event_id: RowId, user: CurrentUser, conn: ConnectionDep) -> None:
+    """Delete an event; for a repeating one, every occurrence."""
     deleted = await conn.fetchval(
         "DELETE FROM events WHERE id = $1 AND user_id = $2 RETURNING id", event_id, user.id
     )
     if deleted is None:
         raise not_found("Event")
+
+
+async def _series_with_day(
+    conn: asyncpg.Connection, user_id: int, event_id: int, day: dt.date
+) -> asyncpg.Record:
+    """The user's repeating event that has an occurrence on `day`, or a 404."""
+    series = await _series(conn, user_id, event_id)
+    if series["repeat"] is None or not is_occurrence(
+        series["starts_on"], series["repeat"], series["repeat_until"], day
+    ):
+        raise not_found("Occurrence")
+    return series
+
+
+@router.put("/events/{event_id}/occurrences/{day}")
+async def move_occurrence(
+    event_id: RowId, day: dt.date, when: When, user: CurrentUser, conn: ConnectionDep
+) -> Event:
+    """Move one occurrence of a repeating event (named by the day it falls on in the series) to
+    other days or times. The others do not change; moving it again replaces the move."""
+    series = await _series_with_day(conn, user.id, event_id, day)
+    await conn.execute(
+        """
+        INSERT INTO event_exceptions
+            (event_id, occurs_on, cancelled, starts_on, ends_on, start_time, end_time)
+        VALUES ($1, $2, false, $3, $4, $5, $6)
+        ON CONFLICT (event_id, occurs_on) DO UPDATE
+        SET cancelled = false, starts_on = $3, ends_on = $4, start_time = $5, end_time = $6
+        """,
+        event_id,
+        day,
+        when.starts_on,
+        when.ends_on,
+        when.start_time,
+        when.end_time,
+    )
+    return _occurrence(series, day, when)
+
+
+@router.delete("/events/{event_id}/occurrences/{day}", status_code=status.HTTP_204_NO_CONTENT)
+async def cancel_occurrence(
+    event_id: RowId, day: dt.date, user: CurrentUser, conn: ConnectionDep
+) -> None:
+    """Cancel one occurrence of a repeating event; the others do not change."""
+    await _series_with_day(conn, user.id, event_id, day)
+    await conn.execute(
+        """
+        INSERT INTO event_exceptions (event_id, occurs_on, cancelled) VALUES ($1, $2, true)
+        ON CONFLICT (event_id, occurs_on) DO UPDATE
+        SET cancelled = true, starts_on = NULL, ends_on = NULL, start_time = NULL, end_time = NULL
+        """,
+        event_id,
+        day,
+    )
 
 
 # Habits --------------------------------------------------------------------------------------

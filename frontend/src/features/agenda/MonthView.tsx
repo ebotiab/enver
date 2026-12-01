@@ -7,7 +7,7 @@ import { cx } from '../../lib/cx'
 import { addMonths, formatMonth, monthGrid, monthOf, today } from '../../lib/dates'
 import { Button, IconButton } from '../../ui/Button'
 import { LoadError, Loading, Panel } from '../../ui/Page'
-import { dayLabel, eventsByDay } from './days'
+import { dayLabel, eventKey, eventsByDay } from './days'
 import type { AgendaDay } from './useDay'
 
 const WEEKDAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
@@ -85,7 +85,7 @@ function MonthDays({
   onPick,
 }: {
   days: string[]
-  byDay: Map<string, { id: number; title: string }[]>
+  byDay: Map<string, { id: number; title: string; occurs_on?: string | null }[]>
   month: string
   date: string
   /** The day chosen before, if any. */
@@ -123,13 +123,13 @@ function MonthDays({
                 <>
                   <span className="flex gap-0.5 sm:hidden">
                     {events.slice(0, DOTS).map((event) => (
-                      <span key={event.id} className="size-1.5 rounded-full bg-accent" />
+                      <span key={eventKey(event)} className="size-1.5 rounded-full bg-accent" />
                     ))}
                   </span>
                   <span className="hidden min-w-0 gap-0.5 text-left text-xs sm:grid">
                     {events.slice(0, TITLES).map((event) => (
                       <span
-                        key={event.id}
+                        key={eventKey(event)}
                         className={cx(
                           'truncate rounded border-l-2 border-accent bg-accent-soft px-1 py-0.5',
                           outside && 'text-ink-soft',

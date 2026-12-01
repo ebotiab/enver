@@ -635,6 +635,7 @@
           "agenda"
         ],
         "summary": "List Events",
+        "description": "The events with a day in the range; a repeating one once per occurrence.",
         "operationId": "list_events_api_events_get",
         "security": [
           {
@@ -746,11 +747,63 @@
       }
     },
     "/api/events/{event_id}": {
+      "get": {
+        "tags": [
+          "agenda"
+        ],
+        "summary": "Get Event",
+        "description": "An event as it was saved: for a repeating one, the series, to edit all of it.",
+        "operationId": "get_event_api_events__event_id__get",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "tags": [
           "agenda"
         ],
         "summary": "Update Event",
+        "description": "Replace an event; for a repeating one, the whole series.\n\nMoved and cancelled occurrences stay as they are while their day is still in the series.",
         "operationId": "update_event_api_events__event_id__put",
         "security": [
           {
@@ -811,6 +864,7 @@
           "agenda"
         ],
         "summary": "Delete Event",
+        "description": "Delete an event; for a repeating one, every occurrence.",
         "operationId": "delete_event_api_events__event_id__delete",
         "security": [
           {
@@ -830,6 +884,133 @@
               "maximum": 9223372036854775807,
               "minimum": 1,
               "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events/{event_id}/occurrences/{day}": {
+      "put": {
+        "tags": [
+          "agenda"
+        ],
+        "summary": "Move Occurrence",
+        "description": "Move one occurrence of a repeating event (named by the day it falls on in the series) to\nother days or times. The others do not change; moving it again replaces the move.",
+        "operationId": "move_occurrence_api_events__event_id__occurrences__day__put",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "day",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Day"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/When"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "agenda"
+        ],
+        "summary": "Cancel Occurrence",
+        "description": "Cancel one occurrence of a repeating event; the others do not change.",
+        "operationId": "cancel_occurrence_api_events__event_id__occurrences__day__delete",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "day",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Day"
             }
           }
         ],
@@ -5564,7 +5745,7 @@
           },
           "events": {
             "items": {
-              "$ref": "#/components/schemas/EventInput"
+              "$ref": "#/components/schemas/EventRecord"
             },
             "type": "array",
             "title": "Events"
@@ -5900,12 +6081,6 @@
       },
       "Event": {
         "properties": {
-          "title": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Title"
-          },
           "starts_on": {
             "type": "string",
             "format": "date",
@@ -5947,6 +6122,12 @@
             ],
             "title": "End Time"
           },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title"
+          },
           "location": {
             "type": "string",
             "maxLength": 300,
@@ -5958,28 +6139,125 @@
             "maxLength": 4000,
             "title": "Notes",
             "default": ""
+          },
+          "repeat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Repeat"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repeat_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Until"
           },
           "id": {
             "type": "integer",
             "title": "Id"
+          },
+          "occurs_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurs On"
           }
         },
         "type": "object",
         "required": [
-          "title",
           "starts_on",
+          "title",
           "id"
         ],
-        "title": "Event"
+        "title": "Event",
+        "description": "An event; in a list of days, one occurrence of it.\n\nAn occurrence of a repeating event carries the series' `id` and words, its own days and\ntimes, and `occurs_on`: the day it falls on in the series, which names it to move or cancel\nit (`/api/events/{id}/occurrences/{occurs_on}`), even once moved. `null` for a single event\nand for the series itself (`GET /api/events/{id}`)."
+      },
+      "EventChangeRecord": {
+        "properties": {
+          "occurs_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurs On"
+          },
+          "cancelled": {
+            "type": "boolean",
+            "title": "Cancelled",
+            "default": false
+          },
+          "starts_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts On"
+          },
+          "ends_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends On"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time"
+          }
+        },
+        "type": "object",
+        "required": [
+          "occurs_on"
+        ],
+        "title": "EventChangeRecord",
+        "description": "One occurrence of a repeating event, moved or cancelled."
       },
       "EventInput": {
         "properties": {
-          "title": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Title"
-          },
           "starts_on": {
             "type": "string",
             "format": "date",
@@ -6021,6 +6299,12 @@
             ],
             "title": "End Time"
           },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title"
+          },
           "location": {
             "type": "string",
             "maxLength": 300,
@@ -6032,14 +6316,134 @@
             "maxLength": 4000,
             "title": "Notes",
             "default": ""
+          },
+          "repeat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Repeat"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repeat_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Until"
           }
         },
         "type": "object",
         "required": [
-          "title",
-          "starts_on"
+          "starts_on",
+          "title"
         ],
         "title": "EventInput"
+      },
+      "EventRecord": {
+        "properties": {
+          "starts_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Starts On"
+          },
+          "ends_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends On"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Location",
+            "default": ""
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Notes",
+            "default": ""
+          },
+          "repeat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Repeat"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repeat_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Until"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/EventChangeRecord"
+            },
+            "type": "array",
+            "title": "Changes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "starts_on",
+          "title"
+        ],
+        "title": "EventRecord"
       },
       "Exercise": {
         "properties": {
@@ -9393,6 +9797,57 @@
           "value_cents"
         ],
         "title": "ValuationInput"
+      },
+      "When": {
+        "properties": {
+          "starts_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Starts On"
+          },
+          "ends_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends On"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time"
+          }
+        },
+        "type": "object",
+        "required": [
+          "starts_on"
+        ],
+        "title": "When",
+        "description": "The days and times of an event, or of one occurrence of a repeating one."
       },
       "Workout": {
         "properties": {
