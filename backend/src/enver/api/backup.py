@@ -191,6 +191,8 @@ class Backup(BaseModel):
     #: them all keeps them deleted after a restore. Null (older documents): given if the
     #: document brings sections.
     shopping_sections_given: bool | None = None
+    #: When the pantry was last reviewed; null if never (or an older document).
+    pantry_reviewed_at: dt.datetime | None = None
     accounts: list[AccountRecord] = Field(default_factory=list)
     categories: list[Category] = Field(default_factory=list)
     transactions: list[TransactionInput] = Field(default_factory=list)
@@ -470,6 +472,9 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
             "shopping_sections_given": await conn.fetchval(
                 "SELECT shopping_sections_given FROM profiles WHERE user_id = $1", user_id
             ),
+            "pantry_reviewed_at": await conn.fetchval(
+                "SELECT pantry_reviewed_at FROM profiles WHERE user_id = $1", user_id
+            ),
             "accounts": [dict(row) for row in accounts],
             "categories": [dict(row) for row in categories],
             "transactions": [dict(row) for row in transactions],
@@ -518,6 +523,7 @@ async def wipe_user_data(conn: asyncpg.Connection, user_id: int) -> None:
         "DELETE FROM shopping_sections WHERE user_id = $1",
         # Emptied, the account is given the default sections again the next time it opens them.
         "UPDATE profiles SET shopping_sections_given = false WHERE user_id = $1",
+        "UPDATE profiles SET pantry_reviewed_at = NULL WHERE user_id = $1",
         "DELETE FROM transactions WHERE user_id = $1",
         "DELETE FROM fixed_expenses WHERE user_id = $1",
         "DELETE FROM planned_incomes WHERE user_id = $1",
@@ -818,6 +824,16 @@ async def import_user(
                 user_id,
                 section.name,
                 section.position,
+            )
+        if backup.pantry_reviewed_at is not None:
+            # The latest review wins when merging.
+            await conn.execute(
+                """
+                UPDATE profiles SET pantry_reviewed_at = greatest(pantry_reviewed_at, $2)
+                WHERE user_id = $1
+                """,
+                user_id,
+                backup.pantry_reviewed_at,
             )
         given = backup.shopping_sections_given
         if given or (given is None and section_ids):

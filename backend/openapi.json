@@ -2489,6 +2489,239 @@
         ]
       }
     },
+    "/api/pantry/restock": {
+      "post": {
+        "tags": [
+          "meals"
+        ],
+        "summary": "Restock Pantry",
+        "description": "Add what was bought to the item with the same name and unit, or write it down.\n\nNever converts a unit, and never gives an amount to an item that had none.",
+        "operationId": "restock_pantry_api_pantry_restock_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PantryRestock"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PantryItem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
+    "/api/pantry/use": {
+      "get": {
+        "tags": [
+          "meals"
+        ],
+        "summary": "Preview Pantry Use",
+        "description": "What cooking these meals would take from the pantry. Changes nothing: it is the offer.",
+        "operationId": "preview_pantry_use_api_pantry_use_get",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "meal_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": 1
+              },
+              "minItems": 1,
+              "maxItems": 28,
+              "title": "Meal Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PantryUse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "meals"
+        ],
+        "summary": "Use Pantry",
+        "description": "Take what these cooked meals used from the pantry: only the same thing in the same unit,\nnever below zero. The rest is listed and left as it was.",
+        "operationId": "use_pantry_api_pantry_use_post",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PantryUseInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PantryUse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pantry/review": {
+      "get": {
+        "tags": [
+          "meals"
+        ],
+        "summary": "Get Pantry Review",
+        "operationId": "get_pantry_review_api_pantry_review_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PantryReview"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "meals"
+        ],
+        "summary": "Save Pantry Review",
+        "description": "Save a review of the pantry, all or nothing, and remember when it was done.",
+        "operationId": "save_pantry_review_api_pantry_review_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PantryReviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PantryReview"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
     "/api/pantry/{item_id}": {
       "put": {
         "tags": [
@@ -5966,6 +6199,18 @@
             ],
             "title": "Shopping Sections Given"
           },
+          "pantry_reviewed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pantry Reviewed At"
+          },
           "accounts": {
             "items": {
               "$ref": "#/components/schemas/AccountRecord"
@@ -8076,6 +8321,224 @@
           "name"
         ],
         "title": "PantryItemInput"
+      },
+      "PantryRestock": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Unit",
+            "default": ""
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "PantryRestock",
+        "description": "Something bought, added to the pantry in its own unit."
+      },
+      "PantryReview": {
+        "properties": {
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reviewed_at"
+        ],
+        "title": "PantryReview"
+      },
+      "PantryReviewInput": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PantryReviewItem"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Items"
+          },
+          "removed": {
+            "items": {
+              "type": "integer",
+              "maximum": 9.223372036854776e+18,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Removed"
+          }
+        },
+        "type": "object",
+        "title": "PantryReviewInput"
+      },
+      "PantryReviewItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "minimum": 1.0,
+            "title": "Id"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "PantryReviewItem"
+      },
+      "PantryUse": {
+        "properties": {
+          "uses": {
+            "items": {
+              "$ref": "#/components/schemas/PantryUseLine"
+            },
+            "type": "array",
+            "title": "Uses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uses"
+        ],
+        "title": "PantryUse"
+      },
+      "PantryUseInput": {
+        "properties": {
+          "meal_ids": {
+            "items": {
+              "type": "integer",
+              "maximum": 9.223372036854776e+18,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 28,
+            "minItems": 1,
+            "title": "Meal Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "meal_ids"
+        ],
+        "title": "PantryUseInput"
+      },
+      "PantryUseLine": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "in_pantry": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Pantry"
+          },
+          "left": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "used",
+              "missing",
+              "other_unit",
+              "to_taste",
+              "unmeasured"
+            ],
+            "title": "Status"
+          },
+          "recipes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Recipes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "unit",
+          "quantity",
+          "in_pantry",
+          "left",
+          "status",
+          "recipes"
+        ],
+        "title": "PantryUseLine"
       },
       "PasswordChange": {
         "properties": {

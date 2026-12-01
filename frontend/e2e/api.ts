@@ -89,6 +89,8 @@ const DEFAULTS: Answers = {
   'GET /api/finance/summary': emptySummary,
   'GET /api/finance/shared': emptyShared,
   'GET /api/shopping/*': { week_start: TODAY, lines: [], extras: [], sections: [], groups: [] },
+  'GET /api/pantry/review': { reviewed_at: null },
+  'GET /api/pantry/use': { uses: [] },
   'GET /api/export': { format: 'enver', version: 1 },
   'GET /api/backups': { enabled: false, keep: 14, backups: [] },
 }

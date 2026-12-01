@@ -530,7 +530,9 @@ test('finishing offers to mark the meal as prepared; accepting saves it', async 
   await expect
     .poll(() => api.sent('PUT /api/meals/*/*'))
     .toEqual([{ recipe_id: 2, title: '', servings: 2, note: 'Con arroz', prepared: true }])
-  await expect(page.getByRole('dialog')).toBeHidden()
+  // Marked, the recipe closes and the pantry is offered (e2e/pantry.spec.ts), nothing more.
+  await expect(cooking).toBeHidden()
+  await expect(page.getByRole('dialog', { name: '¿Descontar de la despensa?' })).toBeVisible()
 })
 
 test('declining at the end changes nothing', async ({ page }) => {
