@@ -75,6 +75,11 @@ curl -s "${auth[@]}" -X PUT "$ENVER_URL/api/measurements/2026-12-01" -d '{"weigh
 # A workout that followed a routine (GET /api/routines for its id).
 curl -s "${auth[@]}" -X POST "$ENVER_URL/api/workouts" -d \
   '{"routine_id": 1, "day": "2026-12-01", "title": "Fuerza de tren superior", "minutes": 46, "effort": 7}'
+
+# A guideline to keep in view while training, about one routine, until further notice
+# ("ends_on": null). GET /api/guidelines says which are in force ("state": "current").
+curl -s "${auth[@]}" -X POST "$ENVER_URL/api/guidelines" -d \
+  '{"title": "Sin saltos", "starts_on": "2026-12-01", "ends_on": null, "routine_ids": [3]}'
 ```
 
 ## What an agent should keep in mind

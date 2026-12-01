@@ -57,6 +57,11 @@ RESOURCES = {
         ["/api/savings-goals"],
     ),
     "flat-items": ("/api/flat-items", {"title": "Privada"}, ["/api/flat-items"]),
+    "guidelines": (
+        "/api/guidelines",
+        {"title": "Privada", "starts_on": DAY},
+        ["/api/guidelines"],
+    ),
 }
 
 
@@ -84,6 +89,11 @@ async def test_rows_cannot_point_to_another_users_rows(api: Api) -> None:
 
     workout = {"day": DAY, "title": "Ajeno", "routine_id": routine["id"]}
     assert (await api.bob.post("/api/workouts", json=workout)).status_code == 404
+    advice = {"title": "Ajena", "starts_on": DAY, "routine_ids": [routine["id"]]}
+    assert (await api.bob.post("/api/guidelines", json=advice)).status_code == 404
+    mine = (await api.bob.post("/api/guidelines", json={**advice, "routine_ids": []})).json()
+    assert (await api.bob.put(f"/api/guidelines/{mine['id']}", json=advice)).status_code == 404
+    assert (await api.bob.get("/api/guidelines")).json()[0]["routine_ids"] == []
     meal = {"recipe_id": recipe["id"]}
     assert (await api.bob.put(f"/api/meals/{DAY}/lunch", json=meal)).status_code == 404
     movement = {
@@ -175,6 +185,8 @@ async def test_per_day_data_is_kept_per_user(api: Api) -> None:
     assert (await api.bob.get("/api/export")).json()["fixed_expenses"] == []
     assert (await api.bob.get("/api/export")).json()["planned_incomes"] == []
     assert (await api.bob.get("/api/export")).json()["savings_goals"] == []
+    await api.ada.post("/api/guidelines", json={"title": "De Ada", "starts_on": DAY})
+    assert (await api.bob.get("/api/export")).json()["guidelines"] == []
 
 
 async def test_shopping_sections_and_what_goes_in_them_are_kept_per_user(api: Api) -> None:

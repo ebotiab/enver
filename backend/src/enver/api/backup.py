@@ -2,8 +2,8 @@
 
 The code holds no personal data, so this document is how a person's data moves: a backup, a
 change of server, the demo data (`demo.py`) or a migration from another app. The format is the
-`Backup` model below; inside it, workouts, meals, transactions, fixed expenses and savings goals
-(and the meals of menu templates)
+`Backup` model below; inside it, workouts, guidelines, meals, transactions, fixed expenses and
+savings goals (and the meals of menu templates)
 point to their routine, recipe, category or account by the `id` those carry in the same document
 (ids are remapped on import).
 """
@@ -25,6 +25,7 @@ from .deps import ConnectionDep
 from .finance import AccountInput, Category, TransactionInput, Valuation
 from .flat import FlatItemInput
 from .goals import SavingsGoalInput
+from .guidelines import GuidelineInput
 from .meals import MealInput, PantryItemInput, Recipe, Slot
 from .menus import Weekday, template_name
 from .notes import NoteInput
@@ -168,6 +169,12 @@ class ShoppingExtraRecord(BaseModel):
     checked: bool = False
 
 
+class GuidelineRecord(GuidelineInput):
+    #: Whether it is about routines, even if they are no longer in the document. Null (older
+    #: documents): whether it names any.
+    for_routines: bool | None = None
+
+
 class Backup(BaseModel):
     format: Literal["enver"] = "enver"
     version: Literal[1] = 1
@@ -179,6 +186,8 @@ class Backup(BaseModel):
     routines: list[Routine] = Field(default_factory=list)
     workouts: list[WorkoutInput] = Field(default_factory=list)
     measurements: list[Measurement] = Field(default_factory=list)
+    #: Their `routine_ids` are the `id` of routines in the same document.
+    guidelines: list[GuidelineRecord] = Field(default_factory=list)
     recipes: list[Recipe] = Field(default_factory=list)
     meals: list[MealRecord] = Field(default_factory=list)
     menu_templates: list[MenuTemplateRecord] = Field(default_factory=list)
@@ -317,6 +326,18 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
         )
         measurements = await conn.fetch(
             "SELECT day, weight_kg, waist_cm, note FROM body_measurements WHERE user_id = $1 ORDER BY day",
+            user_id,
+        )
+        guidelines = await conn.fetch(
+            """
+            SELECT g.title, g.body, g.starts_on, g.ends_on, g.for_routines,
+                   COALESCE(array_agg(r.routine_id ORDER BY r.routine_id)
+                            FILTER (WHERE r.routine_id IS NOT NULL), '{}') AS routine_ids
+            FROM guidelines g
+            LEFT JOIN guideline_routines r ON r.guideline_id = g.id
+            WHERE g.user_id = $1
+            GROUP BY g.id ORDER BY g.starts_on, g.id
+            """,
             user_id,
         )
         recipes = await conn.fetch(
@@ -459,6 +480,7 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
             "routines": [dict(row) for row in routines],
             "workouts": [dict(row) for row in workouts],
             "measurements": [dict(row) for row in measurements],
+            "guidelines": [dict(row) for row in guidelines],
             "recipes": [dict(row) for row in recipes],
             "meals": [dict(row) for row in meals],
             "menu_templates": [dict(row) for row in menu_templates],
@@ -506,6 +528,7 @@ async def wipe_user_data(conn: asyncpg.Connection, user_id: int) -> None:
         "DELETE FROM events WHERE user_id = $1",
         "DELETE FROM habits WHERE user_id = $1",
         "DELETE FROM workouts WHERE user_id = $1",
+        "DELETE FROM guidelines WHERE user_id = $1",
         "DELETE FROM routines WHERE user_id = $1",
         "DELETE FROM body_measurements WHERE user_id = $1",
         "DELETE FROM meals WHERE user_id = $1",
@@ -700,6 +723,27 @@ async def import_user(
             """,
             [(user_id, m.day, m.weight_kg, m.waist_cm, m.note) for m in backup.measurements],
         )
+        for g in backup.guidelines:
+            guideline_id = await fetch_id(
+                conn,
+                """
+                INSERT INTO guidelines (user_id, title, body, starts_on, ends_on, for_routines)
+                VALUES ($1, $2, $3, $4, $5, $6)
+                RETURNING id
+                """,
+                user_id,
+                g.title,
+                g.body,
+                g.starts_on,
+                g.ends_on,
+                bool(g.routine_ids) if g.for_routines is None else g.for_routines,
+            )
+            # Like a workout's, a routine the document does not bring is left out; the guideline
+            # stays about routines, never about training in general.
+            await conn.executemany(
+                "INSERT INTO guideline_routines (guideline_id, routine_id) VALUES ($1, $2)",
+                [(guideline_id, routine_ids[r]) for r in g.routine_ids if r in routine_ids],
+            )
 
         recipe_ids: dict[int, int] = {}
         for recipe in backup.recipes:
@@ -976,6 +1020,7 @@ async def import_user(
         "routines": len(backup.routines),
         "workouts": len(backup.workouts),
         "measurements": len(backup.measurements),
+        "guidelines": len(backup.guidelines),
         "recipes": len(backup.recipes),
         "meals": len(backup.meals),
         "menu_templates": len(backup.menu_templates),

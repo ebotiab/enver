@@ -609,6 +609,26 @@ def demo_backup(today: dt.date | None = None) -> Backup:
             "routines": routines,
             "workouts": workouts,
             "measurements": measurements,
+            "guidelines": [
+                {
+                    "title": "Rodilla: sin saltos ni carrera",
+                    "body": "Bici y elíptica sí. Revisar en la próxima cita.",
+                    "starts_on": day(-10),
+                    "ends_on": day(18),
+                    "routine_ids": [2, 3],
+                },
+                {
+                    "title": "Hidratarse en las sesiones largas",
+                    "starts_on": day(-40),
+                },
+                {
+                    "title": "Hombro: sin press por encima de la cabeza",
+                    "body": "Sustituir por elevaciones laterales ligeras.",
+                    "starts_on": day(-60),
+                    "ends_on": day(-25),
+                    "routine_ids": [1],
+                },
+            ],
             "recipes": _recipes(),
             "meals": meals,
             "menu_templates": menu_templates,
