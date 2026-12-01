@@ -6087,7 +6087,7 @@
           },
           "guidelines": {
             "items": {
-              "$ref": "#/components/schemas/GuidelineInput"
+              "$ref": "#/components/schemas/GuidelineRecord"
             },
             "type": "array",
             "title": "Guidelines"
@@ -7231,6 +7231,10 @@
             "type": "integer",
             "title": "Id"
           },
+          "for_routines": {
+            "type": "boolean",
+            "title": "For Routines"
+          },
           "state": {
             "type": "string",
             "enum": [
@@ -7246,6 +7250,7 @@
           "title",
           "starts_on",
           "id",
+          "for_routines",
           "state"
         ],
         "title": "Guideline"
@@ -7296,6 +7301,64 @@
           "starts_on"
         ],
         "title": "GuidelineInput"
+      },
+      "GuidelineRecord": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Body",
+            "default": ""
+          },
+          "starts_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Starts On"
+          },
+          "ends_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends On"
+          },
+          "routine_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 60,
+            "title": "Routine Ids"
+          },
+          "for_routines": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "For Routines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "starts_on"
+        ],
+        "title": "GuidelineRecord"
       },
       "HTTPValidationError": {
         "properties": {

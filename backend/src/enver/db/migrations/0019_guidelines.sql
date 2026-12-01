@@ -8,13 +8,16 @@ CREATE TABLE guidelines (
     body TEXT NOT NULL DEFAULT '',
     starts_on DATE NOT NULL,
     ends_on DATE CHECK (ends_on >= starts_on),
+    -- Whether it was written about some routines: one whose routines were all deleted stays
+    -- about them, and never becomes about training in general.
+    for_routines BOOLEAN NOT NULL DEFAULT false,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX guidelines_user_idx ON guidelines (user_id);
 
--- The routines a guideline is about; none means it is about training in general. It only applies
--- to these: a restriction on one routine never reaches the others. Deleting a routine keeps the
--- guideline, without it.
+-- The routines a guideline is about; none (and not `for_routines`): training in general. It only
+-- applies to these: a restriction on one routine never reaches the others. Deleting a routine keeps the
+-- guideline, without it (and still `for_routines`).
 CREATE TABLE guideline_routines (
     guideline_id BIGINT NOT NULL REFERENCES guidelines (id) ON DELETE CASCADE,
     routine_id BIGINT NOT NULL REFERENCES routines (id) ON DELETE CASCADE,

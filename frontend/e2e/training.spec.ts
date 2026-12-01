@@ -327,6 +327,7 @@ const noJumps = {
   starts_on: '2026-11-20',
   ends_on: '2026-12-18',
   routine_ids: [knee.id],
+  for_routines: true,
   state: 'current',
 }
 const water = {
@@ -336,6 +337,7 @@ const water = {
   starts_on: '2026-11-01',
   ends_on: null,
   routine_ids: [],
+  for_routines: false,
   state: 'current',
 }
 const shoulder = {
@@ -345,6 +347,7 @@ const shoulder = {
   starts_on: '2026-10-01',
   ends_on: '2026-10-31',
   routine_ids: [gym.id],
+  for_routines: true,
   state: 'past',
 }
 
@@ -355,11 +358,14 @@ test.describe('the guidelines', () => {
       'GET /api/guidelines': [noJumps, water, shoulder],
     })
     await page.goto('/deporte')
-    const pinned = page.getByRole('region', { name: 'Indicaciones vigentes' })
+    const pinned = page.getByRole('region', { name: 'Indicaciones de la semana' })
     await expect(pinned).toContainText('Sin saltos')
     await expect(pinned).toContainText('Bici sí, carrera no.')
     await expect(pinned).toContainText('Beber agua')
     await expect(pinned).not.toContainText('Hombro con cuidado')
+    // Each says which routines it is about.
+    await expect(pinned).toContainText('Para Rodilla')
+    await expect(pinned).toContainText('Para todo el entrenamiento')
   })
 
   test('shows a guideline when logging its routine, and not another one', async ({ page }) => {

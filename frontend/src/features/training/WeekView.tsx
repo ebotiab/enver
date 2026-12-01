@@ -27,6 +27,7 @@ import {
 } from './week'
 import { StartButton } from './GuidedWorkout'
 import { GuidelineNotes } from './GuidelineNotes'
+import { forWeek } from './guidelines'
 import { WorkoutForm } from './WorkoutForm'
 
 type Editing = { workout: Workout } | { routine: Routine; day: string } | null
@@ -47,7 +48,7 @@ export function WeekView({ onPlan, onStart }: Props) {
     params: { query: { start: monday, end: addDays(monday, 6) } },
   })
   const guidelines = $api.useQuery('get', '/api/guidelines')
-  const current = guidelines.data?.filter((guideline) => guideline.state === 'current') ?? []
+  const pinned = forWeek(guidelines.data ?? [], monday, date)
 
   return (
     <>
@@ -68,9 +69,13 @@ export function WeekView({ onPlan, onStart }: Props) {
         )}
       </div>
 
-      {current.length > 0 && (
+      {pinned.length > 0 && (
         <div className="mb-4">
-          <GuidelineNotes guidelines={current} label="Indicaciones vigentes" />
+          <GuidelineNotes
+            guidelines={pinned}
+            routines={routines.data}
+            label="Indicaciones de la semana"
+          />
         </div>
       )}
 

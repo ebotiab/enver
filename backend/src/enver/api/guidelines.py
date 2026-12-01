@@ -38,13 +38,19 @@ class GuidelineInput(BaseModel):
         return self
 
 
+State = Literal["upcoming", "current", "past"]
+
+
 class Guideline(GuidelineInput):
     id: int
+    #: Whether it is about some routines; with `routine_ids` empty, they were all deleted, and it
+    #: is not about training in general.
+    for_routines: bool
     #: Where it stands today: not started yet, in force, or history.
-    state: Literal["upcoming", "current", "past"]
+    state: State
 
 
-def state_on(day: dt.date, starts_on: dt.date, ends_on: dt.date | None) -> str:
+def state_on(day: dt.date, starts_on: dt.date, ends_on: dt.date | None) -> State:
     if day < starts_on:
         return "upcoming"
     if ends_on is not None and ends_on < day:
@@ -60,7 +66,7 @@ async def _guidelines(
 ) -> list[Guideline]:
     rows = await conn.fetch(
         """
-        SELECT g.id, g.title, g.body, g.starts_on, g.ends_on,
+        SELECT g.id, g.title, g.body, g.starts_on, g.ends_on, g.for_routines,
                COALESCE(array_agg(r.routine_id ORDER BY r.routine_id)
                         FILTER (WHERE r.routine_id IS NOT NULL), '{}') AS routine_ids
         FROM guidelines g
@@ -125,8 +131,8 @@ async def create_guideline(
         guideline_id = await fetch_id(
             conn,
             """
-            INSERT INTO guidelines (user_id, title, body, starts_on, ends_on)
-            VALUES ($1, $2, $3, $4, $5)
+            INSERT INTO guidelines (user_id, title, body, starts_on, ends_on, for_routines)
+            VALUES ($1, $2, $3, $4, $5, $6)
             RETURNING id
             """,
             user.id,
@@ -134,6 +140,7 @@ async def create_guideline(
             guideline.body,
             guideline.starts_on,
             guideline.ends_on,
+            bool(guideline.routine_ids),
         )
         await _replace_routines(conn, guideline_id, guideline.routine_ids)
     return await _guideline(conn, user.id, guideline_id)
@@ -146,7 +153,8 @@ async def update_guideline(
     async with conn.transaction():
         updated = await conn.fetchval(
             """
-            UPDATE guidelines SET title = $3, body = $4, starts_on = $5, ends_on = $6
+            UPDATE guidelines
+            SET title = $3, body = $4, starts_on = $5, ends_on = $6, for_routines = $7
             WHERE id = $1 AND user_id = $2
             RETURNING id
             """,
@@ -156,6 +164,7 @@ async def update_guideline(
             guideline.body,
             guideline.starts_on,
             guideline.ends_on,
+            bool(guideline.routine_ids),
         )
         if updated is None:
             raise not_found("Guideline")

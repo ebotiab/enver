@@ -1637,7 +1637,7 @@ export interface components {
             /** Measurements */
             measurements?: components["schemas"]["Measurement"][];
             /** Guidelines */
-            guidelines?: components["schemas"]["GuidelineInput"][];
+            guidelines?: components["schemas"]["GuidelineRecord"][];
             /** Recipes */
             recipes?: components["schemas"]["Recipe"][];
             /** Meals */
@@ -2049,6 +2049,8 @@ export interface components {
             routine_ids?: number[];
             /** Id */
             id: number;
+            /** For Routines */
+            for_routines: boolean;
             /**
              * State
              * @enum {string}
@@ -2073,6 +2075,27 @@ export interface components {
             ends_on?: string | null;
             /** Routine Ids */
             routine_ids?: number[];
+        };
+        /** GuidelineRecord */
+        GuidelineRecord: {
+            /** Title */
+            title: string;
+            /**
+             * Body
+             * @default
+             */
+            body: string;
+            /**
+             * Starts On
+             * Format: date
+             */
+            starts_on: string;
+            /** Ends On */
+            ends_on?: string | null;
+            /** Routine Ids */
+            routine_ids?: number[];
+            /** For Routines */
+            for_routines?: boolean | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {

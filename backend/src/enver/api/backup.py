@@ -169,6 +169,12 @@ class ShoppingExtraRecord(BaseModel):
     checked: bool = False
 
 
+class GuidelineRecord(GuidelineInput):
+    #: Whether it is about routines, even if they are no longer in the document. Null (older
+    #: documents): whether it names any.
+    for_routines: bool | None = None
+
+
 class Backup(BaseModel):
     format: Literal["enver"] = "enver"
     version: Literal[1] = 1
@@ -181,7 +187,7 @@ class Backup(BaseModel):
     workouts: list[WorkoutInput] = Field(default_factory=list)
     measurements: list[Measurement] = Field(default_factory=list)
     #: Their `routine_ids` are the `id` of routines in the same document.
-    guidelines: list[GuidelineInput] = Field(default_factory=list)
+    guidelines: list[GuidelineRecord] = Field(default_factory=list)
     recipes: list[Recipe] = Field(default_factory=list)
     meals: list[MealRecord] = Field(default_factory=list)
     menu_templates: list[MenuTemplateRecord] = Field(default_factory=list)
@@ -324,7 +330,7 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
         )
         guidelines = await conn.fetch(
             """
-            SELECT g.title, g.body, g.starts_on, g.ends_on,
+            SELECT g.title, g.body, g.starts_on, g.ends_on, g.for_routines,
                    COALESCE(array_agg(r.routine_id ORDER BY r.routine_id)
                             FILTER (WHERE r.routine_id IS NOT NULL), '{}') AS routine_ids
             FROM guidelines g
@@ -721,8 +727,8 @@ async def import_user(
             guideline_id = await fetch_id(
                 conn,
                 """
-                INSERT INTO guidelines (user_id, title, body, starts_on, ends_on)
-                VALUES ($1, $2, $3, $4, $5)
+                INSERT INTO guidelines (user_id, title, body, starts_on, ends_on, for_routines)
+                VALUES ($1, $2, $3, $4, $5, $6)
                 RETURNING id
                 """,
                 user_id,
@@ -730,8 +736,10 @@ async def import_user(
                 g.body,
                 g.starts_on,
                 g.ends_on,
+                bool(g.routine_ids) if g.for_routines is None else g.for_routines,
             )
-            # Like a workout's, a routine the document does not bring is left out.
+            # Like a workout's, a routine the document does not bring is left out; the guideline
+            # stays about routines, never about training in general.
             await conn.executemany(
                 "INSERT INTO guideline_routines (guideline_id, routine_id) VALUES ($1, $2)",
                 [(guideline_id, routine_ids[r]) for r in g.routine_ids if r in routine_ids],

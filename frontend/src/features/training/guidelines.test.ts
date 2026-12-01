@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { appliesOn, forRoutine, periodLabel, routinesLabel } from './guidelines'
+import { appliesOn, forRoutine, forWeek, periodLabel, routinesLabel } from './guidelines'
 
 const knee = { starts_on: '2026-11-20', ends_on: '2026-12-18', routine_ids: [2, 3] }
 const open = { starts_on: '2026-11-01', ends_on: null, routine_ids: [] }
@@ -27,6 +27,29 @@ describe('forRoutine', () => {
   })
 })
 
+describe('forWeek', () => {
+  const ended = { starts_on: '2026-11-01', ends_on: '2026-11-30', routine_ids: [] }
+  const next = { starts_on: '2026-12-08', ends_on: null, routine_ids: [] }
+
+  it('in this week, shows what applies from today on', () => {
+    // Today is Tuesday 1 December: the one that ended on Monday is history.
+    expect(forWeek([knee, open, ended, next], '2026-11-30', '2026-12-01')).toEqual([knee, open])
+  })
+
+  it('in another week, shows what applies on some day of it', () => {
+    expect(forWeek([knee, open, ended, next], '2026-12-07', '2026-12-01')).toEqual([
+      knee,
+      open,
+      next,
+    ])
+    expect(forWeek([knee, open, ended, next], '2026-11-23', '2026-12-01')).toEqual([
+      knee,
+      open,
+      ended,
+    ])
+  })
+})
+
 describe('labels', () => {
   it('says its period', () => {
     expect(periodLabel(knee, '2026-11-30')).toBe('Desde 20 nov hasta 18 dic')
@@ -44,5 +67,8 @@ describe('labels', () => {
       'Para Fuerza, Pierna y Rodilla',
     )
     expect(routinesLabel(open, routines)).toBe('Para todo el entrenamiento')
+    expect(routinesLabel({ routine_ids: [], for_routines: true }, routines)).toBe(
+      'Para una rutina eliminada',
+    )
   })
 })
