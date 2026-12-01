@@ -1,6 +1,7 @@
-// Agenda: the week (events and the tasks due each day), every task, and the daily habits.
+// Agenda: the week (events and the tasks due each day), the month, every task, and the daily
+// habits.
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { $api, type Event, type Habit, type Task } from '../../api/client'
 import { cx } from '../../lib/cx'
@@ -23,24 +24,34 @@ import { Sheet } from '../../ui/Sheet'
 import { Tabs } from '../../ui/Tabs'
 import { Tick } from '../../ui/Tick'
 import { useView } from '../../ui/useView'
+import { isOn } from './days'
 import { EventForm } from './EventForm'
+import { GoToDate } from './GoToDate'
+import { MonthView } from './MonthView'
 import { TaskForm } from './TaskForm'
+import { useDay, type AgendaDay } from './useDay'
 
-const VIEWS = ['semana', 'tareas', 'habitos'] as const
+const VIEWS = ['semana', 'mes', 'tareas', 'habitos'] as const
 const VIEW_OPTIONS = [
   { value: 'semana', label: 'Semana' },
+  { value: 'mes', label: 'Mes' },
   { value: 'tareas', label: 'Tareas' },
   { value: 'habitos', label: 'Hábitos' },
 ] as const
 
 export function AgendaPage() {
   const [view, setView] = useView(VIEWS)
+  const day = useDay()
+  const dated = view === 'semana' || view === 'mes'
   return (
     <>
-      <PageHeader title="Agenda" />
+      <PageHeader title="Agenda">
+        {dated && <GoToDate day={day.day} onGo={day.goToDay} />}
+      </PageHeader>
       <Tabs label="Vistas de la agenda" value={view} onChange={setView} options={VIEW_OPTIONS} />
       <div className="pt-5">
-        {view === 'semana' && <Week />}
+        {view === 'semana' && <Week {...day} />}
+        {view === 'mes' && <MonthView {...day} />}
         {view === 'tareas' && <Tasks />}
         {view === 'habitos' && <Habits />}
       </div>
@@ -59,10 +70,15 @@ function useToggleTask() {
 
 type Editing = { kind: 'event'; event?: Event; day: string } | { kind: 'task'; task: Task } | null
 
-function Week() {
+function Week({ day: selected, chosen, setDay }: AgendaDay) {
   const date = today()
-  const [monday, setMonday] = useState(() => mondayOf(date))
+  const monday = mondayOf(selected)
   const [editing, setEditing] = useState<Editing>(null)
+  // A day chosen on the month or with a jump is marked, and brought into view on a phone.
+  const marked = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (chosen) marked.current?.scrollIntoView({ block: 'nearest' })
+  }, [chosen, selected])
   const sunday = addDays(monday, 6)
   const events = $api.useQuery('get', '/api/events', {
     params: { query: { start: monday, end: sunday } },
@@ -74,16 +90,16 @@ function Week() {
     <>
       <div className="mb-4 flex items-center justify-between gap-2">
         <div className="flex items-center">
-          <IconButton label="Semana anterior" onClick={() => setMonday(addDays(monday, -7))}>
+          <IconButton label="Semana anterior" onClick={() => setDay(addDays(selected, -7))}>
             <ChevronLeft className="size-5" aria-hidden />
           </IconButton>
-          <IconButton label="Semana siguiente" onClick={() => setMonday(addDays(monday, 7))}>
+          <IconButton label="Semana siguiente" onClick={() => setDay(addDays(selected, 7))}>
             <ChevronRight className="size-5" aria-hidden />
           </IconButton>
           <h2 className="ml-1 text-lg font-semibold tracking-tight">{formatWeek(monday)}</h2>
         </div>
         {monday !== mondayOf(date) && (
-          <Button variant="outline" size="sm" onClick={() => setMonday(mondayOf(date))}>
+          <Button variant="outline" size="sm" onClick={() => setDay(date)}>
             Esta semana
           </Button>
         )}
@@ -96,15 +112,20 @@ function Week() {
       ) : (
         <Panel className="divide-y divide-line">
           {weekDays(monday).map((day) => {
-            const dayEvents = events.data.filter(
-              (event) => event.starts_on <= day && (event.ends_on ?? event.starts_on) >= day,
-            )
+            const dayEvents = events.data.filter((event) => isOn(event, day))
             const dayTasks = tasks.data.filter((task) => task.due_on === day)
             const isToday = day === date
+            const isMarked = chosen && day === selected
             return (
               <div
                 key={day}
-                className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] gap-x-3 px-4 py-3"
+                ref={isMarked ? marked : undefined}
+                aria-current={isMarked ? 'true' : undefined}
+                className={cx(
+                  'grid scroll-mt-4 scroll-mb-28 grid-cols-[4.5rem_minmax(0,1fr)_auto] gap-x-3 px-4 py-3',
+                  isMarked &&
+                    'ring-2 ring-accent ring-inset first:rounded-t-2xl last:rounded-b-2xl',
+                )}
               >
                 <p className={cx('pt-1', day < date && 'text-ink-faint')}>
                   <span

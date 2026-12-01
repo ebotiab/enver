@@ -40,6 +40,26 @@ export function weekDays(monday: string): string[] {
   return Array.from({ length: 7 }, (_, index) => addDays(monday, index))
 }
 
+/**
+ * The weeks a calendar draws for a month (`YYYY-MM`): from the Monday on or before the 1st to the
+ * Sunday on or after its last day, so each week has seven days and some belong to the months
+ * around it.
+ */
+export function monthGrid(month: string): string[][] {
+  const last = addDays(`${addMonths(month, 1)}-01`, -1)
+  const weeks: string[][] = []
+  for (let monday = mondayOf(`${month}-01`); monday <= last; monday = addDays(monday, 7)) {
+    weeks.push(weekDays(monday))
+  }
+  return weeks
+}
+
+/** A day (`YYYY-MM-DD`) that exists, or null: "2026-02-31" has the shape and is no day. */
+export function parseDay(text: string | null): string | null {
+  if (text === null || !/^\d{4}-\d{2}-\d{2}$/.test(text)) return null
+  return toIso(fromIso(text)) === text ? text : null
+}
+
 export function monthOf(iso: string): string {
   return iso.slice(0, 7)
 }
