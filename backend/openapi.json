@@ -1863,7 +1863,7 @@
           "meals"
         ],
         "summary": "Delete Recipe",
-        "description": "Delete a recipe. Meals planned with it keep its name as free text.",
+        "description": "Delete a recipe. Meals planned with it, and in templates, keep its name as free text.",
         "operationId": "delete_recipe_api_recipes__recipe_id__delete",
         "security": [
           {
@@ -2545,6 +2545,246 @@
               "maximum": 9223372036854775807,
               "minimum": 1,
               "title": "Extra Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/meals/copy": {
+      "post": {
+        "tags": [
+          "meals"
+        ],
+        "summary": "Copy Meals",
+        "description": "Copy the meals of the chosen days of one week into the same days of another, unprepared.",
+        "operationId": "copy_meals_api_meals_copy_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MenuCopy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
+    "/api/menu-templates": {
+      "get": {
+        "tags": [
+          "meals"
+        ],
+        "summary": "List Menu Templates",
+        "operationId": "list_menu_templates_api_menu_templates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MenuTemplate"
+                  },
+                  "type": "array",
+                  "title": "Response List Menu Templates Api Menu Templates Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "meals"
+        ],
+        "summary": "Create Menu Template",
+        "description": "Save the menu of a week as a template. A week with nothing planned is refused (422).",
+        "operationId": "create_menu_template_api_menu_templates_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MenuTemplateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuTemplate"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
+    "/api/menu-templates/{template_id}/apply": {
+      "post": {
+        "tags": [
+          "meals"
+        ],
+        "summary": "Apply Menu Template",
+        "description": "Plan the template's meals of the chosen days in a week, unprepared.",
+        "operationId": "apply_menu_template_api_menu_templates__template_id__apply_post",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Template Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateApply"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/menu-templates/{template_id}": {
+      "delete": {
+        "tags": [
+          "meals"
+        ],
+        "summary": "Delete Menu Template",
+        "description": "Delete a template. The weeks it was applied to keep their meals.",
+        "operationId": "delete_menu_template_api_menu_templates__template_id__delete",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Template Id"
             }
           }
         ],
@@ -5370,6 +5610,13 @@
             "type": "array",
             "title": "Meals"
           },
+          "menu_templates": {
+            "items": {
+              "$ref": "#/components/schemas/MenuTemplateRecord"
+            },
+            "type": "array",
+            "title": "Menu Templates"
+          },
           "pantry": {
             "items": {
               "$ref": "#/components/schemas/PantryItemInput"
@@ -5602,6 +5849,19 @@
           "budget_cents"
         ],
         "title": "CategorySpending"
+      },
+      "CopyResult": {
+        "properties": {
+          "copied": {
+            "type": "integer",
+            "title": "Copied"
+          }
+        },
+        "type": "object",
+        "required": [
+          "copied"
+        ],
+        "title": "CopyResult"
       },
       "Credentials": {
         "properties": {
@@ -6723,6 +6983,112 @@
         },
         "type": "object",
         "title": "MeasurementInput"
+      },
+      "MenuCopy": {
+        "properties": {
+          "from_week": {
+            "type": "string",
+            "format": "date",
+            "title": "From Week"
+          },
+          "to_week": {
+            "type": "string",
+            "format": "date",
+            "title": "To Week"
+          },
+          "days": {
+            "items": {
+              "type": "integer",
+              "maximum": 6.0,
+              "minimum": 0.0
+            },
+            "type": "array",
+            "maxItems": 7,
+            "minItems": 1,
+            "title": "Days"
+          },
+          "replace": {
+            "type": "boolean",
+            "title": "Replace",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "from_week",
+          "to_week",
+          "days"
+        ],
+        "title": "MenuCopy"
+      },
+      "MenuTemplate": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "meals": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateMeal"
+            },
+            "type": "array",
+            "title": "Meals"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "meals"
+        ],
+        "title": "MenuTemplate"
+      },
+      "MenuTemplateInput": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "week": {
+            "type": "string",
+            "format": "date",
+            "title": "Week"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "week"
+        ],
+        "title": "MenuTemplateInput"
+      },
+      "MenuTemplateRecord": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "meals": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateMealRecord"
+            },
+            "type": "array",
+            "title": "Meals"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "MenuTemplateRecord"
       },
       "MonthSpending": {
         "properties": {
@@ -8331,6 +8697,157 @@
           "title"
         ],
         "title": "TaskRecord"
+      },
+      "TemplateApply": {
+        "properties": {
+          "week": {
+            "type": "string",
+            "format": "date",
+            "title": "Week"
+          },
+          "days": {
+            "items": {
+              "type": "integer",
+              "maximum": 6.0,
+              "minimum": 0.0
+            },
+            "type": "array",
+            "maxItems": 7,
+            "minItems": 1,
+            "title": "Days"
+          },
+          "replace": {
+            "type": "boolean",
+            "title": "Replace",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "week"
+        ],
+        "title": "TemplateApply"
+      },
+      "TemplateMeal": {
+        "properties": {
+          "weekday": {
+            "type": "integer",
+            "maximum": 6.0,
+            "minimum": 0.0,
+            "title": "Weekday"
+          },
+          "slot": {
+            "type": "string",
+            "enum": [
+              "breakfast",
+              "lunch",
+              "dinner",
+              "snack"
+            ],
+            "title": "Slot"
+          },
+          "recipe_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipe Id"
+          },
+          "recipe_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipe Name"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "servings": {
+            "type": "number",
+            "title": "Servings"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "weekday",
+          "slot",
+          "recipe_id",
+          "recipe_name",
+          "title",
+          "servings",
+          "note"
+        ],
+        "title": "TemplateMeal"
+      },
+      "TemplateMealRecord": {
+        "properties": {
+          "weekday": {
+            "type": "integer",
+            "maximum": 6.0,
+            "minimum": 0.0,
+            "title": "Weekday"
+          },
+          "slot": {
+            "type": "string",
+            "enum": [
+              "breakfast",
+              "lunch",
+              "dinner",
+              "snack"
+            ],
+            "title": "Slot"
+          },
+          "recipe_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipe Id"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Title",
+            "default": ""
+          },
+          "servings": {
+            "type": "number",
+            "maximum": 50.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Servings",
+            "default": 1
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "weekday",
+          "slot"
+        ],
+        "title": "TemplateMealRecord"
       },
       "Tick": {
         "properties": {

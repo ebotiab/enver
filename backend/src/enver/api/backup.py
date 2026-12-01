@@ -3,6 +3,7 @@
 The code holds no personal data, so this document is how a person's data moves: a backup, a
 change of server, the demo data (`demo.py`) or a migration from another app. The format is the
 `Backup` model below; inside it, workouts, meals, transactions, fixed expenses and savings goals
+(and the meals of menu templates)
 point to their routine, recipe, category or account by the `id` those carry in the same document
 (ids are remapped on import).
 """
@@ -23,6 +24,7 @@ from .finance import AccountInput, Category, TransactionInput, Valuation
 from .flat import FlatItemInput
 from .goals import SavingsGoalInput
 from .meals import MealInput, PantryItemInput, Recipe, Slot
+from .menus import Weekday, template_name
 from .notes import NoteInput
 from .plan import FixedExpenseInput, PlannedIncomeInput
 from .profile import ProfileInput, ensure_profile
@@ -54,6 +56,23 @@ class AccountRecord(AccountInput):
     #: How savings goals point to it in the same document; optional in older documents.
     id: int | None = None
     values: list[Valuation] = Field(default_factory=list)
+
+
+class TemplateMealRecord(BaseModel):
+    weekday: Weekday
+    slot: Slot
+    #: The `id` of a recipe in the same document, or free text in `title`.
+    recipe_id: int | None = None
+    title: str = Field(default="", max_length=160)
+    servings: float = Field(default=1, gt=0, le=50)
+    note: str = Field(default="", max_length=1000)
+
+
+class MenuTemplateRecord(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    meals: list[TemplateMealRecord] = Field(default_factory=list)
+
+    _clean_name = field_validator("name")(template_name)
 
 
 class ShoppingCheckRecord(BaseModel):
@@ -102,6 +121,7 @@ class Backup(BaseModel):
     measurements: list[Measurement] = Field(default_factory=list)
     recipes: list[Recipe] = Field(default_factory=list)
     meals: list[MealRecord] = Field(default_factory=list)
+    menu_templates: list[MenuTemplateRecord] = Field(default_factory=list)
     pantry: list[PantryItemInput] = Field(default_factory=list)
     shopping_checks: list[ShoppingCheckRecord] = Field(default_factory=list)
     shopping_extras: list[ShoppingExtraRecord] = Field(default_factory=list)
@@ -208,6 +228,23 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
             """,
             user_id,
         )
+        menu_templates = await conn.fetch(
+            """
+            SELECT t.name,
+                   COALESCE(
+                       jsonb_agg(jsonb_build_object(
+                           'weekday', m.weekday, 'slot', m.slot, 'recipe_id', m.recipe_id,
+                           'title', m.title, 'servings', m.servings, 'note', m.note
+                       ) ORDER BY m.weekday, m.slot) FILTER (WHERE m.template_id IS NOT NULL),
+                       '[]'::jsonb
+                   ) AS meals
+            FROM menu_templates t
+            LEFT JOIN menu_template_meals m ON m.template_id = t.id
+            WHERE t.user_id = $1
+            GROUP BY t.id ORDER BY t.id
+            """,
+            user_id,
+        )
         pantry = await conn.fetch(
             "SELECT name, quantity, unit, note FROM pantry_items WHERE user_id = $1 ORDER BY id",
             user_id,
@@ -310,6 +347,7 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
             "measurements": [dict(row) for row in measurements],
             "recipes": [dict(row) for row in recipes],
             "meals": [dict(row) for row in meals],
+            "menu_templates": [dict(row) for row in menu_templates],
             "pantry": [dict(row) for row in pantry],
             "shopping_checks": [dict(row) for row in shopping_checks],
             "shopping_extras": [dict(row) for row in shopping_extras],
@@ -357,6 +395,7 @@ async def wipe_user_data(conn: asyncpg.Connection, user_id: int) -> None:
         "DELETE FROM routines WHERE user_id = $1",
         "DELETE FROM body_measurements WHERE user_id = $1",
         "DELETE FROM meals WHERE user_id = $1",
+        "DELETE FROM menu_templates WHERE user_id = $1",
         "DELETE FROM recipes WHERE user_id = $1",
         "DELETE FROM pantry_items WHERE user_id = $1",
         "DELETE FROM shopping_checks WHERE user_id = $1",
@@ -551,6 +590,42 @@ async def import_user(
                 for m in backup.meals
             ],
         )
+        for template in backup.menu_templates:
+            # A template of the same name is the document's: its meals are replaced.
+            template_id = await fetch_id(
+                conn,
+                """
+                INSERT INTO menu_templates (user_id, name) VALUES ($1, $2)
+                ON CONFLICT (user_id, lower(name)) DO UPDATE SET name = EXCLUDED.name
+                RETURNING id
+                """,
+                user_id,
+                template.name,
+            )
+            await conn.execute(
+                "DELETE FROM menu_template_meals WHERE template_id = $1", template_id
+            )
+            # One meal per day and slot: a repeated one in the document, the last wins.
+            meals_of_template = {
+                (m.weekday, m.slot): (
+                    recipe_ids.get(m.recipe_id) if m.recipe_id is not None else None,
+                    m,
+                )
+                for m in template.meals
+            }
+            await conn.executemany(
+                """
+                INSERT INTO menu_template_meals
+                    (template_id, weekday, slot, recipe_id, title, servings, note)
+                VALUES ($1, $2, $3, $4, $5, $6, $7)
+                """,
+                [
+                    (template_id, m.weekday, m.slot, recipe_id, m.title, m.servings, m.note)
+                    for recipe_id, m in meals_of_template.values()
+                    # A meal whose recipe the document lacks, and with no text, says nothing.
+                    if recipe_id is not None or m.title.strip()
+                ],
+            )
         await conn.executemany(
             """
             INSERT INTO pantry_items (user_id, name, quantity, unit, note)
@@ -743,6 +818,7 @@ async def import_user(
         "measurements": len(backup.measurements),
         "recipes": len(backup.recipes),
         "meals": len(backup.meals),
+        "menu_templates": len(backup.menu_templates),
         "pantry": len(backup.pantry),
         "shopping_extras": len(backup.shopping_extras),
         "shopping_sections": len(backup.shopping_sections),

@@ -1,4 +1,4 @@
-// Menú: the seven days of the selected week, each with its four meals.
+// Menú: the seven days of the selected week, each with its four meals, and ways to copy them.
 import { useState } from 'react'
 
 import { $api, type Meal } from '../../api/client'
@@ -11,17 +11,29 @@ import {
   today,
   weekDays,
 } from '../../lib/dates'
+import { Button } from '../../ui/Button'
 import { LoadError, Loading, Panel } from '../../ui/Page'
 import { Sheet } from '../../ui/Sheet'
 import { CookingMode } from './CookingMode'
+import { CopyFromWeek, CopyToNextWeek } from './CopyMenu'
 import { followingMeals } from './cooking'
 import { MealForm } from './MealForm'
 import { mealDetails } from './menu'
+import { MenuTemplates } from './MenuTemplates'
 import { mealName, SLOT_LABELS, SLOTS, type Slot } from './slots'
 import type { Week } from './useWeek'
 import { WeekNav } from './WeekNav'
 
 type Editing = { day: string; slot: Slot; meal?: Meal; cooking: boolean } | null
+
+/** The sheets that copy a menu into a week, by their title. */
+const TOOLS = {
+  from: 'Copiar de otra semana',
+  next: 'Copiar a la semana siguiente',
+  templates: 'Plantillas',
+} as const
+
+type Tool = keyof typeof TOOLS
 
 export function MenuTab({ week }: { week: Week }) {
   const date = today()
@@ -32,12 +44,20 @@ export function MenuTab({ week }: { week: Week }) {
   // Asked here so the form opens with its recipes already loaded; the cooking view reads them too.
   const recipes = $api.useQuery('get', '/api/recipes')
   const [editing, setEditing] = useState<Editing>(null)
+  const [tool, setTool] = useState<Tool | null>(null)
   const recipe = recipes.data?.find((candidate) => candidate.id === editing?.meal?.recipe_id)
   const cooking = editing?.cooking === true && recipe !== undefined
 
   return (
     <>
       <WeekNav week={week} />
+      <div className="mb-4 flex flex-wrap gap-2">
+        {(Object.keys(TOOLS) as Tool[]).map((key) => (
+          <Button key={key} variant="outline" onClick={() => setTool(key)}>
+            {TOOLS[key]}
+          </Button>
+        ))}
+      </div>
       {meals.isPending ? (
         <Loading />
       ) : meals.isError ? (
@@ -121,6 +141,18 @@ export function MenuTab({ week }: { week: Week }) {
               />
             )}
           </>
+        )}
+      </Sheet>
+
+      <Sheet open={tool !== null} onClose={() => setTool(null)} title={tool ? TOOLS[tool] : ''}>
+        {tool === 'from' && (
+          <CopyFromWeek monday={monday} meals={meals.data} onDone={() => setTool(null)} />
+        )}
+        {tool === 'next' && (
+          <CopyToNextWeek monday={monday} meals={meals.data} onDone={() => setTool(null)} />
+        )}
+        {tool === 'templates' && (
+          <MenuTemplates monday={monday} meals={meals.data} onDone={() => setTool(null)} />
         )}
       </Sheet>
     </>

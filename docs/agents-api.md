@@ -35,6 +35,9 @@ curl -s -H "Authorization: Bearer $ENVER_API_KEY" "$ENVER_URL/api/today"
 - What exists once per day is addressed by the day, and saving it again corrects it:
   `PUT /api/meals/{day}/{slot}`, `PUT /api/measurements/{day}`,
   `PUT /api/accounts/{id}/values/{day}`, `PUT /api/habits/{id}/checks/{day}`.
+- To repeat a menu: `POST /api/meals/copy` copies chosen days of one week into another, and
+  `POST /api/menu-templates/{id}/apply` applies a template; both answer 409 rather than replace
+  planned meals unless the body says `"replace": true`.
 - `GET /api/today` gathers the day; `GET /api/export` is the whole account.
 
 ## Examples

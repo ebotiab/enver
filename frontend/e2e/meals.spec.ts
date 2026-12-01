@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Route } from '@playwright/test'
 
 import { mockApi, NOW, TODAY } from './api.ts'
 
@@ -142,6 +142,222 @@ test('plans a slot with free text, already prepared', async ({ page }) => {
   expect(api.sent('PUT /api/meals/2026-12-04/lunch')).toEqual([
     { recipe_id: null, title: 'Sobras', servings: 1, note: '', prepared: true },
   ])
+})
+
+test('a dish only for lunch is not proposed for dinner', async ({ page }) => {
+  const lunchOnly = { ...lentils, id: 4, name: 'Garbanzos', meal_types: ['lunch'] }
+  await mockApi(page, { 'GET /api/recipes': [porridge, lentils, lunchOnly] })
+  await page.goto('/comida')
+  const tuesday = page.getByRole('region', { name: 'Martes, 1 de diciembre' })
+  await tuesday.getByRole('button', { name: /^Cena/ }).click()
+  const dinner = page.getByRole('dialog', { name: 'Cena del martes' })
+  const proposed = dinner.locator('optgroup[label="Recetas de cena"] option')
+  await expect(proposed).toHaveText(['Lentejas con verduras'])
+  await page.keyboard.press('Escape')
+  await tuesday.getByRole('button', { name: /^Comida/ }).click()
+  const lunch = page.getByRole('dialog', { name: 'Comida del martes' })
+  await expect(lunch.locator('optgroup[label="Recetas de comida"] option')).toHaveText([
+    'Lentejas con verduras',
+    'Garbanzos',
+  ])
+})
+
+/** Answers `GET /api/meals` with the meals of the week its `start` asks for. */
+function mealsByWeek(weeks: Record<string, object[]>) {
+  return (route: Route) => weeks[new URL(route.request().url()).searchParams.get('start')!] ?? []
+}
+
+const NEXT_MONDAY = '2026-12-07'
+
+test('copies from two weeks back by default, or from another week, unprepared', async ({
+  page,
+}) => {
+  const api = await mockApi(page, {
+    'GET /api/meals': mealsByWeek({
+      '2026-11-16': [
+        meal('2026-11-16', 'lunch', { recipe_id: 2, recipe_name: 'Lentejas', prepared: true }),
+        meal('2026-11-18', 'dinner', { id: 2, title: 'Cena fuera' }),
+      ],
+      '2026-11-23': [meal('2026-11-24', 'lunch', { id: 3, title: 'Sopa' })],
+    }),
+    'POST /api/meals/copy': { copied: 1 },
+  })
+  await page.goto('/comida')
+  await page.getByRole('button', { name: 'Copiar de otra semana' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Copiar de otra semana' })
+  await expect(sheet.getByText('Semana del 16 nov al 22 nov')).toBeVisible()
+  await expect(sheet.getByLabel('Lunes')).toBeChecked()
+  await expect(sheet.getByText('1 comida')).toHaveCount(2)
+  await sheet.getByLabel('Miércoles').uncheck()
+  await sheet.getByRole('button', { name: 'Copiar', exact: true }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('POST /api/meals/copy')).toEqual([
+    { from_week: '2026-11-16', to_week: TODAY, days: [0, 1, 3, 4, 5, 6], replace: false },
+  ])
+
+  await page.getByRole('button', { name: 'Copiar de otra semana' }).click()
+  await sheet.getByRole('button', { name: 'Una semana después' }).click()
+  await expect(sheet.getByText('Semana del 23 nov al 29 nov')).toBeVisible()
+  await sheet.getByRole('button', { name: 'Copiar', exact: true }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('POST /api/meals/copy')[1]).toEqual({
+    from_week: '2026-11-23',
+    to_week: TODAY,
+    days: [0, 1, 2, 3, 4, 5, 6],
+    replace: false,
+  })
+})
+
+test('does not copy the week shown into itself, nor days with nothing planned', async ({
+  page,
+}) => {
+  await mockApi(page)
+  await page.goto('/comida')
+  await page.getByRole('button', { name: 'Copiar de otra semana' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Copiar de otra semana' })
+  await expect(sheet.getByText('No hay comidas que copiar en esos días.')).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Copiar', exact: true })).toBeDisabled()
+  await sheet.getByRole('button', { name: 'Una semana después' }).click()
+  await sheet.getByRole('button', { name: 'Una semana después' }).click()
+  await expect(sheet.getByText('Es la semana que estás viendo: elige otra.')).toBeVisible()
+})
+
+test('copies the chosen days to the next week, unprepared', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/meals': mealsByWeek({
+      [TODAY]: [meal(TODAY, 'lunch', { title: 'Sopa', prepared: true })],
+    }),
+    'POST /api/meals/copy': { copied: 1 },
+  })
+  await page.goto('/comida')
+  await page.getByRole('button', { name: 'Copiar a la semana siguiente' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Copiar a la semana siguiente' })
+  await expect(sheet.getByText('A la semana del 7 dic al 13 dic.')).toBeVisible()
+  for (const day of ['Sábado', 'Domingo']) await sheet.getByLabel(day).uncheck()
+  await sheet.getByRole('button', { name: 'Copiar', exact: true }).click()
+  await expect(sheet).toBeHidden()
+  await expect(page.getByText('1 comida copiada.')).toBeVisible()
+  expect(api.sent('POST /api/meals/copy')).toEqual([
+    { from_week: TODAY, to_week: NEXT_MONDAY, days: [0, 1, 2, 3, 4], replace: false },
+  ])
+})
+
+test('asks before overwriting planned meals; cancelling sends nothing', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/meals': mealsByWeek({
+      [TODAY]: [
+        meal(TODAY, 'lunch', { title: 'Sopa' }),
+        meal('2026-12-02', 'dinner', { id: 2, title: 'Tortilla' }),
+      ],
+      [NEXT_MONDAY]: [
+        meal(NEXT_MONDAY, 'lunch', { id: 3, title: 'Ya planificada' }),
+        // Another slot: nothing would replace it.
+        meal('2026-12-09', 'lunch', { id: 4, title: 'Otra' }),
+      ],
+    }),
+    'POST /api/meals/copy': { copied: 2 },
+  })
+  await page.goto('/comida')
+  await page.getByRole('button', { name: 'Copiar a la semana siguiente' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Copiar a la semana siguiente' })
+  await sheet.getByRole('button', { name: 'Copiar', exact: true }).click()
+  await expect(sheet.getByRole('alert')).toHaveText(
+    'El lunes ya tiene comidas planificadas: las que coinciden se sustituirán.',
+  )
+  await sheet.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(sheet.getByRole('alert')).toBeHidden()
+  expect(api.sent('POST /api/meals/copy')).toEqual([])
+
+  await sheet.getByRole('button', { name: 'Copiar', exact: true }).click()
+  await sheet.getByRole('button', { name: 'Sobrescribir' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('POST /api/meals/copy')).toEqual([
+    { from_week: TODAY, to_week: NEXT_MONDAY, days: [0, 1, 2, 3, 4, 5, 6], replace: true },
+  ])
+})
+
+const weekA = {
+  id: 7,
+  name: 'Semana A',
+  meals: [
+    {
+      weekday: 0,
+      slot: 'lunch',
+      recipe_id: 2,
+      recipe_name: 'Lentejas con verduras',
+      title: '',
+      servings: 2,
+      note: '',
+    },
+    {
+      weekday: 3,
+      slot: 'dinner',
+      recipe_id: null,
+      recipe_name: null,
+      title: 'Cena fuera',
+      servings: 1,
+      note: '',
+    },
+  ],
+}
+
+test('saves the week as a template, applies one and deletes it', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/meals': mealsByWeek({ [TODAY]: [meal(TODAY, 'dinner', { title: 'Sopa' })] }),
+    'GET /api/menu-templates': [weekA],
+    'POST /api/menu-templates': { ...weekA, id: 8, name: 'Semana B' },
+    'POST /api/menu-templates/7/apply': { copied: 1 },
+  })
+  await page.goto('/comida')
+  await page.getByRole('button', { name: 'Plantillas' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Plantillas' })
+  const row = sheet.getByRole('listitem').filter({ hasText: 'Semana A' })
+  await expect(row).toContainText('2 comidas')
+
+  await sheet.getByLabel('Guardar esta semana como plantilla').fill(' Semana B ')
+  await sheet.getByRole('button', { name: 'Guardar plantilla' }).click()
+  await expect(sheet.getByText('Guardada como «Semana B».')).toBeVisible()
+  expect(api.sent('POST /api/menu-templates')).toEqual([{ name: 'Semana B', week: TODAY }])
+
+  await row.getByRole('button', { name: 'Aplicar' }).click()
+  await expect(sheet.getByText('Aplicar «Semana A» a esta semana.')).toBeVisible()
+  await sheet.getByLabel('Jueves').uncheck()
+  await sheet.getByRole('button', { name: 'Aplicar', exact: true }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('POST /api/menu-templates/7/apply')).toEqual([
+    { week: TODAY, days: [0, 1, 2, 4, 5, 6], replace: false },
+  ])
+
+  await page.getByRole('button', { name: 'Plantillas' }).click()
+  await row.getByRole('button', { name: 'Eliminar' }).click()
+  await row.getByRole('button', { name: 'Sí, eliminar' }).click()
+  await expect.poll(() => api.sent('DELETE /api/menu-templates/7')).toHaveLength(1)
+})
+
+test('says so when a template name is taken, and when the week has nothing to save', async ({
+  page,
+}) => {
+  await mockApi(page, {
+    'GET /api/meals': mealsByWeek({ [TODAY]: [meal(TODAY, 'dinner', { title: 'Sopa' })] }),
+  })
+  await page.route('**/api/menu-templates', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({ status: 409, json: { detail: 'Taken.' } })
+      : route.fallback(),
+  )
+  await page.goto('/comida')
+  await page.getByRole('button', { name: 'Plantillas' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Plantillas' })
+  await expect(sheet.getByText(/Guarda una semana como plantilla/)).toBeVisible()
+  await sheet.getByLabel('Guardar esta semana como plantilla').fill('Semana A')
+  await sheet.getByRole('button', { name: 'Guardar plantilla' }).click()
+  await expect(sheet.getByRole('alert')).toHaveText('Ya hay una plantilla con ese nombre.')
+
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Semana siguiente', exact: true }).click()
+  await page.getByRole('button', { name: 'Plantillas' }).click()
+  await expect(sheet.getByText('Esta semana no tiene comidas que guardar.')).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Guardar plantilla' })).toBeDisabled()
 })
 
 const stew = {
@@ -386,7 +602,7 @@ test('shows the same week in the menu and in the shopping list', async ({ page }
     }),
   })
   await page.goto('/comida')
-  await page.getByRole('button', { name: 'Semana siguiente' }).click()
+  await page.getByRole('button', { name: 'Semana siguiente', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Semana del 7 dic al 13 dic' })).toBeVisible()
   await expect.poll(() => requested).toContain('/api/meals?start=2026-12-07&end=2026-12-13')
 

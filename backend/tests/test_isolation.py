@@ -192,6 +192,27 @@ async def test_shopping_sections_and_what_goes_in_them_are_kept_per_user(api: Ap
     assert (await api.ada.get(section.rsplit("/", 1)[0])).json()[-1]["name"] == "De Ada"
 
 
+async def test_menu_templates_and_copies_are_kept_per_user(api: Api) -> None:
+    ada_week, next_week = "2026-11-30", "2026-12-07"
+    await api.ada.put(f"/api/meals/{ada_week}/lunch", json={"title": "De Ada"})
+    body = {"name": "Semana de Ada", "week": ada_week}
+    template = (await api.ada.post("/api/menu-templates", json=body)).json()
+    path = f"/api/menu-templates/{template['id']}"
+
+    assert (await api.bob.get("/api/menu-templates")).json() == []
+    apply = {"week": next_week, "days": [0]}
+    assert (await api.bob.post(f"{path}/apply", json=apply)).status_code == 404
+    assert (await api.bob.delete(path)).status_code == 404
+    # Bob cannot save Ada's week as his template, nor copy it: he only reaches his own meals.
+    assert (await api.bob.post("/api/menu-templates", json=body)).status_code == 422
+    copy = {"from_week": ada_week, "to_week": next_week, "days": [0]}
+    assert (await api.bob.post("/api/meals/copy", json=copy)).json() == {"copied": 0}
+    assert (await api.bob.get(f"/api/meals?start={next_week}&end={next_week}")).json() == []
+    assert (await api.bob.get("/api/export")).json()["menu_templates"] == []
+    # Still there, unchanged, for its owner.
+    assert (await api.ada.get("/api/menu-templates")).json() == [template]
+
+
 async def test_another_user_cannot_see_change_or_delete_a_note(api: Api) -> None:
     note = {"slug": "privada", "title": "Privada", "body": "Solo de Ada."}
     assert (await api.ada.post("/api/notes", json=note)).status_code == 201

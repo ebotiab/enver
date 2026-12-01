@@ -344,6 +344,26 @@ def demo_backup(today: dt.date | None = None) -> Backup:
         }
         for offset, slot, recipe_id, title in plan
     ]
+    # Two weeks to alternate: the first is this week's menu as planned.
+    menu_templates = [
+        {
+            "name": "Semana A",
+            "meals": [
+                {"weekday": offset, "slot": slot, "recipe_id": recipe_id, "title": title}
+                for offset, slot, recipe_id, title in plan
+            ],
+        },
+        {
+            "name": "Semana B",
+            "meals": [
+                {"weekday": 0, "slot": "lunch", "recipe_id": 4},
+                {"weekday": 1, "slot": "lunch", "recipe_id": 5},
+                {"weekday": 2, "slot": "lunch", "recipe_id": 3},
+                {"weekday": 3, "slot": "lunch", "recipe_id": 3},
+                {"weekday": 4, "slot": "dinner", "title": "Pizza casera"},
+            ],
+        },
+    ]
     pantry = [
         {"name": "Copos de avena", "quantity": 500, "unit": "g"},
         {"name": "Lentejas", "quantity": 400, "unit": "g"},
@@ -565,6 +585,7 @@ def demo_backup(today: dt.date | None = None) -> Backup:
             "measurements": measurements,
             "recipes": _recipes(),
             "meals": meals,
+            "menu_templates": menu_templates,
             "pantry": pantry,
             "shopping_extras": shopping_extras,
             "shopping_sections": shopping_sections,

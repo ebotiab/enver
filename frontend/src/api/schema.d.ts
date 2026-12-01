@@ -484,7 +484,7 @@ export interface paths {
         post?: never;
         /**
          * Delete Recipe
-         * @description Delete a recipe. Meals planned with it keep its name as free text.
+         * @description Delete a recipe. Meals planned with it, and in templates, keep its name as free text.
          */
         delete: operations["delete_recipe_api_recipes__recipe_id__delete"];
         options?: never;
@@ -639,6 +639,87 @@ export interface paths {
         post?: never;
         /** Delete Shopping Extra */
         delete: operations["delete_shopping_extra_api_shopping_extras__extra_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/meals/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy Meals
+         * @description Copy the meals of the chosen days of one week into the same days of another, unprepared.
+         */
+        post: operations["copy_meals_api_meals_copy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/menu-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Menu Templates */
+        get: operations["list_menu_templates_api_menu_templates_get"];
+        put?: never;
+        /**
+         * Create Menu Template
+         * @description Save the menu of a week as a template. A week with nothing planned is refused (422).
+         */
+        post: operations["create_menu_template_api_menu_templates_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/menu-templates/{template_id}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Menu Template
+         * @description Plan the template's meals of the chosen days in a week, unprepared.
+         */
+        post: operations["apply_menu_template_api_menu_templates__template_id__apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/menu-templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Menu Template
+         * @description Delete a template. The weeks it was applied to keep their meals.
+         */
+        delete: operations["delete_menu_template_api_menu_templates__template_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1429,6 +1510,8 @@ export interface components {
             recipes?: components["schemas"]["Recipe"][];
             /** Meals */
             meals?: components["schemas"]["MealRecord"][];
+            /** Menu Templates */
+            menu_templates?: components["schemas"]["MenuTemplateRecord"][];
             /** Pantry */
             pantry?: components["schemas"]["PantryItemInput"][];
             /** Shopping Checks */
@@ -1504,6 +1587,11 @@ export interface components {
             spent_cents: number;
             /** Budget Cents */
             budget_cents: number | null;
+        };
+        /** CopyResult */
+        CopyResult: {
+            /** Copied */
+            copied: number;
         };
         /** Credentials */
         Credentials: {
@@ -1968,6 +2056,52 @@ export interface components {
              * @default
              */
             note: string;
+        };
+        /** MenuCopy */
+        MenuCopy: {
+            /**
+             * From Week
+             * Format: date
+             */
+            from_week: string;
+            /**
+             * To Week
+             * Format: date
+             */
+            to_week: string;
+            /** Days */
+            days: number[];
+            /**
+             * Replace
+             * @default false
+             */
+            replace: boolean;
+        };
+        /** MenuTemplate */
+        MenuTemplate: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Meals */
+            meals: components["schemas"]["TemplateMeal"][];
+        };
+        /** MenuTemplateInput */
+        MenuTemplateInput: {
+            /** Name */
+            name: string;
+            /**
+             * Week
+             * Format: date
+             */
+            week: string;
+        };
+        /** MenuTemplateRecord */
+        MenuTemplateRecord: {
+            /** Name */
+            name: string;
+            /** Meals */
+            meals?: components["schemas"]["TemplateMealRecord"][];
         };
         /** MonthSpending */
         MonthSpending: {
@@ -2581,6 +2715,68 @@ export interface components {
             due_on?: string | null;
             /** Done At */
             done_at?: string | null;
+        };
+        /** TemplateApply */
+        TemplateApply: {
+            /**
+             * Week
+             * Format: date
+             */
+            week: string;
+            /** Days */
+            days?: number[];
+            /**
+             * Replace
+             * @default false
+             */
+            replace: boolean;
+        };
+        /** TemplateMeal */
+        TemplateMeal: {
+            /** Weekday */
+            weekday: number;
+            /**
+             * Slot
+             * @enum {string}
+             */
+            slot: "breakfast" | "lunch" | "dinner" | "snack";
+            /** Recipe Id */
+            recipe_id: number | null;
+            /** Recipe Name */
+            recipe_name: string | null;
+            /** Title */
+            title: string;
+            /** Servings */
+            servings: number;
+            /** Note */
+            note: string;
+        };
+        /** TemplateMealRecord */
+        TemplateMealRecord: {
+            /** Weekday */
+            weekday: number;
+            /**
+             * Slot
+             * @enum {string}
+             */
+            slot: "breakfast" | "lunch" | "dinner" | "snack";
+            /** Recipe Id */
+            recipe_id?: number | null;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Servings
+             * @default 1
+             */
+            servings: number;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
         };
         /** Tick */
         Tick: {
@@ -4431,6 +4627,156 @@ export interface operations {
             header?: never;
             path: {
                 extra_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    copy_meals_api_meals_copy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MenuCopy"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopyResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_menu_templates_api_menu_templates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuTemplate"][];
+                };
+            };
+        };
+    };
+    create_menu_template_api_menu_templates_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MenuTemplateInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuTemplate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_menu_template_api_menu_templates__template_id__apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateApply"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopyResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_menu_template_api_menu_templates__template_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template_id: number;
             };
             cookie?: never;
         };
