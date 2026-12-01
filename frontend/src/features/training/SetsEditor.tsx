@@ -30,9 +30,8 @@ export function SetsEditor({ exercises, onChange, hints }: Props) {
             <legend className="px-1.5 font-medium">{exercise}</legend>
             {hint && <p className="text-sm text-ink-soft">{hint}</p>}
             {sets.length > 0 && (
-              <div
-                className="mt-2 grid grid-cols-[3.5rem_1fr_1fr_2.5rem] items-center gap-x-2 gap-y-2"
-                role="group"
+              <fieldset
+                className="mt-2 grid min-w-0 grid-cols-[3.5rem_1fr_1fr_2.5rem] items-center gap-x-2 gap-y-2"
                 aria-label={`Series de ${exercise}`}
               >
                 <span aria-hidden />
@@ -81,7 +80,7 @@ export function SetsEditor({ exercises, onChange, hints }: Props) {
                     </div>
                   )
                 })}
-              </div>
+              </fieldset>
             )}
             <Button
               variant="quiet"
