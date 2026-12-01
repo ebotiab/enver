@@ -479,6 +479,7 @@
           "agenda"
         ],
         "summary": "Create Task",
+        "description": "Add a task. One created already done and repeating brings its next at once.",
         "operationId": "create_task_api_tasks_post",
         "security": [
           {
@@ -528,7 +529,7 @@
           "agenda"
         ],
         "summary": "Update Task",
-        "description": "Replace a task. Marking it done keeps the first completion time.",
+        "description": "Replace a task. Marking it done keeps the first completion time.\n\nA repeating task brings its next when marked done and takes it back when unmarked (see\n`repeat`). Changing its date changes the day of the month it repeats on; editing anything\nelse keeps it, so a task of the 31st that fell on the 28th goes back to the 31st.",
         "operationId": "update_task_api_tasks__task_id__put",
         "security": [
           {
@@ -7821,6 +7822,14 @@
         ],
         "title": "RecipeInput"
       },
+      "Repeat": {
+        "type": "string",
+        "enum": [
+          "weekly",
+          "monthly",
+          "yearly"
+        ]
+      },
       "Routine": {
         "properties": {
           "name": {
@@ -8602,6 +8611,16 @@
               }
             ],
             "title": "Done At"
+          },
+          "repeat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Repeat"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -8611,7 +8630,8 @@
           "notes",
           "due_on",
           "done",
-          "done_at"
+          "done_at",
+          "repeat"
         ],
         "title": "Task"
       },
@@ -8645,6 +8665,16 @@
             "type": "boolean",
             "title": "Done",
             "default": false
+          },
+          "repeat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Repeat"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -8690,6 +8720,29 @@
               }
             ],
             "title": "Done At"
+          },
+          "repeat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Repeat"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repeat_day": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 31.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Day"
           }
         },
         "type": "object",

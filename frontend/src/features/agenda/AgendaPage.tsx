@@ -1,6 +1,6 @@
 // Agenda: the week (events and the tasks due each day), the month, every task, and the daily
 // habits.
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Repeat } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { $api, type Event, type Habit, type Task } from '../../api/client'
@@ -28,6 +28,7 @@ import { isOn } from './days'
 import { EventForm } from './EventForm'
 import { GoToDate } from './GoToDate'
 import { MonthView } from './MonthView'
+import { repeatLabel } from './repeat'
 import { TaskForm } from './TaskForm'
 import { useDay, type AgendaDay } from './useDay'
 
@@ -317,7 +318,15 @@ function TaskList({ tasks, onEdit }: { tasks: Task[]; onEdit: (task: Task) => vo
             )}
           </button>
           {task.due_on && !task.done && (
-            <span className={cx('text-sm', task.due_on < date ? 'text-danger' : 'text-ink-soft')}>
+            <span
+              className={cx(
+                'flex shrink-0 items-center gap-1 text-sm',
+                task.due_on < date ? 'text-danger' : 'text-ink-soft',
+              )}
+            >
+              {task.repeat && (
+                <Repeat className="size-4" aria-label={repeatLabel(task.repeat)} role="img" />
+              )}
               {formatRelativeDay(task.due_on, date)}
             </span>
           )}

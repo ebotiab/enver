@@ -229,3 +229,22 @@ async def test_savings_goals_travel_with_their_account(api: Api) -> None:
     ]
     assert (await api.ada.post("/api/import?replace=true", json={})).status_code == 200
     assert (await api.ada.get("/api/savings-goals")).json() == []
+
+
+async def test_a_repeating_task_travels_with_the_day_it_repeats_on(api: Api) -> None:
+    january = (
+        await api.ada.post(
+            "/api/tasks",
+            json={"title": "Recibo", "due_on": "2027-01-31", "repeat": "monthly"},
+        )
+    ).json()
+    await api.ada.put(f"/api/tasks/{january['id']}", json={**january, "done": True})
+    exported = (await api.ada.get("/api/export")).json()
+    assert {(t["due_on"], t["repeat"], t["repeat_day"]) for t in exported["tasks"]} == {
+        ("2027-01-31", "monthly", 31),
+        ("2027-02-28", "monthly", 31),
+    }
+    assert (await api.bob.post("/api/import", json=exported)).status_code == 200
+    [february] = (await api.bob.get("/api/tasks")).json()
+    await api.bob.put(f"/api/tasks/{february['id']}", json={**february, "done": True})
+    assert [t["due_on"] for t in (await api.bob.get("/api/tasks")).json()] == ["2027-03-31"]

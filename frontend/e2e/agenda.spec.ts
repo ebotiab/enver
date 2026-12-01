@@ -2,8 +2,13 @@ import { expect, test } from '@playwright/test'
 
 import { mockApi, TODAY } from './api.ts'
 
-function task(id: number, title: string, due_on: string | null) {
-  return { id, title, notes: '', due_on, done: false, done_at: null }
+function task(
+  id: number,
+  title: string,
+  due_on: string | null,
+  repeat: 'weekly' | 'monthly' | 'yearly' | null = null,
+) {
+  return { id, title, notes: '', due_on, done: false, done_at: null, repeat }
 }
 
 const trip = {
@@ -194,4 +199,57 @@ test('jumps to any date from the month', async ({ page }) => {
     page.getByRole('heading', { name: 'Semana del 15 mar 2027 al 21 mar 2027' }),
   ).toBeVisible()
   await expect(page.locator('[aria-current="true"]')).toContainText('17 mar 2027')
+})
+
+test('makes a task repeat every month, warning about the 31st', async ({ page }) => {
+  const api = await mockApi(page, { 'GET /api/tasks': [task(5, 'Pagar el alquiler', null)] })
+  await page.goto('/agenda?v=tareas')
+  await page.getByRole('button', { name: 'Pagar el alquiler' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Editar tarea' })
+  await sheet.getByLabel('Se repite').selectOption('Cada mes')
+  // A task that repeats needs its date: the form does not send without one.
+  await sheet.getByRole('button', { name: 'Guardar' }).click()
+  expect(api.sent('PUT /api/tasks/5')).toHaveLength(0)
+  await sheet.getByLabel('Para el').fill('2027-01-31')
+  await expect(sheet.getByText('Los meses sin día 31, cae en su último día.')).toBeVisible()
+  await sheet.getByRole('button', { name: 'Guardar' }).click()
+  await expect
+    .poll(() => api.sent('PUT /api/tasks/5'))
+    .toEqual([
+      {
+        title: 'Pagar el alquiler',
+        notes: '',
+        due_on: '2027-01-31',
+        done: false,
+        repeat: 'monthly',
+      },
+    ])
+})
+
+test('ticking a repeating task keeps its repetition and shows the next one', async ({ page }) => {
+  const rent = task(5, 'Pagar el alquiler', TODAY, 'monthly')
+  const api = await mockApi(page, { 'GET /api/tasks': [rent] })
+  await page.goto('/agenda?v=tareas')
+  await expect(page.getByRole('img', { name: 'Cada mes' })).toBeVisible()
+  // What the API answers once it is done: the next one, a month later.
+  api.answer('GET /api/tasks', [{ ...task(6, 'Pagar el alquiler', '2026-12-30', 'monthly') }])
+  await page.getByRole('checkbox', { name: 'Pagar el alquiler' }).click()
+  await expect.poll(() => api.sent('PUT /api/tasks/5')).toEqual([{ ...rent, done: true }])
+  await expect(page.getByText('mié 30 dic')).toBeVisible()
+})
+
+test('stops repeating a task, saying the completed ones stay', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/tasks': [task(5, 'Regar las plantas', TODAY, 'weekly')],
+  })
+  await page.goto('/agenda?v=tareas')
+  await page.getByRole('button', { name: 'Regar las plantas' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Editar tarea' })
+  await expect(sheet.getByLabel('Se repite')).toHaveValue('weekly')
+  await sheet.getByLabel('Se repite').selectOption('No')
+  await expect(sheet.getByText('Dejará de repetirse. Las ya completadas se quedan.')).toBeVisible()
+  await sheet.getByRole('button', { name: 'Guardar' }).click()
+  await expect
+    .poll(() => api.sent('PUT /api/tasks/5'))
+    .toEqual([{ title: 'Regar las plantas', notes: '', due_on: TODAY, done: false, repeat: null }])
 })

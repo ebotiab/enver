@@ -138,7 +138,7 @@ test('adds a task from anywhere with the Añadir button', async ({ page }) => {
   await sheet.getByRole('button', { name: 'Añadir tarea' }).click()
   await expect(sheet).toBeHidden()
   expect(api.sent('POST /api/tasks')).toEqual([
-    { title: 'Renovar el abono', notes: '', due_on: null, done: false },
+    { title: 'Renovar el abono', notes: '', due_on: null, done: false, repeat: null },
   ])
 })
 
