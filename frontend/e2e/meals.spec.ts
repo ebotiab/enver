@@ -276,6 +276,24 @@ test('asks before overwriting planned meals; cancelling sends nothing', async ({
   ])
 })
 
+test('choosing another origin week drops a question asked about the last one', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/meals': mealsByWeek({
+      [TODAY]: [meal(TODAY, 'lunch', { title: 'Sopa' })],
+      '2026-11-16': [meal('2026-11-16', 'lunch', { id: 2, title: 'Lentejas' })],
+    }),
+  })
+  await page.goto('/comida')
+  await page.getByRole('button', { name: 'Copiar de otra semana' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Copiar de otra semana' })
+  await sheet.getByRole('button', { name: 'Copiar', exact: true }).click()
+  await expect(sheet.getByRole('alert')).toContainText('El lunes ya tiene comidas')
+  await sheet.getByRole('button', { name: 'Una semana antes' }).click()
+  await expect(sheet.getByRole('alert')).toBeHidden()
+  await expect(sheet.getByRole('button', { name: 'Sobrescribir' })).toBeHidden()
+  expect(api.sent('POST /api/meals/copy')).toEqual([])
+})
+
 const weekA = {
   id: 7,
   name: 'Semana A',

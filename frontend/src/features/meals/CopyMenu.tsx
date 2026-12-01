@@ -145,6 +145,8 @@ export function CopyFromWeek({
   if (source.isError) return <LoadError retry={() => void source.refetch()} />
   return (
     <CopyForm
+      // Another origin is another copy: a question asked about the last one does not hold.
+      key={from}
       source={source.data && placed(source.data)}
       target={meals && placed(meals)}
       submitLabel="Copiar"
