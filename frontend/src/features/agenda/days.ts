@@ -23,3 +23,11 @@ export function dayLabel(day: string, count: number): string {
   if (count === 0) return formatLongDay(day)
   return `${formatLongDay(day)}: ${count} ${count === 1 ? 'cita' : 'citas'}`
 }
+
+/**
+ * What tells events apart in a list: an occurrence of a repeating event carries the series' id,
+ * so the day it falls on in the series goes with it (a moved one can share a day with another).
+ */
+export function eventKey(event: { id: number; occurs_on?: string | null }): string {
+  return event.occurs_on ? `${event.id}:${event.occurs_on}` : String(event.id)
+}

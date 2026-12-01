@@ -2,6 +2,7 @@
 // they happen. Pure code; DayLine.tsx draws it.
 import type { Event, Meal } from '../../api/client'
 import { formatTime } from '../../lib/dates'
+import { eventKey } from '../agenda/days'
 import { mealName, SLOT_LABELS, type Slot } from '../meals/slots'
 
 export type Stop = {
@@ -30,7 +31,7 @@ export function dayStops(events: Event[], meals: Meal[]): Stop[] {
     ...events.map((event): Stop => {
       const time = event.start_time ? formatTime(event.start_time) : null
       return {
-        key: `event-${event.id}`,
+        key: `event-${eventKey(event)}`,
         area: 'agenda',
         time,
         until: event.end_time ? formatTime(event.end_time) : null,

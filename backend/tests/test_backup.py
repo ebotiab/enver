@@ -274,3 +274,48 @@ async def test_a_task_can_only_follow_an_earlier_one_once(api: Api) -> None:
         tasks = [{"title": f"T{i}", "follows": f} for i, f in enumerate(follows)]
         refused = await api.ada.post("/api/import", json={"tasks": tasks})
         assert refused.status_code == 422, follows
+
+
+async def test_a_repeating_event_travels_with_its_moved_and_cancelled_days(api: Api) -> None:
+    series = (
+        await api.ada.post(
+            "/api/events",
+            json={
+                "title": "Fisio",
+                "starts_on": "2026-03-23",
+                "start_time": "18:30",
+                "repeat": "weekly",
+                "repeat_until": "2026-04-20",
+            },
+        )
+    ).json()
+    base = f"/api/events/{series['id']}/occurrences"
+    await api.ada.delete(f"{base}/2026-03-30")
+    await api.ada.put(f"{base}/2026-04-06", json={"starts_on": "2026-04-07", "start_time": "10:00"})
+    exported = (await api.ada.get("/api/export")).json()
+    assert (await api.bob.post("/api/import", json=exported)).status_code == 200
+    listed = (await api.bob.get("/api/events?start=2026-03-01&end=2026-05-31")).json()
+    assert [(e["starts_on"], e["start_time"]) for e in listed] == [
+        ("2026-03-23", "18:30:00"),
+        ("2026-04-07", "10:00:00"),
+        ("2026-04-13", "18:30:00"),
+        ("2026-04-20", "18:30:00"),
+    ]
+
+
+async def test_an_occurrence_is_changed_only_once_in_a_document(api: Api) -> None:
+    change = {"occurs_on": "2026-03-30", "cancelled": True}
+    event = {"title": "Fisio", "starts_on": "2026-03-23", "repeat": "weekly"}
+    twice = {"events": [{**event, "changes": [change, change]}]}
+    assert (await api.ada.post("/api/import", json=twice)).status_code == 422
+
+
+async def test_a_moved_occurrence_in_a_document_is_checked_like_one_moved_by_hand(api: Api) -> None:
+    event = {"title": "Fisio", "starts_on": "2026-03-23", "repeat": "weekly"}
+    for change in (
+        {"occurs_on": "2026-03-30", "starts_on": "2026-03-31", "end_time": "10:00"},
+        {"occurs_on": "2026-03-30", "starts_on": "2026-04-02", "ends_on": "2026-04-01"},
+        {"occurs_on": "2026-03-30"},
+    ):
+        document = {"events": [{**event, "changes": [change]}]}
+        assert (await api.ada.post("/api/import", json=document)).status_code == 422, change

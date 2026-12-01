@@ -165,6 +165,8 @@ def demo_backup(today: dt.date | None = None) -> Backup:
             "start_time": "18:30",
             "end_time": "19:15",
             "location": "Clínica Norte",
+            "repeat": "weekly",
+            "repeat_until": day(36),
         },
         {"title": "Cena con Marta y Luis", "starts_on": day(3), "start_time": "21:00"},
         {

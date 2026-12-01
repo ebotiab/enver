@@ -278,3 +278,15 @@ async def test_imported_movements_belong_only_to_who_imports_them(api: Api) -> N
     assert row["duplicate"] is False
     (saved,) = (await api.ada.get("/api/transactions?month=2026-11")).json()
     assert saved["source"] == "csv"
+
+
+async def test_another_person_cannot_move_cancel_or_read_an_occurrence(api: Api) -> None:
+    weekly = {"title": "Privado", "starts_on": "2026-03-23", "repeat": "weekly"}
+    series = (await api.ada.post("/api/events", json=weekly)).json()
+    path = f"/api/events/{series['id']}/occurrences/2026-03-30"
+    assert (await api.bob.put(path, json={"starts_on": "2026-04-01"})).status_code == 404
+    assert (await api.bob.delete(path)).status_code == 404
+    assert (await api.bob.get(f"/api/events/{series['id']}")).status_code == 404
+    assert (await api.bob.get("/api/events?start=2026-03-01&end=2026-04-30")).json() == []
+    mine = await api.ada.get("/api/events?start=2026-03-30&end=2026-03-30")
+    assert len(mine.json()) == 1

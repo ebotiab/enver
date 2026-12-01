@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from ..auth.deps import CurrentUser
 from ..recurrence import Repeat
 from ..shopping import name_key
-from .agenda import EventInput
+from .agenda import EventInput, When
 from .common import fetch_id, first_day
 from .deps import ConnectionDep
 from .finance import AccountInput, Category, TransactionInput, Valuation
@@ -54,6 +54,46 @@ class TaskRecord(BaseModel):
         elif self.repeat_day is None:
             self.repeat_day = self.due_on.day
         return self
+
+
+class EventChangeRecord(BaseModel):
+    """One occurrence of a repeating event, moved or cancelled."""
+
+    #: The day it falls on in the series.
+    occurs_on: dt.date
+    cancelled: bool = False
+    #: Where it was moved; none when cancelled.
+    starts_on: dt.date | None = None
+    ends_on: dt.date | None = None
+    start_time: dt.time | None = None
+    end_time: dt.time | None = None
+
+    @model_validator(mode="after")
+    def _moved_or_cancelled(self) -> Self:
+        if self.cancelled:
+            self.starts_on = self.ends_on = self.start_time = self.end_time = None
+        elif self.starts_on is None:
+            raise ValueError("A moved occurrence needs its new day.")
+        else:
+            # The same rules as an occurrence moved through the API.
+            When(
+                starts_on=self.starts_on,
+                ends_on=self.ends_on,
+                start_time=self.start_time,
+                end_time=self.end_time,
+            )
+        return self
+
+
+class EventRecord(EventInput):
+    changes: list[EventChangeRecord] = Field(default_factory=list)
+
+    @field_validator("changes")
+    @classmethod
+    def _one_change_per_day(cls, changes: list[EventChangeRecord]) -> list[EventChangeRecord]:
+        if len({change.occurs_on for change in changes}) != len(changes):
+            raise ValueError("An occurrence can only be changed once.")
+        return changes
 
 
 class HabitRecord(BaseModel):
@@ -130,7 +170,7 @@ class Backup(BaseModel):
     exported_at: dt.datetime | None = None
     profile: ProfileInput | None = None
     tasks: list[TaskRecord] = Field(default_factory=list)
-    events: list[EventInput] = Field(default_factory=list)
+    events: list[EventRecord] = Field(default_factory=list)
     habits: list[HabitRecord] = Field(default_factory=list)
     routines: list[Routine] = Field(default_factory=list)
     workouts: list[WorkoutInput] = Field(default_factory=list)
@@ -168,6 +208,24 @@ class Backup(BaseModel):
         return tasks
 
 
+def _event_records(
+    events: list[asyncpg.Record], changes: list[asyncpg.Record]
+) -> list[dict[str, object]]:
+    """The events, each with its moved and cancelled occurrences, without ids."""
+    by_event: dict[int, list[dict[str, object]]] = {}
+    for change in changes:
+        by_event.setdefault(change["event_id"], []).append(
+            {key: value for key, value in dict(change).items() if key != "event_id"}
+        )
+    return [
+        {
+            **{key: value for key, value in dict(event).items() if key != "id"},
+            "changes": by_event.get(event["id"], []),
+        }
+        for event in events
+    ]
+
+
 def _task_records(rows: list[asyncpg.Record]) -> list[dict[str, object]]:
     """The tasks as the document keeps them: the one a task follows by its position, not its id."""
     position = {row["id"]: index for index, row in enumerate(rows)}
@@ -201,8 +259,18 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
         )
         events = await conn.fetch(
             """
-            SELECT title, starts_on, ends_on, start_time, end_time, location, notes
+            SELECT id, title, starts_on, ends_on, start_time, end_time, location, notes, repeat,
+                   repeat_until
             FROM events WHERE user_id = $1 ORDER BY starts_on, id
+            """,
+            user_id,
+        )
+        event_changes = await conn.fetch(
+            """
+            SELECT x.event_id, x.occurs_on, x.cancelled, x.starts_on, x.ends_on, x.start_time,
+                   x.end_time
+            FROM event_exceptions x JOIN events e ON e.id = x.event_id
+            WHERE e.user_id = $1 ORDER BY x.event_id, x.occurs_on
             """,
             user_id,
         )
@@ -382,7 +450,7 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
             "exported_at": dt.datetime.now(dt.UTC),
             "profile": profile,
             "tasks": _task_records(tasks),
-            "events": [dict(row) for row in events],
+            "events": _event_records(events, event_changes),
             "habits": [dict(row) for row in habits],
             "routines": [dict(row) for row in routines],
             "workouts": [dict(row) for row in workouts],
@@ -511,25 +579,45 @@ async def import_user(
                     None if t.follows is None else task_ids[t.follows],
                 )
             )
-        await conn.executemany(
-            """
-            INSERT INTO events (user_id, title, starts_on, ends_on, start_time, end_time, location, notes)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-            """,
-            [
-                (
-                    user_id,
-                    e.title,
-                    e.starts_on,
-                    e.ends_on,
-                    e.start_time,
-                    e.end_time,
-                    e.location,
-                    e.notes,
-                )
-                for e in backup.events
-            ],
-        )
+        for e in backup.events:
+            event_id = await fetch_id(
+                conn,
+                """
+                INSERT INTO events (user_id, title, starts_on, ends_on, start_time, end_time,
+                                    location, notes, repeat, repeat_until)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                RETURNING id
+                """,
+                user_id,
+                e.title,
+                e.starts_on,
+                e.ends_on,
+                e.start_time,
+                e.end_time,
+                e.location,
+                e.notes,
+                e.repeat,
+                e.repeat_until,
+            )
+            await conn.executemany(
+                """
+                INSERT INTO event_exceptions
+                    (event_id, occurs_on, cancelled, starts_on, ends_on, start_time, end_time)
+                VALUES ($1, $2, $3, $4, $5, $6, $7)
+                """,
+                [
+                    (
+                        event_id,
+                        c.occurs_on,
+                        c.cancelled,
+                        c.starts_on,
+                        c.ends_on,
+                        c.start_time,
+                        c.end_time,
+                    )
+                    for c in e.changes
+                ],
+            )
         for habit in backup.habits:
             habit_id = await conn.fetchval(
                 "INSERT INTO habits (user_id, name, position) VALUES ($1, $2, $3) RETURNING id",

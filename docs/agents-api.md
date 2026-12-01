@@ -57,6 +57,14 @@ curl -s "${auth[@]}" -X POST "$ENVER_URL/api/tasks" -d \
 curl -s "${auth[@]}" -X POST "$ENVER_URL/api/tasks" -d \
   '{"title": "Pagar el alquiler", "due_on": "2027-01-01", "repeat": "monthly"}'
 
+# Physio every Tuesday at 18:30 until June; then this Tuesday's moved to Wednesday at 10:00.
+# GET /api/events lists each occurrence with the series' id and `occurs_on`, its day in the
+# series: that day names it to move it (PUT) or cancel it (DELETE), the rest stay as they are.
+curl -s "${auth[@]}" -X POST "$ENVER_URL/api/events" -d \
+  '{"title": "Fisio", "starts_on": "2026-12-01", "start_time": "18:30", "repeat": "weekly", "repeat_until": "2027-06-30"}'
+curl -s "${auth[@]}" -X PUT "$ENVER_URL/api/events/7/occurrences/2026-12-08" -d \
+  '{"starts_on": "2026-12-09", "start_time": "10:00"}'
+
 # Tuesday's lunch, from a recipe (find its id in GET /api/recipes) or as free text.
 curl -s "${auth[@]}" -X PUT "$ENVER_URL/api/meals/2026-12-01/lunch" -d '{"recipe_id": 3}'
 curl -s "${auth[@]}" -X PUT "$ENVER_URL/api/meals/2026-12-01/dinner" -d '{"title": "Cena fuera"}'

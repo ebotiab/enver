@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { dayLabel, eventsByDay, isOn } from './days'
+import { dayLabel, eventKey, eventsByDay, isOn } from './days'
 
 const trip = { id: 1, starts_on: '2026-12-05', ends_on: '2026-12-06' }
 const physio = { id: 2, starts_on: '2026-12-01', ends_on: null }
@@ -25,5 +25,13 @@ describe('days of the agenda', () => {
     expect(dayLabel('2026-12-01', 0)).toBe('Martes, 1 de diciembre')
     expect(dayLabel('2026-12-01', 1)).toBe('Martes, 1 de diciembre: 1 cita')
     expect(dayLabel('2026-12-05', 2)).toBe('Sábado, 5 de diciembre: 2 citas')
+  })
+
+  it('tells apart the occurrences of a repeating event', () => {
+    expect(eventKey({ id: 4, occurs_on: null })).toBe('4')
+    expect(eventKey({ id: 4, occurs_on: '2026-12-01' })).toBe('4:2026-12-01')
+    expect(eventKey({ id: 4, occurs_on: '2026-12-08' })).not.toBe(
+      eventKey({ id: 4, occurs_on: '2026-12-01' }),
+    )
   })
 })
