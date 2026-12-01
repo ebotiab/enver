@@ -18,6 +18,7 @@ test('saves the profile, reading decimal commas', async ({ page }) => {
       target_weight_kg: 67.5,
       assistant_notes: '',
       shared_expenses: false,
+      day_routine: profile.day_routine,
     },
   ])
 })
@@ -42,6 +43,7 @@ test('keeps notes for assistants in the profile', async ({ page }) => {
       target_weight_kg: 68,
       assistant_notes: 'Cocino para dos. Sin gluten.',
       shared_expenses: false,
+      day_routine: profile.day_routine,
     },
   ])
 })
@@ -220,4 +222,32 @@ test('turns the shared-expenses module on, keeping the rest of the profile', asy
   await expect.poll(() => api.sent('PUT /api/profile')).toHaveLength(1)
   const { email: _email, ...rest } = profile
   expect(api.sent('PUT /api/profile')).toEqual([{ ...rest, shared_expenses: true }])
+})
+
+test('saves the hours of a working day, leaving the blank ones unset', async ({ page }) => {
+  const api = await mockApi(page)
+  await page.goto('/ajustes')
+  const section = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Un día laborable' }) })
+  await section.getByLabel('Te levantas').fill('07:00')
+  await section.getByLabel('Comida').fill('13:30')
+  await section.getByLabel('Cena').fill('20:30')
+  await section.getByRole('button', { name: 'Guardar rutina' }).click()
+  const { email: _email, ...rest } = profile
+  await expect
+    .poll(() => api.sent('PUT /api/profile'))
+    .toEqual([
+      {
+        ...rest,
+        day_routine: {
+          wake_up: '07:00',
+          breakfast: null,
+          lunch: '13:30',
+          snack: null,
+          dinner: '20:30',
+          bed: null,
+        },
+      },
+    ])
 })

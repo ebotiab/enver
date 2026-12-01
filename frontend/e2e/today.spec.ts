@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { emptyToday, mockApi, TODAY } from './api.ts'
+import { emptyToday, mockApi, profile, TODAY } from './api.ts'
 
 const event = {
   id: 1,
@@ -205,4 +205,21 @@ test('shows the occurrence of a repeating event that falls today', async ({ page
   await page.goto('/')
   await expect(page.getByText('Fisio')).toBeVisible()
   await expect(page.getByText('18:30', { exact: false }).first()).toBeVisible()
+})
+
+test('places the meals at the hours of a working day when there are some', async ({ page }) => {
+  const routine = { ...profile.day_routine, breakfast: '07:15:00', lunch: '15:00:00' }
+  await mockApi(page, {
+    'GET /api/today': full,
+    'GET /api/profile': { ...profile, day_routine: routine },
+  })
+  await page.goto('/')
+  const line = page.getByRole('list').filter({ hasText: 'Lentejas' })
+  // Monday: lunch at 15:00 comes after the 14:00 appointment; dinner keeps its rough place.
+  await expect(line.getByRole('listitem')).toHaveText([
+    /07:15\s*Avena\s*Desayuno/,
+    /10:00\s*Ahora.*14:00\s*Comida con el equipo\s*La Bodeguita/s,
+    /15:00\s*Lentejas\s*Comida/,
+    /Cena\s*Tortilla/,
+  ])
 })

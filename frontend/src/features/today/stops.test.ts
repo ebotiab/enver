@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Event, Meal } from '../../api/client'
-import { dayStops, stopsBehind } from './stops'
+import { dayStops, routineOn, stopsBehind } from './stops'
 
 function event(id: number, title: string, start: string | null, end: string | null = null): Event {
   return {
@@ -77,5 +77,39 @@ describe('the day line', () => {
     // The physio session started at 18:30 and ends at 19:15: at 19:00 it is still going.
     expect(stopsBehind(stops, '19:00')).toBe(3)
     expect(stopsBehind(stops, '23:00')).toBe(5)
+  })
+})
+
+describe('the day line with the routine of a working day', () => {
+  const routine = {
+    wake_up: '07:00:00',
+    breakfast: '07:30:00',
+    lunch: '15:00:00',
+    snack: null,
+    dinner: null,
+    bed: '23:30:00',
+  }
+
+  it('places the meals at their hour and says which meal each is', () => {
+    const stops = dayStops(
+      [event(3, 'Comida de equipo', '14:00:00')],
+      [meal(1, 'lunch', 'Lentejas'), meal(2, 'breakfast', 'Avena'), meal(3, 'dinner', 'Tortilla')],
+      routine,
+    )
+    expect(stops.map((stop) => [stop.label, stop.title, stop.detail])).toEqual([
+      ['07:30', 'Avena', 'Desayuno'],
+      ['14:00', 'Comida de equipo', ''],
+      ['15:00', 'Lentejas', 'Comida'],
+      // A meal without an hour in the routine keeps its rough place and its name.
+      ['Cena', 'Tortilla', ''],
+    ])
+  })
+
+  it('only counts on working days', () => {
+    expect(routineOn('2026-11-30', routine)).toBe(routine) // Monday
+    expect(routineOn('2026-12-04', routine)).toBe(routine) // Friday
+    expect(routineOn('2026-12-05', routine)).toBeNull() // Saturday
+    expect(routineOn('2026-12-06', routine)).toBeNull() // Sunday
+    expect(routineOn('2026-11-30', undefined)).toBeNull()
   })
 })

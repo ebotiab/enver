@@ -22,6 +22,14 @@ export const profile = {
   target_weight_kg: 68,
   assistant_notes: '',
   shared_expenses: false,
+  day_routine: {
+    wake_up: null,
+    breakfast: null,
+    lunch: null,
+    snack: null,
+    dinner: null,
+    bed: null,
+  },
 }
 
 /** An empty day: override the parts a test cares about. */
