@@ -40,6 +40,8 @@ def without_volatile(document: dict[str, object]) -> dict[str, object]:
     ):
         for row in comparable[section]:
             row[key] = row[key] is not None
+    for guideline in comparable["guidelines"]:
+        guideline["routine_ids"] = len(guideline["routine_ids"])
     for template in comparable["menu_templates"]:
         for meal in template["meals"]:
             meal["recipe_id"] = meal["recipe_id"] is not None
@@ -72,6 +74,12 @@ async def test_an_export_imported_into_another_account_is_the_same_data(api: Api
     assert len(copied["fixed_expenses"]) == len(demo["fixed_expenses"]) > 0
     assert copied["planned_incomes"] == demo["planned_incomes"] != []
     assert len(copied["savings_goals"]) == len(demo["savings_goals"]) > 0
+    # Guidelines come with their routines, bob's own.
+    assert len(copied["guidelines"]) == len(demo["guidelines"]) > 0
+    bob_routines = {r["id"] for r in (await api.bob.get("/api/routines")).json()}
+    guidelines = (await api.bob.get("/api/guidelines")).json()
+    assert {i for g in guidelines for i in g["routine_ids"]} <= bob_routines
+    assert {g["state"] for g in guidelines} == {"current", "past"}
     accounts = {account["id"] for account in (await api.bob.get("/api/accounts")).json()}
     goals = (await api.bob.get("/api/savings-goals")).json()
     assert {g["account_id"] for g in goals if g["account_id"]} <= accounts

@@ -1348,6 +1348,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/guidelines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Guidelines
+         * @description Every guideline: those in force today first, then the upcoming ones, then the history.
+         */
+        get: operations["list_guidelines_api_guidelines_get"];
+        put?: never;
+        /** Create Guideline */
+        post: operations["create_guideline_api_guidelines_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/guidelines/{guideline_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Guideline */
+        put: operations["update_guideline_api_guidelines__guideline_id__put"];
+        post?: never;
+        /** Delete Guideline */
+        delete: operations["delete_guideline_api_guidelines__guideline_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notes": {
         parameters: {
             query?: never;
@@ -1597,6 +1636,8 @@ export interface components {
             workouts?: components["schemas"]["WorkoutInput"][];
             /** Measurements */
             measurements?: components["schemas"]["Measurement"][];
+            /** Guidelines */
+            guidelines?: components["schemas"]["GuidelineInput"][];
             /** Recipes */
             recipes?: components["schemas"]["Recipe"][];
             /** Meals */
@@ -1987,6 +2028,51 @@ export interface components {
              * @enum {string}
              */
             scope: "personal" | "common";
+        };
+        /** Guideline */
+        Guideline: {
+            /** Title */
+            title: string;
+            /**
+             * Body
+             * @default
+             */
+            body: string;
+            /**
+             * Starts On
+             * Format: date
+             */
+            starts_on: string;
+            /** Ends On */
+            ends_on?: string | null;
+            /** Routine Ids */
+            routine_ids?: number[];
+            /** Id */
+            id: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "upcoming" | "current" | "past";
+        };
+        /** GuidelineInput */
+        GuidelineInput: {
+            /** Title */
+            title: string;
+            /**
+             * Body
+             * @default
+             */
+            body: string;
+            /**
+             * Starts On
+             * Format: date
+             */
+            starts_on: string;
+            /** Ends On */
+            ends_on?: string | null;
+            /** Routine Ids */
+            routine_ids?: number[];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -6455,6 +6541,123 @@ export interface operations {
             header?: never;
             path: {
                 goal_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_guidelines_api_guidelines_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Guideline"][];
+                };
+            };
+        };
+    };
+    create_guideline_api_guidelines_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuidelineInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Guideline"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_guideline_api_guidelines__guideline_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                guideline_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuidelineInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Guideline"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_guideline_api_guidelines__guideline_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                guideline_id: number;
             };
             cookie?: never;
         };

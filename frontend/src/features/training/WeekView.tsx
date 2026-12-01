@@ -26,6 +26,7 @@ import {
   type PlannedRoutine,
 } from './week'
 import { StartButton } from './GuidedWorkout'
+import { GuidelineNotes } from './GuidelineNotes'
 import { WorkoutForm } from './WorkoutForm'
 
 type Editing = { workout: Workout } | { routine: Routine; day: string } | null
@@ -45,6 +46,8 @@ export function WeekView({ onPlan, onStart }: Props) {
   const workouts = $api.useQuery('get', '/api/workouts', {
     params: { query: { start: monday, end: addDays(monday, 6) } },
   })
+  const guidelines = $api.useQuery('get', '/api/guidelines')
+  const current = guidelines.data?.filter((guideline) => guideline.state === 'current') ?? []
 
   return (
     <>
@@ -64,6 +67,12 @@ export function WeekView({ onPlan, onStart }: Props) {
           </Button>
         )}
       </div>
+
+      {current.length > 0 && (
+        <div className="mb-4">
+          <GuidelineNotes guidelines={current} label="Indicaciones vigentes" />
+        </div>
+      )}
 
       {routines.isPending || workouts.isPending ? (
         <Loading />

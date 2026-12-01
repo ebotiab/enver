@@ -5,6 +5,8 @@ import { today } from '../../lib/dates'
 import { Button } from '../../ui/Button'
 import { DeleteButton } from '../../ui/DeleteButton'
 import { FormActions, SelectField, TextAreaField, TextField } from '../../ui/Field'
+import { GuidelineNotes } from './GuidelineNotes'
+import { forRoutine } from './guidelines'
 import { STATUS_LABELS } from './labels'
 
 type Status = Workout['status']
@@ -38,6 +40,7 @@ export function WorkoutForm({
   onDone,
 }: Props) {
   const routines = $api.useQuery('get', '/api/routines')
+  const guidelines = $api.useQuery('get', '/api/guidelines')
   const [routineId, setRoutineId] = useState(String(workout?.routine_id ?? routine?.id ?? ''))
   const [title, setTitle] = useState(workout?.title ?? routine?.name ?? '')
   const [date, setDate] = useState(workout?.day ?? day ?? today())
@@ -52,6 +55,8 @@ export function WorkoutForm({
   const update = $api.useMutation('put', '/api/workouts/{workout_id}')
   const remove = $api.useMutation('delete', '/api/workouts/{workout_id}')
   const busy = create.isPending || update.isPending || remove.isPending
+  // Only those about this routine: a restriction on another one does not apply here.
+  const toKeepInMind = forRoutine(guidelines.data ?? [], routineId ? Number(routineId) : null, date)
 
   function chooseRoutine(id: string) {
     setRoutineId(id)
@@ -93,6 +98,7 @@ export function WorkoutForm({
           </option>
         ))}
       </SelectField>
+      <GuidelineNotes guidelines={toKeepInMind} label="Indicaciones para este entreno" />
       <TextField
         label="Qué has hecho"
         required

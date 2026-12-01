@@ -319,6 +319,157 @@ test.describe('the routines', () => {
   })
 })
 
+// A physio's advice about the knee routine, in force today, and one about training in general.
+const noJumps = {
+  id: 40,
+  title: 'Sin saltos',
+  body: 'Bici sí, carrera no.',
+  starts_on: '2026-11-20',
+  ends_on: '2026-12-18',
+  routine_ids: [knee.id],
+  state: 'current',
+}
+const water = {
+  id: 41,
+  title: 'Beber agua',
+  body: '',
+  starts_on: '2026-11-01',
+  ends_on: null,
+  routine_ids: [],
+  state: 'current',
+}
+const shoulder = {
+  id: 42,
+  title: 'Hombro con cuidado',
+  body: '',
+  starts_on: '2026-10-01',
+  ends_on: '2026-10-31',
+  routine_ids: [gym.id],
+  state: 'past',
+}
+
+test.describe('the guidelines', () => {
+  test('shows those in force in the week, and not the past ones', async ({ page }) => {
+    await mockApi(page, {
+      'GET /api/routines': [gym, knee],
+      'GET /api/guidelines': [noJumps, water, shoulder],
+    })
+    await page.goto('/deporte')
+    const pinned = page.getByRole('region', { name: 'Indicaciones vigentes' })
+    await expect(pinned).toContainText('Sin saltos')
+    await expect(pinned).toContainText('Bici sí, carrera no.')
+    await expect(pinned).toContainText('Beber agua')
+    await expect(pinned).not.toContainText('Hombro con cuidado')
+  })
+
+  test('shows a guideline when logging its routine, and not another one', async ({ page }) => {
+    await mockApi(page, {
+      'GET /api/routines': [gym, knee],
+      'GET /api/guidelines': [noJumps, water],
+    })
+    await page.goto('/deporte')
+    const kneeToday = page.getByRole('listitem').filter({ hasText: 'Rodilla' }).first()
+    await kneeToday.getByRole('button', { name: 'Registrar' }).click()
+    const form = page.getByRole('dialog', { name: 'Registrar entreno' })
+    const notes = form.getByRole('region', { name: 'Indicaciones para este entreno' })
+    await expect(notes).toContainText('Sin saltos')
+    // A general one is in the week, not here.
+    await expect(notes).not.toContainText('Beber agua')
+
+    // Another routine: nothing about the knee.
+    await form.getByLabel('Rutina').selectOption(String(gym.id))
+    await expect(form.getByRole('region', { name: 'Indicaciones para este entreno' })).toHaveCount(
+      0,
+    )
+    // The knee again, on a day after it ends: nothing either.
+    await form.getByLabel('Rutina').selectOption(String(knee.id))
+    await form.getByLabel('Día').fill('2026-12-19')
+    await expect(form.getByRole('region', { name: 'Indicaciones para este entreno' })).toHaveCount(
+      0,
+    )
+  })
+
+  test('lists those in force and the history, without medical claims', async ({ page }) => {
+    await mockApi(page, {
+      'GET /api/routines': [gym, knee],
+      'GET /api/guidelines': [noJumps, water, shoulder],
+    })
+    await page.goto('/deporte?v=indicaciones')
+    const section = (name: string) =>
+      page.locator('section', { has: page.getByRole('heading', { name }) })
+    const current = section('Vigentes')
+    await expect(current).toContainText('Sin saltos')
+    await expect(current).toContainText('Desde 20 nov hasta 18 dic. Para Rodilla.')
+    await expect(current).toContainText(
+      'Desde 1 nov, hasta nuevo aviso. Para todo el entrenamiento.',
+    )
+    const history = section('Historial')
+    await expect(history).toContainText('Hombro con cuidado')
+    await expect(history).not.toContainText('Sin saltos')
+    // It is a note to keep in view, never presented as a medical authorization or advice.
+    await expect(page.locator('main')).not.toContainText(/médic|autoriza|apto|diagn/i)
+  })
+
+  test('creates one for some routines, until further notice', async ({ page }) => {
+    const api = await mockApi(page, { 'GET /api/routines': [gym, knee] })
+    await page.goto('/deporte?v=indicaciones')
+    await page.getByRole('button', { name: 'Nueva indicación' }).click()
+    const form = page.getByRole('dialog', { name: 'Nueva indicación' })
+    await form.getByLabel('Título').fill('Sin saltos')
+    await form.getByLabel('Texto').fill('Bici sí.')
+    await form.getByLabel('Rodilla').check()
+    await expect(form.getByLabel('Hasta nuevo aviso')).toBeChecked()
+    await form.getByRole('button', { name: 'Crear indicación' }).click()
+    await expect(form).toBeHidden()
+    expect(api.sent('POST /api/guidelines')).toEqual([
+      {
+        title: 'Sin saltos',
+        body: 'Bici sí.',
+        starts_on: TODAY,
+        ends_on: null,
+        routine_ids: [knee.id],
+      },
+    ])
+  })
+
+  test('edits its end date and deletes it', async ({ page }) => {
+    const api = await mockApi(page, {
+      'GET /api/routines': [gym, knee],
+      'GET /api/guidelines': [water],
+    })
+    await page.goto('/deporte?v=indicaciones')
+    await page.getByRole('button', { name: 'Editar Beber agua' }).click()
+    let form = page.getByRole('dialog', { name: 'Editar indicación' })
+    await form.getByLabel('Hasta nuevo aviso').uncheck()
+    await form.getByLabel('Hasta', { exact: true }).fill('2026-12-31')
+    await form.getByLabel('Fuerza A').check()
+    await form.getByRole('button', { name: 'Guardar' }).click()
+    await expect(form).toBeHidden()
+    expect(api.sent('PUT /api/guidelines/41')).toEqual([
+      {
+        title: 'Beber agua',
+        body: '',
+        starts_on: '2026-11-01',
+        ends_on: '2026-12-31',
+        routine_ids: [gym.id],
+      },
+    ])
+
+    await page.getByRole('button', { name: 'Editar Beber agua' }).click()
+    form = page.getByRole('dialog', { name: 'Editar indicación' })
+    await form.getByRole('button', { name: 'Eliminar' }).click()
+    await form.getByRole('button', { name: 'Sí, eliminar' }).click()
+    await expect(form).toBeHidden()
+    expect(api.sent('DELETE /api/guidelines/41')).toHaveLength(1)
+  })
+
+  test('says what goes there when there are none', async ({ page }) => {
+    await mockApi(page)
+    await page.goto('/deporte?v=indicaciones')
+    await expect(page.getByText('Todavía no tienes indicaciones.')).toBeVisible()
+  })
+})
+
 test.describe('the body', () => {
   const measurements = [
     { day: '2026-10-05', weight_kg: 73.9, waist_cm: null, note: '' },
@@ -614,11 +765,12 @@ test.describe('on a small phone', () => {
     expect(overflow).toBe(0)
   })
 
-  for (const view of ['semana', 'registro', 'rutinas', 'cuerpo']) {
+  for (const view of ['semana', 'registro', 'rutinas', 'indicaciones', 'cuerpo']) {
     test(`fits 375 px without scrolling sideways (${view})`, async ({ page }) => {
       await mockApi(page, {
         'GET /api/routines': [gym, knee, run],
         'GET /api/workouts': [gymToday],
+        'GET /api/guidelines': [noJumps, water, shoulder],
         'GET /api/measurements': [
           { day: '2026-10-05', weight_kg: 73.9, waist_cm: null, note: '' },
           { day: TODAY, weight_kg: 73.1, waist_cm: 84, note: 'Después de las vacaciones' },
