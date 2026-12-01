@@ -6,7 +6,7 @@ import { Link } from 'react-router'
 
 import { $api, type Task, type Today, type Workout } from '../../api/client'
 import { accent } from '../../app/areas'
-import { useCurrency } from '../../app/session'
+import { useCurrency, useProfile } from '../../app/session'
 import { formatDayMonth, formatLongDay, today } from '../../lib/dates'
 import { formatMoney, formatNumber } from '../../lib/money'
 import { Button } from '../../ui/Button'
@@ -18,7 +18,7 @@ import { TaskForm } from '../agenda/TaskForm'
 import { STATUS_LABELS } from '../training/labels'
 import { WorkoutForm } from '../training/WorkoutForm'
 import { DayLine } from './DayLine'
-import { dayStops, stopsBehind } from './stops'
+import { dayStops, routineOn, stopsBehind } from './stops'
 
 /** The current time as `HH:MM`, refreshed every half minute. */
 function useClock(): string {
@@ -48,11 +48,12 @@ export function TodayPage() {
   const date = today()
   const now = useClock()
   const query = $api.useQuery('get', '/api/today', { params: { query: { date } } })
+  const routine = useProfile().data?.day_routine
 
   if (query.isPending) return <Loading />
   if (query.isError) return <LoadError retry={() => void query.refetch()} />
   const data = query.data
-  const stops = dayStops(data.events, data.meals)
+  const stops = dayStops(data.events, data.meals, routineOn(data.date, routine))
 
   return (
     <>

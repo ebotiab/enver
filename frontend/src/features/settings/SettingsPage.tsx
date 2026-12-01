@@ -28,6 +28,7 @@ export function SettingsPage() {
           <ProfileForm profile={profile.data} />
         )}
       </Section>
+      {profile.data && <DayRoutineForm profile={profile.data} />}
       {/* Keyed by the saved value: a save that fails and is refetched resets the switch. */}
       {profile.data && (
         <Modules key={String(profile.data.shared_expenses)} profile={profile.data} />
@@ -140,6 +141,62 @@ function ProfileForm({ profile }: { profile: Profile }) {
         </Button>
       </FormActions>
     </form>
+  )
+}
+
+const ROUTINE_FIELDS = [
+  { key: 'wake_up', label: 'Te levantas' },
+  { key: 'breakfast', label: 'Desayuno' },
+  { key: 'lunch', label: 'Comida' },
+  { key: 'snack', label: 'Merienda' },
+  { key: 'dinner', label: 'Cena' },
+  { key: 'bed', label: 'Te acuestas' },
+] as const satisfies readonly { key: keyof Profile['day_routine']; label: string }[]
+
+type Routine = Profile['day_routine']
+
+/** The hours of a working day: Hoy puts the meals at theirs from Monday to Friday. */
+function DayRoutineForm({ profile }: { profile: Profile }) {
+  const [hours, setHours] = useState(() =>
+    Object.fromEntries(
+      ROUTINE_FIELDS.map(({ key }) => [key, profile.day_routine[key]?.slice(0, 5) ?? '']),
+    ),
+  )
+  const save = useSaveProfile()
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    const day_routine = Object.fromEntries(
+      ROUTINE_FIELDS.map(({ key }) => [key, hours[key] || null]),
+    ) as Routine
+    save.mutate({ day_routine }, { onSuccess: () => toast('Rutina guardada.') })
+  }
+
+  return (
+    <Section title="Un día laborable">
+      <form onSubmit={submit} className="grid gap-4">
+        <p className="text-ink-soft">
+          Con tus horas de lunes a viernes, Hoy pone cada comida a su hora en la línea del día. Deja
+          en blanco lo que no quieras fijar.
+        </p>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {ROUTINE_FIELDS.map(({ key, label }) => (
+            <TextField
+              key={key}
+              label={label}
+              type="time"
+              value={hours[key]}
+              onChange={(event) => setHours({ ...hours, [key]: event.target.value })}
+            />
+          ))}
+        </div>
+        <FormActions>
+          <Button type="submit" disabled={save.isPending}>
+            Guardar rutina
+          </Button>
+        </FormActions>
+      </form>
+    </Section>
   )
 }
 

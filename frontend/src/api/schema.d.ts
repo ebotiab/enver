@@ -1655,6 +1655,27 @@ export interface components {
             text: string;
         };
         /**
+         * DayRoutine
+         * @description The hours of a working day, Monday to Friday. Local times; `null`, not set.
+         *
+         *     With a meal's hour set, Hoy places that meal at it on a working day; without, at a rough
+         *     hour as before.
+         */
+        DayRoutine: {
+            /** Wake Up */
+            wake_up?: string | null;
+            /** Breakfast */
+            breakfast?: string | null;
+            /** Lunch */
+            lunch?: string | null;
+            /** Snack */
+            snack?: string | null;
+            /** Dinner */
+            dinner?: string | null;
+            /** Bed */
+            bed?: string | null;
+        };
+        /**
          * Event
          * @description An event; in a list of days, one occurrence of it (which may be moved past the series'
          *     `repeat_until`).
@@ -2435,6 +2456,7 @@ export interface components {
              * @default false
              */
             shared_expenses: boolean;
+            day_routine: components["schemas"]["DayRoutine"];
             /** Email */
             email: string;
         };
@@ -2466,6 +2488,7 @@ export interface components {
              * @default false
              */
             shared_expenses: boolean;
+            day_routine?: components["schemas"]["DayRoutine"];
         };
         /** Recipe */
         Recipe: {

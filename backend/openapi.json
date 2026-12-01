@@ -6079,6 +6079,86 @@
         ],
         "title": "CsvFile"
       },
+      "DayRoutine": {
+        "properties": {
+          "wake_up": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wake Up"
+          },
+          "breakfast": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Breakfast"
+          },
+          "lunch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lunch"
+          },
+          "snack": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snack"
+          },
+          "dinner": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dinner"
+          },
+          "bed": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DayRoutine",
+        "description": "The hours of a working day, Monday to Friday. Local times; `null`, not set.\n\nWith a meal's hour set, Hoy places that meal at it on a working day; without, at a rough\nhour as before."
+      },
       "Event": {
         "properties": {
           "starts_on": {
@@ -8019,6 +8099,9 @@
             "title": "Shared Expenses",
             "default": false
           },
+          "day_routine": {
+            "$ref": "#/components/schemas/DayRoutine"
+          },
           "email": {
             "type": "string",
             "title": "Email"
@@ -8026,6 +8109,7 @@
         },
         "type": "object",
         "required": [
+          "day_routine",
           "email"
         ],
         "title": "Profile"
@@ -8092,6 +8176,9 @@
             "type": "boolean",
             "title": "Shared Expenses",
             "default": false
+          },
+          "day_routine": {
+            "$ref": "#/components/schemas/DayRoutine"
           }
         },
         "type": "object",

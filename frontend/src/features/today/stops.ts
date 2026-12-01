@@ -1,7 +1,7 @@
 // The day as a line of stops: the events at their time and the meals at theirs, in the order
 // they happen. Pure code; DayLine.tsx draws it.
-import type { Event, Meal } from '../../api/client'
-import { formatTime } from '../../lib/dates'
+import type { Event, Meal, Profile } from '../../api/client'
+import { formatTime, isoWeekday } from '../../lib/dates'
 import { eventKey } from '../agenda/days'
 import { mealName, SLOT_LABELS, type Slot } from '../meals/slots'
 
@@ -26,7 +26,22 @@ const MEAL_TIMES: Record<Slot, string> = {
   dinner: '21:00',
 }
 
-export function dayStops(events: Event[], meals: Meal[]): Stop[] {
+export type DayRoutine = Profile['day_routine']
+
+/** The routine of a working day counts Monday to Friday; other days the meals keep rough hours. */
+export function routineOn(day: string, routine: DayRoutine | undefined): DayRoutine | null {
+  return routine && isoWeekday(day) <= 5 ? routine : null
+}
+
+/**
+ * The stops of a day. With a routine (`routineOn`), a meal with its hour set sits at it and says
+ * the hour on its left and which meal it is under its name; the others keep a rough hour.
+ */
+export function dayStops(
+  events: Event[],
+  meals: Meal[],
+  routine: DayRoutine | null = null,
+): Stop[] {
   const stops: Stop[] = [
     ...events.map((event): Stop => {
       const time = event.start_time ? formatTime(event.start_time) : null
@@ -42,14 +57,21 @@ export function dayStops(events: Event[], meals: Meal[]): Stop[] {
     }),
     ...meals.map((meal): Stop => {
       const servings = meal.servings === 1 ? '' : `${meal.servings} raciones`
+      const set = routine?.[meal.slot]
+      const hour = set ? formatTime(set) : null
       return {
         key: `meal-${meal.id}`,
         area: 'meals',
-        time: MEAL_TIMES[meal.slot],
+        time: hour ?? MEAL_TIMES[meal.slot],
         until: null,
-        label: SLOT_LABELS[meal.slot],
+        label: hour ?? SLOT_LABELS[meal.slot],
         title: mealName(meal),
-        detail: [servings, meal.prepared ? 'ya preparado' : '', meal.note]
+        detail: [
+          hour ? SLOT_LABELS[meal.slot] : '',
+          servings,
+          meal.prepared ? 'ya preparado' : '',
+          meal.note,
+        ]
           .filter(Boolean)
           .join(', '),
       }

@@ -484,7 +484,7 @@ async def ensure_profile_readonly(
     row = await conn.fetchrow(
         """
         SELECT display_name, timezone, currency, height_cm, target_weight_kg, assistant_notes,
-               shared_expenses
+               shared_expenses, day_routine
         FROM profiles WHERE user_id = $1
         """,
         user_id,
@@ -545,7 +545,8 @@ async def import_user(
                 """
                 UPDATE profiles
                 SET display_name = $2, timezone = $3, currency = $4, height_cm = $5,
-                    target_weight_kg = $6, assistant_notes = $7, shared_expenses = $8
+                    target_weight_kg = $6, assistant_notes = $7, shared_expenses = $8,
+                    day_routine = $9
                 WHERE user_id = $1
                 """,
                 user_id,
@@ -556,6 +557,7 @@ async def import_user(
                 p.target_weight_kg,
                 p.assistant_notes,
                 p.shared_expenses,
+                p.day_routine.model_dump(mode="json"),
             )
         # One by one: a task that follows another needs that one's new id.
         task_ids: list[int] = []

@@ -580,6 +580,13 @@ def demo_backup(today: dt.date | None = None) -> Backup:
                     "Cocino para dos, de lunes a viernes. A mediodía, platos de cuchara."
                     " Sin marisco. Entreno por la tarde."
                 ),
+                "day_routine": {
+                    "wake_up": "07:00",
+                    "breakfast": "07:30",
+                    "lunch": "14:30",
+                    "dinner": "21:15",
+                    "bed": "23:30",
+                },
             },
             "tasks": tasks,
             "events": events,
