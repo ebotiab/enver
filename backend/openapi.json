@@ -635,7 +635,7 @@
           "agenda"
         ],
         "summary": "List Events",
-        "description": "The events with a day in the range; a repeating one once per occurrence.",
+        "description": "The events with a day in the range; a repeating one once per occurrence.\n\nThe range goes forward and spans at most two years: wider, ask in parts.",
         "operationId": "list_events_api_events_get",
         "security": [
           {
@@ -6186,7 +6186,7 @@
           "id"
         ],
         "title": "Event",
-        "description": "An event; in a list of days, one occurrence of it.\n\nAn occurrence of a repeating event carries the series' `id` and words, its own days and\ntimes, and `occurs_on`: the day it falls on in the series, which names it to move or cancel\nit (`/api/events/{id}/occurrences/{occurs_on}`), even once moved. `null` for a single event\nand for the series itself (`GET /api/events/{id}`)."
+        "description": "An event; in a list of days, one occurrence of it (which may be moved past the series'\n`repeat_until`).\n\nAn occurrence of a repeating event carries the series' `id` and words, its own days and\ntimes, and `occurs_on`: the day it falls on in the series, which names it to move or cancel\nit (`/api/events/{id}/occurrences/{occurs_on}`), even once moved. `null` for a single event\nand for the series itself (`GET /api/events/{id}`)."
       },
       "EventChangeRecord": {
         "properties": {

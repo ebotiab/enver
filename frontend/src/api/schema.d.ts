@@ -246,6 +246,8 @@ export interface paths {
         /**
          * List Events
          * @description The events with a day in the range; a repeating one once per occurrence.
+         *
+         *     The range goes forward and spans at most two years: wider, ask in parts.
          */
         get: operations["list_events_api_events_get"];
         put?: never;
@@ -1654,7 +1656,8 @@ export interface components {
         };
         /**
          * Event
-         * @description An event; in a list of days, one occurrence of it.
+         * @description An event; in a list of days, one occurrence of it (which may be moved past the series'
+         *     `repeat_until`).
          *
          *     An occurrence of a repeating event carries the series' `id` and words, its own days and
          *     times, and `occurs_on`: the day it falls on in the series, which names it to move or cancel

@@ -71,9 +71,17 @@ def occurrences(
     """
     days = []
     end = last if until is None else min(last, until)
-    n = _first_index(start, repeat, first - dt.timedelta(days=span))
-    while (day := _nth(start, repeat, n)) <= end:
-        if day + dt.timedelta(days=span) >= first:
+    # The earliest day an occurrence can start and still reach `first`.
+    earliest = first - dt.timedelta(days=span)
+    n = _first_index(start, repeat, earliest)
+    while True:
+        try:
+            day = _nth(start, repeat, n)
+        except OverflowError, ValueError:  # past the last day a date can hold
+            break
+        if day > end:
+            break
+        if day >= earliest:
             days.append(day)
         n += 1
     return days

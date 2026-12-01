@@ -308,3 +308,14 @@ async def test_an_occurrence_is_changed_only_once_in_a_document(api: Api) -> Non
     event = {"title": "Fisio", "starts_on": "2026-03-23", "repeat": "weekly"}
     twice = {"events": [{**event, "changes": [change, change]}]}
     assert (await api.ada.post("/api/import", json=twice)).status_code == 422
+
+
+async def test_a_moved_occurrence_in_a_document_is_checked_like_one_moved_by_hand(api: Api) -> None:
+    event = {"title": "Fisio", "starts_on": "2026-03-23", "repeat": "weekly"}
+    for change in (
+        {"occurs_on": "2026-03-30", "starts_on": "2026-03-31", "end_time": "10:00"},
+        {"occurs_on": "2026-03-30", "starts_on": "2026-04-02", "ends_on": "2026-04-01"},
+        {"occurs_on": "2026-03-30"},
+    ):
+        document = {"events": [{**event, "changes": [change]}]}
+        assert (await api.ada.post("/api/import", json=document)).status_code == 422, change

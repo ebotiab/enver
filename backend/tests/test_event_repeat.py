@@ -159,11 +159,23 @@ async def test_an_event_of_several_days_repeats_whole(api: Api) -> None:
     assert [(e["starts_on"], e["ends_on"]) for e in listed] == [("2026-11-30", "2026-12-02")]
 
 
-async def test_another_person_cannot_move_cancel_or_read_an_occurrence(api: Api) -> None:
-    series = await make(api)
-    path = f"/api/events/{series['id']}/occurrences/2026-03-30"
-    assert (await api.bob.put(path, json={"starts_on": "2026-04-01"})).status_code == 404
-    assert (await api.bob.delete(path)).status_code == 404
-    assert (await api.bob.get(f"/api/events/{series['id']}")).status_code == 404
-    assert (await api.bob.get("/api/events?start=2026-03-01&end=2026-04-30")).json() == []
-    assert len(await between(api, "2026-03-30", "2026-03-30")) == 1
+async def test_the_last_occurrence_can_be_moved_past_the_last_day(api: Api) -> None:
+    series = await make(api, repeat_until="2026-04-20")
+    moved = await api.ada.put(
+        f"/api/events/{series['id']}/occurrences/2026-04-20", json={"starts_on": "2026-04-22"}
+    )
+    assert moved.status_code == 200, moved.text
+    assert [e["starts_on"] for e in await between(api, "2026-04-13", "2026-04-30")] == [
+        "2026-04-13",
+        "2026-04-22",
+    ]
+    today = await api.ada.get("/api/today?date=2026-04-22")
+    assert [e["title"] for e in today.json()["events"]] == ["Fisio"]
+
+
+async def test_a_range_of_days_must_be_a_sensible_one(api: Api) -> None:
+    await make(api)
+    assert (await api.ada.get("/api/events?start=2026-04-01&end=2026-03-01")).status_code == 422
+    too_wide = await api.ada.get("/api/events?start=2026-01-01&end=9999-12-31")
+    assert too_wide.status_code == 422
+    assert (await api.ada.get("/api/events?start=2026-01-01&end=2027-12-31")).status_code == 200

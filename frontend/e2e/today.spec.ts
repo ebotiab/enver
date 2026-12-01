@@ -188,3 +188,21 @@ test('reports the time zone once, when the profile has none', async ({ page }) =
   await expect.poll(() => api.sent('PUT /api/profile')).toHaveLength(1)
   expect(api.sent('PUT /api/profile')[0]).toMatchObject({ timezone: 'Europe/Madrid' })
 })
+
+test('shows the occurrence of a repeating event that falls today', async ({ page }) => {
+  const physio = {
+    ...event,
+    id: 7,
+    title: 'Fisio',
+    start_time: '18:30:00',
+    end_time: '19:15:00',
+    location: 'Clínica Norte',
+    repeat: 'weekly',
+    repeat_until: null,
+    occurs_on: TODAY,
+  }
+  await mockApi(page, { 'GET /api/today': { ...emptyToday, events: [physio] } })
+  await page.goto('/')
+  await expect(page.getByText('Fisio')).toBeVisible()
+  await expect(page.getByText('18:30', { exact: false }).first()).toBeVisible()
+})

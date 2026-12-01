@@ -76,3 +76,15 @@ def test_it_knows_which_days_belong_to_a_series() -> None:
     assert not is_occurrence(d("2027-01-31"), "monthly", None, d("2027-02-27"))
     assert not is_occurrence(d("2026-03-23"), "weekly", d("2026-03-29"), d("2026-03-30"))
     assert not is_occurrence(d("2026-03-23"), "weekly", None, d("2026-03-16"))
+
+
+def test_a_series_near_the_end_of_the_calendar_just_stops() -> None:
+    last = dt.date.max
+    assert occurrences(d("9999-12-01"), "weekly", None, d("9999-12-01"), last) == [
+        d("9999-12-01"),
+        d("9999-12-08"),
+        d("9999-12-15"),
+        d("9999-12-22"),
+        d("9999-12-29"),
+    ]
+    assert occurrences(d("9998-03-01"), "yearly", None, d("9999-01-01"), last) == [d("9999-03-01")]

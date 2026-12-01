@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from ..auth.deps import CurrentUser
 from ..recurrence import Repeat
 from ..shopping import name_key
-from .agenda import EventInput
+from .agenda import EventInput, When
 from .common import fetch_id, first_day
 from .deps import ConnectionDep
 from .finance import AccountInput, Category, TransactionInput, Valuation
@@ -74,8 +74,14 @@ class EventChangeRecord(BaseModel):
             self.starts_on = self.ends_on = self.start_time = self.end_time = None
         elif self.starts_on is None:
             raise ValueError("A moved occurrence needs its new day.")
-        elif self.ends_on is not None and self.ends_on < self.starts_on:
-            raise ValueError("An occurrence cannot end before it starts.")
+        else:
+            # The same rules as an occurrence moved through the API.
+            When(
+                starts_on=self.starts_on,
+                ends_on=self.ends_on,
+                start_time=self.start_time,
+                end_time=self.end_time,
+            )
         return self
 
 

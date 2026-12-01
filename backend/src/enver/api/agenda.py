@@ -4,7 +4,7 @@ import datetime as dt
 from typing import Annotated, Literal, Self
 
 import asyncpg
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field, model_validator
 
 from ..auth.deps import CurrentUser
@@ -223,7 +223,7 @@ class When(BaseModel):
         return self
 
 
-class EventInput(When):
+class EventFields(When):
     title: str = Field(min_length=1, max_length=200)
     location: str = Field(default="", max_length=300)
     notes: str = Field(default="", max_length=4000)
@@ -233,6 +233,8 @@ class EventInput(When):
     #: The last day an occurrence may start; omit to repeat forever.
     repeat_until: dt.date | None = None
 
+
+class EventInput(EventFields):
     @model_validator(mode="after")
     def _repeat_until(self) -> Self:
         if self.repeat_until is not None:
@@ -243,8 +245,9 @@ class EventInput(When):
         return self
 
 
-class Event(EventInput):
-    """An event; in a list of days, one occurrence of it.
+class Event(EventFields):
+    """An event; in a list of days, one occurrence of it (which may be moved past the series'
+    `repeat_until`).
 
     An occurrence of a repeating event carries the series' `id` and words, its own days and
     times, and `occurs_on`: the day it falls on in the series, which names it to move or cancel
@@ -254,6 +257,10 @@ class Event(EventInput):
 
     id: int
     occurs_on: dt.date | None = None
+
+
+#: The widest range of days the list of events answers: two years.
+MAX_RANGE_DAYS = 730
 
 
 def _span(event: asyncpg.Record) -> int:
@@ -371,7 +378,15 @@ async def list_events(
     start: Annotated[dt.date, Query(description="First day, inclusive.")],
     end: Annotated[dt.date, Query(description="Last day, inclusive.")],
 ) -> list[Event]:
-    """The events with a day in the range; a repeating one once per occurrence."""
+    """The events with a day in the range; a repeating one once per occurrence.
+
+    The range goes forward and spans at most two years: wider, ask in parts.
+    """
+    if end < start or (end - start).days > MAX_RANGE_DAYS:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"The range must go forward and span at most {MAX_RANGE_DAYS + 1} days.",
+        )
     return await events_between(conn, user.id, start, end)
 
 
@@ -467,6 +482,7 @@ async def move_occurrence(
     """Move one occurrence of a repeating event (named by the day it falls on in the series) to
     other days or times. The others do not change; moving it again replaces the move."""
     series = await _series_with_day(conn, user.id, event_id, day)
+    moved = _occurrence(series, day, when)
     await conn.execute(
         """
         INSERT INTO event_exceptions
@@ -482,7 +498,7 @@ async def move_occurrence(
         when.start_time,
         when.end_time,
     )
-    return _occurrence(series, day, when)
+    return moved
 
 
 @router.delete("/events/{event_id}/occurrences/{day}", status_code=status.HTTP_204_NO_CONTENT)
