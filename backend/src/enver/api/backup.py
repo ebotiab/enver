@@ -2,10 +2,10 @@
 
 The code holds no personal data, so this document is how a person's data moves: a backup, a
 change of server, the demo data (`demo.py`) or a migration from another app. The format is the
-`Backup` model below; inside it, workouts, guidelines, meals, transactions, fixed expenses and
-savings goals (and the meals of menu templates)
-point to their routine, recipe, category or account by the `id` those carry in the same document
-(ids are remapped on import).
+`Backup` model below; inside it, workouts (each with the sets done in it), guidelines, meals,
+transactions, fixed expenses and savings goals (and the meals of menu templates) point to their
+routine, recipe, category or account by the `id` those carry in the same document (ids are
+remapped on import).
 """
 
 import datetime as dt
@@ -31,7 +31,7 @@ from .menus import Weekday, template_name
 from .notes import NoteInput
 from .plan import FixedExpenseInput, PlannedIncomeInput
 from .profile import ProfileInput, ensure_profile
-from .training import Measurement, Routine, WorkoutInput
+from .training import Measurement, Routine, WorkoutInput, replace_sets
 
 router = APIRouter(tags=["backup"])
 
@@ -321,8 +321,17 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
         )
         workouts = await conn.fetch(
             """
-            SELECT routine_id, day, title, status, minutes, effort, pain, notes
-            FROM workouts WHERE user_id = $1 ORDER BY day, id
+            SELECT w.routine_id, w.day, w.title, w.status, w.minutes, w.effort, w.pain, w.notes,
+                   COALESCE(
+                       jsonb_agg(jsonb_build_object(
+                           'exercise', s.exercise, 'reps', s.reps, 'load_kg', s.load_kg
+                       ) ORDER BY s.position, s.id) FILTER (WHERE s.id IS NOT NULL),
+                       '[]'::jsonb
+                   ) AS sets
+            FROM workouts w
+            LEFT JOIN workout_sets s ON s.workout_id = w.id
+            WHERE w.user_id = $1
+            GROUP BY w.id ORDER BY w.day, w.id
             """,
             user_id,
         )
@@ -700,26 +709,25 @@ async def import_user(
                     for position, e in enumerate(routine.exercises)
                 ],
             )
-        await conn.executemany(
-            """
-            INSERT INTO workouts (user_id, routine_id, day, title, status, minutes, effort, pain, notes)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-            """,
-            [
-                (
-                    user_id,
-                    routine_ids.get(w.routine_id) if w.routine_id is not None else None,
-                    w.day,
-                    w.title,
-                    w.status,
-                    w.minutes,
-                    w.effort,
-                    w.pain,
-                    w.notes,
-                )
-                for w in backup.workouts
-            ],
-        )
+        for w in backup.workouts:
+            workout_id = await fetch_id(
+                conn,
+                """
+                INSERT INTO workouts (user_id, routine_id, day, title, status, minutes, effort, pain, notes)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                RETURNING id
+                """,
+                user_id,
+                routine_ids.get(w.routine_id) if w.routine_id is not None else None,
+                w.day,
+                w.title,
+                w.status,
+                w.minutes,
+                w.effort,
+                w.pain,
+                w.notes,
+            )
+            await replace_sets(conn, workout_id, w.sets)
         await conn.executemany(
             """
             INSERT INTO body_measurements (user_id, day, weight_kg, waist_cm, note)

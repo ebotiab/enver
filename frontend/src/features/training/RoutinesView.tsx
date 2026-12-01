@@ -2,10 +2,12 @@
 import { ChevronDown, Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
 
-import { $api, type Routine } from '../../api/client'
+import { $api, type ExerciseProgress, type Routine } from '../../api/client'
 import { Button, IconButton } from '../../ui/Button'
+import { LineChart } from '../../ui/LineChart'
 import { Empty, LoadError, Loading, Panel } from '../../ui/Page'
 import { Sheet } from '../../ui/Sheet'
+import { formatKg, lastSessionLabel, loadPoints } from './progress'
 import { exerciseDetail, nextPosition, weekdaysLabel } from './routine'
 import { StartButton } from './GuidedWorkout'
 import { RoutineForm } from './RoutineForm'
@@ -73,6 +75,14 @@ function RoutineRow({
   onStart: (routine: Routine) => void
 }) {
   const exercises = routine.exercises ?? []
+  // How each exercise has gone is only asked for once the routine is opened.
+  const [open, setOpen] = useState(false)
+  const progress = $api.useQuery(
+    'get',
+    '/api/routines/{routine_id}/progress',
+    { params: { path: { routine_id: routine.id } } },
+    { enabled: open && exercises.length > 0 },
+  )
   const facts = [weekdaysLabel(routine.weekdays)]
   if (routine.target_minutes) facts.push(`${routine.target_minutes} min`)
 
@@ -80,7 +90,7 @@ function RoutineRow({
     // The edit button sits beside the summary, not inside it: a button inside a summary would
     // also open and close the row.
     <div className="relative">
-      <details className="group">
+      <details className="group" onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary className="flex min-h-14 list-none items-center gap-2 py-3 pr-14 pl-4 [&::-webkit-details-marker]:hidden">
           <ChevronDown
             className="size-5 shrink-0 text-ink-faint transition-transform group-open:rotate-180"
@@ -104,7 +114,7 @@ function RoutineRow({
           {exercises.length === 0 ? (
             <p className="text-ink-soft">Sin ejercicios todavía.</p>
           ) : (
-            <ol className="grid gap-2" aria-label={`Ejercicios de ${routine.name}`}>
+            <ol className="grid grid-cols-1 gap-2" aria-label={`Ejercicios de ${routine.name}`}>
               {exercises.map((exercise, index) => {
                 const detail = exerciseDetail(exercise)
                 return (
@@ -115,6 +125,7 @@ function RoutineRow({
                     {exercise.notes && (
                       <span className="block text-sm text-ink-soft">{exercise.notes}</span>
                     )}
+                    <ExerciseHistory name={exercise.name} progress={progress.data?.[index]} />
                   </li>
                 )
               })}
@@ -130,6 +141,25 @@ function RoutineRow({
       >
         <Pencil className="size-5" aria-hidden />
       </IconButton>
+    </div>
+  )
+}
+
+/** The last session of an exercise and how its load moved; nothing without history. */
+function ExerciseHistory({ name, progress }: { name: string; progress?: ExerciseProgress }) {
+  if (!progress?.last) return null
+  return (
+    <div className="mt-1">
+      <span className="block text-sm">{lastSessionLabel(progress.last)}</span>
+      {progress.history.length > 1 && (
+        <div className="mt-2 max-w-md">
+          <LineChart
+            points={loadPoints(progress.history)}
+            label={`Carga de ${name}`}
+            format={formatKg}
+          />
+        </div>
+      )}
     </div>
   )
 }

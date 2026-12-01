@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vitest'
+
+import {
+  exercisesOf,
+  firstNumber,
+  lastSessionLabel,
+  loadPoints,
+  setsSummary,
+  startingExercises,
+  startingSets,
+  toSets,
+} from './progress'
+
+const press = {
+  name: 'Press banca',
+  sets: 3,
+  reps: '8-10',
+  load: '40 kg',
+  rest_seconds: 90,
+  notes: '',
+}
+
+describe('firstNumber', () => {
+  it('reads the first number of a free text', () => {
+    expect(firstNumber('8-10')).toBe(8)
+    expect(firstNumber('22,5 kg')).toBe(22.5)
+    expect(firstNumber('40 kg')).toBe(40)
+    expect(firstNumber('al fallo')).toBeNull()
+    expect(firstNumber('')).toBeNull()
+  })
+})
+
+describe('startingSets', () => {
+  it('starts from the plan when there is no history', () => {
+    expect(startingSets(press, null)).toEqual([
+      { reps: '8', load: '40' },
+      { reps: '8', load: '40' },
+      { reps: '8', load: '40' },
+    ])
+  })
+
+  it('suggests the load of the last session, never a higher one', () => {
+    const last = {
+      day: '2026-11-27',
+      sets: [
+        { reps: 10, load_kg: 37.5 },
+        { reps: 9, load_kg: 35 },
+      ],
+    }
+    // The plan says 40 kg; the last session moved less, and that is what is offered.
+    const sets = startingSets(press, last)
+    expect(sets).toEqual([
+      { reps: '8', load: '37.5' },
+      { reps: '8', load: '35' },
+      { reps: '8', load: '35' },
+    ])
+    const heaviest = Math.max(...last.sets.map((set) => set.load_kg))
+    expect(Math.max(...sets.map((set) => Number(set.load)))).toBeLessThanOrEqual(heaviest)
+  })
+
+  it('leaves the load empty when the last session had none', () => {
+    const last = { day: '2026-11-27', sets: [{ reps: 12, load_kg: null }] }
+    expect(startingSets({ ...press, sets: 1 }, last)).toEqual([{ reps: '8', load: '' }])
+  })
+
+  it('takes the reps and the count from the last session when the plan has none', () => {
+    const plank = { name: 'Plancha', sets: null, reps: '', load: '', rest_seconds: null, notes: '' }
+    const last = {
+      day: '2026-11-27',
+      sets: [
+        { reps: 1, load_kg: null },
+        { reps: 1, load_kg: null },
+      ],
+    }
+    expect(startingSets(plank, last)).toEqual([
+      { reps: '1', load: '' },
+      { reps: '1', load: '' },
+    ])
+    expect(startingSets(plank, null)).toEqual([{ reps: '', load: '' }])
+  })
+})
+
+describe('startingExercises', () => {
+  it('pairs each exercise with its own progress, by position', () => {
+    const row = { ...press, name: 'Remo', sets: 1, reps: '12', load: '' }
+    const progress = [
+      { exercise: 'Press banca', last: null, history: [] },
+      {
+        exercise: 'Remo',
+        last: { day: '2026-11-27', sets: [{ reps: 12, load_kg: 30 }] },
+        history: [],
+      },
+    ]
+    expect(startingExercises([press, row], progress)).toEqual([
+      { exercise: 'Press banca', sets: startingSets(press, null) },
+      { exercise: 'Remo', sets: [{ reps: '12', load: '30' }] },
+    ])
+  })
+})
+
+describe('the sets of a workout', () => {
+  const sets = [
+    { exercise: 'Press banca', reps: 10, load_kg: 40 },
+    { exercise: 'Press banca', reps: 8, load_kg: 42.5 },
+    { exercise: 'Plancha', reps: null, load_kg: null },
+  ]
+
+  it('groups them by exercise and back, unchanged', () => {
+    const groups = exercisesOf(sets)
+    expect(groups).toEqual([
+      {
+        exercise: 'Press banca',
+        sets: [
+          { reps: '10', load: '40' },
+          { reps: '8', load: '42.5' },
+        ],
+      },
+      { exercise: 'Plancha', sets: [{ reps: '', load: '' }] },
+    ])
+    expect(toSets(groups)).toEqual(sets)
+  })
+
+  it('takes a decimal comma', () => {
+    expect(toSets([{ exercise: 'Remo', sets: [{ reps: ' 10 ', load: '22,5' }] }])).toEqual([
+      { exercise: 'Remo', reps: 10, load_kg: 22.5 },
+    ])
+  })
+})
+
+describe('setsSummary', () => {
+  it('counts repeated sets once', () => {
+    const same = { reps: 10, load_kg: 40 }
+    expect(setsSummary([same, same, same, same])).toBe('4 × 10 reps con 40 kg')
+    expect(
+      setsSummary([
+        { reps: 10, load_kg: 42.5 },
+        { reps: 8, load_kg: 40 },
+        { reps: 8, load_kg: 40 },
+      ]),
+    ).toBe('10 reps con 42,5 kg, 2 × 8 reps con 40 kg')
+  })
+
+  it('says what there is when reps or load are missing', () => {
+    expect(setsSummary([{ reps: 1, load_kg: null }])).toBe('1 rep')
+    expect(setsSummary([{ reps: null, load_kg: 16 }])).toBe('16 kg')
+    expect(
+      setsSummary([
+        { reps: null, load_kg: null },
+        { reps: null, load_kg: null },
+      ]),
+    ).toBe('2 series')
+  })
+
+  it('names the day of the last session', () => {
+    const last = { day: '2026-11-27', sets: [{ reps: 10, load_kg: 40 }] }
+    expect(lastSessionLabel(last, '2026-11-30')).toBe('Última vez, 27 nov: 10 reps con 40 kg')
+  })
+
+  it('draws one point per session', () => {
+    const history = [
+      { day: '2026-11-20', load_kg: 37.5 },
+      { day: '2026-11-27', load_kg: 40 },
+    ]
+    expect(loadPoints(history, '2026-11-30')).toEqual([
+      { label: '20 nov', value: 37.5 },
+      { label: '27 nov', value: 40 },
+    ])
+  })
+})

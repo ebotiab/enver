@@ -5,9 +5,10 @@ from typing import Annotated, Literal
 
 import asyncpg
 from fastapi import APIRouter, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from ..auth.deps import CurrentUser
+from ..progress import SetDone, exercise_key, load_history, sessions_by_exercise
 from .common import RowId, fetch_id, not_found
 from .deps import ConnectionDep
 
@@ -163,6 +164,16 @@ async def delete_routine(routine_id: RowId, user: CurrentUser, conn: ConnectionD
 # Workouts ------------------------------------------------------------------------------------
 
 
+class WorkoutSet(BaseModel):
+    """One set done: of which exercise (by its name), how many reps and with how much load."""
+
+    exercise: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    #: Null: not counted (a hold, a set by time).
+    reps: int | None = Field(default=None, ge=0, le=1000)
+    #: Null: no load (body weight, a band).
+    load_kg: float | None = Field(default=None, ge=0, lt=10_000)
+
+
 class WorkoutInput(BaseModel):
     #: The routine it followed, if any. Each routine is logged on its own.
     routine_id: int | None = None
@@ -175,6 +186,9 @@ class WorkoutInput(BaseModel):
     #: Pain during or after, 0 (none) to 10.
     pain: int | None = Field(default=None, ge=0, le=10)
     notes: str = Field(default="", max_length=4000)
+    #: The sets done, in order, by exercise. Optional: a workout can be logged without them. Like
+    #: the rest of the workout, they are replaced whole: send them back when changing it.
+    sets: list[WorkoutSet] = Field(default_factory=list, max_length=300)
 
 
 class Workout(WorkoutInput):
@@ -195,7 +209,34 @@ async def workouts_between(
         start,
         end,
     )
-    return [Workout(**dict(row)) for row in rows]
+    sets = await conn.fetch(
+        """
+        SELECT s.workout_id, s.exercise, s.reps, s.load_kg::float8 AS load_kg
+        FROM workout_sets s
+        JOIN workouts w ON w.id = s.workout_id
+        WHERE w.user_id = $1 AND w.day BETWEEN $2 AND $3
+        ORDER BY s.workout_id, s.position, s.id
+        """,
+        user_id,
+        start,
+        end,
+    )
+    by_workout: dict[int, list[WorkoutSet]] = {}
+    for row in sets:
+        fields = dict(row)
+        by_workout.setdefault(fields.pop("workout_id"), []).append(WorkoutSet(**fields))
+    return [Workout(**dict(row), sets=by_workout.get(row["id"], [])) for row in rows]
+
+
+async def replace_sets(conn: asyncpg.Connection, workout_id: int, sets: list[WorkoutSet]) -> None:
+    await conn.execute("DELETE FROM workout_sets WHERE workout_id = $1", workout_id)
+    await conn.executemany(
+        """
+        INSERT INTO workout_sets (workout_id, position, exercise, reps, load_kg)
+        VALUES ($1, $2, $3, $4, $5)
+        """,
+        [(workout_id, position, s.exercise, s.reps, s.load_kg) for position, s in enumerate(sets)],
+    )
 
 
 async def _check_routine(conn: asyncpg.Connection, user_id: int, routine_id: int | None) -> None:
@@ -222,23 +263,25 @@ async def list_workouts(
 @router.post("/workouts", status_code=status.HTTP_201_CREATED)
 async def create_workout(workout: WorkoutInput, user: CurrentUser, conn: ConnectionDep) -> Workout:
     await _check_routine(conn, user.id, workout.routine_id)
-    workout_id = await fetch_id(
-        conn,
-        """
-        INSERT INTO workouts (user_id, routine_id, day, title, status, minutes, effort, pain, notes)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-        RETURNING id
-        """,
-        user.id,
-        workout.routine_id,
-        workout.day,
-        workout.title.strip(),
-        workout.status,
-        workout.minutes,
-        workout.effort,
-        workout.pain,
-        workout.notes,
-    )
+    async with conn.transaction():
+        workout_id = await fetch_id(
+            conn,
+            """
+            INSERT INTO workouts (user_id, routine_id, day, title, status, minutes, effort, pain, notes)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            RETURNING id
+            """,
+            user.id,
+            workout.routine_id,
+            workout.day,
+            workout.title.strip(),
+            workout.status,
+            workout.minutes,
+            workout.effort,
+            workout.pain,
+            workout.notes,
+        )
+        await replace_sets(conn, workout_id, workout.sets)
     return Workout(id=workout_id, **workout.model_dump())
 
 
@@ -246,38 +289,122 @@ async def create_workout(workout: WorkoutInput, user: CurrentUser, conn: Connect
 async def update_workout(
     workout_id: RowId, workout: WorkoutInput, user: CurrentUser, conn: ConnectionDep
 ) -> Workout:
+    """Replace a workout and its sets."""
     await _check_routine(conn, user.id, workout.routine_id)
-    updated = await conn.fetchval(
-        """
-        UPDATE workouts
-        SET routine_id = $3, day = $4, title = $5, status = $6, minutes = $7, effort = $8,
-            pain = $9, notes = $10
-        WHERE id = $1 AND user_id = $2
-        RETURNING id
-        """,
-        workout_id,
-        user.id,
-        workout.routine_id,
-        workout.day,
-        workout.title.strip(),
-        workout.status,
-        workout.minutes,
-        workout.effort,
-        workout.pain,
-        workout.notes,
-    )
-    if updated is None:
-        raise not_found("Workout")
+    async with conn.transaction():
+        updated = await conn.fetchval(
+            """
+            UPDATE workouts
+            SET routine_id = $3, day = $4, title = $5, status = $6, minutes = $7, effort = $8,
+                pain = $9, notes = $10
+            WHERE id = $1 AND user_id = $2
+            RETURNING id
+            """,
+            workout_id,
+            user.id,
+            workout.routine_id,
+            workout.day,
+            workout.title.strip(),
+            workout.status,
+            workout.minutes,
+            workout.effort,
+            workout.pain,
+            workout.notes,
+        )
+        if updated is None:
+            raise not_found("Workout")
+        await replace_sets(conn, workout_id, workout.sets)
     return Workout(id=workout_id, **workout.model_dump())
 
 
 @router.delete("/workouts/{workout_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_workout(workout_id: RowId, user: CurrentUser, conn: ConnectionDep) -> None:
+    """Delete a workout and the sets done in it."""
     deleted = await conn.fetchval(
         "DELETE FROM workouts WHERE id = $1 AND user_id = $2 RETURNING id", workout_id, user.id
     )
     if deleted is None:
         raise not_found("Workout")
+
+
+# Progress per exercise -----------------------------------------------------------------------
+
+
+class SetSummary(BaseModel):
+    reps: int | None
+    load_kg: float | None
+
+
+class LastSession(BaseModel):
+    day: dt.date
+    #: Its sets of this exercise, in order.
+    sets: list[SetSummary]
+
+
+class LoadPoint(BaseModel):
+    day: dt.date
+    #: The heaviest set of the session.
+    load_kg: float
+
+
+class ExerciseProgress(BaseModel):
+    #: The exercise's name in the routine.
+    exercise: str
+    #: The most recent workout with sets of this exercise; null if there is none.
+    last: LastSession | None
+    #: One point per session with a load, oldest first; empty without history.
+    history: list[LoadPoint]
+
+
+@router.get("/routines/{routine_id}/progress")
+async def routine_progress(
+    routine_id: RowId, user: CurrentUser, conn: ConnectionDep
+) -> list[ExerciseProgress]:
+    """How each exercise of the routine has gone, in the routine's order.
+
+    An exercise is followed by its name (ignoring case and spaces) in every workout, whichever
+    routine it was logged with. This only reports what was done: it suggests no higher load.
+    """
+    owned = await conn.fetchval(
+        "SELECT id FROM routines WHERE id = $1 AND user_id = $2 AND archived_at IS NULL",
+        routine_id,
+        user.id,
+    )
+    if owned is None:
+        raise not_found("Routine")
+    names = await conn.fetch(
+        "SELECT name FROM routine_exercises WHERE routine_id = $1 ORDER BY position, id",
+        routine_id,
+    )
+    # Filtered by name here, not in SQL: PostgreSQL's lower case depends on the server's locale.
+    rows = await conn.fetch(
+        """
+        SELECT w.id AS workout_id, w.day, s.exercise, s.reps, s.load_kg::float8 AS load_kg
+        FROM workout_sets s
+        JOIN workouts w ON w.id = s.workout_id
+        WHERE w.user_id = $1
+        ORDER BY w.day, w.id, s.position, s.id
+        """,
+        user.id,
+    )
+    sessions = sessions_by_exercise(SetDone(**dict(row)) for row in rows)
+    progress: list[ExerciseProgress] = []
+    for row in names:
+        done = sessions.get(exercise_key(row["name"]), [])
+        last = done[-1] if done else None
+        progress.append(
+            ExerciseProgress(
+                exercise=row["name"],
+                last=None
+                if last is None
+                else LastSession(
+                    day=last.day,
+                    sets=[SetSummary(reps=reps, load_kg=load) for reps, load in last.sets],
+                ),
+                history=[LoadPoint(day=day, load_kg=load) for day, load in load_history(done)],
+            )
+        )
+    return progress
 
 
 # Body measurements ---------------------------------------------------------------------------

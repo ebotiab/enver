@@ -57,6 +57,7 @@ const gymToday = {
   effort: 7,
   pain: null,
   notes: '',
+  sets: [],
 }
 
 test.describe('the week', () => {
@@ -91,6 +92,7 @@ test.describe('the week', () => {
         effort: 7,
         pain: null,
         notes: '',
+        sets: [],
       },
     ])
     await expect(page.getByRole('button', { name: 'Fuerza A Hecho, 45 min' })).toBeVisible()
@@ -138,6 +140,7 @@ test.describe('the week', () => {
         effort: 7,
         pain: null,
         notes: '',
+        sets: [],
       },
     ])
   })
@@ -217,6 +220,7 @@ test.describe('the log', () => {
         effort: null,
         pain: null,
         notes: '',
+        sets: [],
       },
     ])
   })
@@ -707,6 +711,7 @@ test.describe('the guided workout', () => {
         effort: 8,
         pain: null,
         notes: '',
+        sets: [],
       },
     ])
     // Logged: the next time starts from scratch.
@@ -758,6 +763,136 @@ test.describe('the guided workout', () => {
   })
 })
 
+// The press was done three times, the row never: it only has its plan.
+const gymProgress = [
+  {
+    exercise: 'Press banca',
+    last: {
+      day: '2026-11-27',
+      sets: [
+        { reps: 10, load_kg: 37.5 },
+        { reps: 9, load_kg: 35 },
+      ],
+    },
+    history: [
+      { day: '2026-11-20', load_kg: 35 },
+      { day: '2026-11-23', load_kg: 35 },
+      { day: '2026-11-27', load_kg: 37.5 },
+    ],
+  },
+  { exercise: 'Remo', last: null, history: [] },
+]
+
+test.describe('the progress of each exercise', () => {
+  async function openLog(page: Page) {
+    await page.goto('/deporte')
+    const today = page.getByRole('listitem').filter({ hasText: 'Fuerza A' }).first()
+    await today.getByRole('button', { name: 'Registrar' }).click()
+    return page.getByRole('dialog', { name: 'Registrar entreno' })
+  }
+
+  test('notes down the sets done, filled in with the plan', async ({ page }) => {
+    const api = await mockApi(page, { 'GET /api/routines': [gym] })
+    const form = await openLog(page)
+    await form.getByRole('button', { name: 'Anotar series' }).click()
+
+    const bench = form.getByRole('group', { name: 'Series de Press banca' })
+    // As planned: 4 × 8-10 with 40 kg.
+    await expect(bench.getByLabel(/^Repeticiones/)).toHaveCount(4)
+    await expect(bench.getByLabel('Repeticiones, serie 1 de Press banca')).toHaveValue('8')
+    await expect(bench.getByLabel('Kg, serie 4 de Press banca')).toHaveValue('40')
+    await expect(form.getByText('Planificado: 4 × 8-10, 40 kg, descanso 90 s')).toBeVisible()
+    await expect(form.getByLabel('Kg, serie 1 de Remo')).toHaveValue('')
+
+    await bench.getByLabel('Repeticiones, serie 1 de Press banca').fill('10')
+    await bench.getByLabel('Kg, serie 4 de Press banca').fill('42.5')
+    await form.getByRole('button', { name: 'Quitar serie 3 de Remo' }).click()
+    await form.getByRole('button', { name: 'Quitar serie 2 de Remo' }).click()
+    await form.getByLabel('Kg, serie 1 de Remo').fill('30')
+    await form.getByRole('button', { name: 'Registrar' }).click()
+
+    await expect(form).toBeHidden()
+    const [sent] = api.sent('POST /api/workouts') as { sets: unknown }[]
+    expect(sent?.sets).toEqual([
+      { exercise: 'Press banca', reps: 10, load_kg: 40 },
+      { exercise: 'Press banca', reps: 8, load_kg: 40 },
+      { exercise: 'Press banca', reps: 8, load_kg: 40 },
+      { exercise: 'Press banca', reps: 8, load_kg: 42.5 },
+      { exercise: 'Remo', reps: 12, load_kg: 30 },
+    ])
+  })
+
+  test('suggests the load of the last session, never a higher one', async ({ page }) => {
+    const api = await mockApi(page, {
+      'GET /api/routines': [gym],
+      'GET /api/routines/1/progress': gymProgress,
+    })
+    const form = await openLog(page)
+    await form.getByRole('button', { name: 'Anotar series' }).click()
+
+    await expect(
+      form.getByText('Última vez, 27 nov: 10 reps con 37,5 kg, 9 reps con 35 kg'),
+    ).toBeVisible()
+    // The plan says 40 kg, but the last session moved 37,5 and 35: that is what is offered.
+    const loads = form.getByRole('group', { name: 'Series de Press banca' }).getByLabel(/^Kg/)
+    await expect(loads).toHaveCount(4)
+    for (const [index, load] of ['37.5', '35', '35', '35'].entries()) {
+      await expect(loads.nth(index)).toHaveValue(load)
+    }
+
+    // Writing nothing down is still possible.
+    await form.getByRole('button', { name: 'No anotar series' }).click()
+    await form.getByRole('button', { name: 'Registrar' }).click()
+    await expect(form).toBeHidden()
+    expect(api.sent('POST /api/workouts')).toMatchObject([{ routine_id: gym.id, sets: [] }])
+  })
+
+  test('opens a workout with its sets and saves them back', async ({ page }) => {
+    const sets = [
+      { exercise: 'Press banca', reps: 10, load_kg: 40 },
+      { exercise: 'Press banca', reps: 8, load_kg: 40 },
+    ]
+    const api = await mockApi(page, {
+      'GET /api/routines': [gym],
+      'GET /api/workouts': [{ ...gymToday, sets }],
+    })
+    await page.goto('/deporte')
+    await page.getByRole('button', { name: 'Fuerza A Hecho, 45 min' }).click()
+    const form = page.getByRole('dialog', { name: 'Editar entreno' })
+    await expect(form.getByLabel('Repeticiones, serie 2 de Press banca')).toHaveValue('8')
+    await form.getByRole('button', { name: 'Añadir serie a Press banca' }).click()
+    await form.getByLabel('Repeticiones, serie 3 de Press banca').fill('6')
+    await form.getByRole('button', { name: 'Guardar' }).click()
+
+    await expect(form).toBeHidden()
+    expect(api.sent('PUT /api/workouts/10')).toMatchObject([
+      { sets: [...sets, { exercise: 'Press banca', reps: 6, load_kg: 40 }] },
+    ])
+  })
+
+  test('shows each exercise with its last session and its load over time', async ({ page }) => {
+    await mockApi(page, {
+      'GET /api/routines': [gym],
+      'GET /api/routines/1/progress': gymProgress,
+    })
+    await page.goto('/deporte?v=rutinas')
+    await page.getByText('Fuerza A', { exact: true }).click()
+    const items = page.getByRole('list', { name: 'Ejercicios de Fuerza A' }).getByRole('listitem')
+
+    const bench = items.filter({ hasText: 'Press banca' })
+    await expect(bench).toContainText('Última vez, 27 nov: 10 reps con 37,5 kg, 9 reps con 35 kg')
+    await expect(
+      bench.getByRole('img', { name: 'Carga de Press banca: de 35 kg a 37,5 kg' }),
+    ).toBeVisible()
+
+    // Without history: only what is planned, and no chart.
+    const row = items.filter({ hasText: 'Remo' })
+    await expect(row).toContainText('3 × 12')
+    await expect(row).not.toContainText('Última vez')
+    await expect(row.getByRole('img')).toHaveCount(0)
+  })
+})
+
 test.describe('on a small phone', () => {
   test.use({ viewport: { width: 375, height: 812 } })
 
@@ -768,6 +903,20 @@ test.describe('on a small phone', () => {
     await screen.getByRole('button', { name: 'Marcar serie 1' }).click()
     await expect(screen.getByRole('timer')).toBeVisible()
     const overflow = await screen.evaluate((element) => element.scrollWidth - element.clientWidth)
+    expect(overflow).toBe(0)
+  })
+
+  test('fits the sets of a workout in 375 px', async ({ page }) => {
+    await mockApi(page, {
+      'GET /api/routines': [gym],
+      'GET /api/routines/1/progress': gymProgress,
+    })
+    await page.goto('/deporte')
+    await page.getByRole('button', { name: 'Registrar' }).first().click()
+    const form = page.getByRole('dialog', { name: 'Registrar entreno' })
+    await form.getByRole('button', { name: 'Anotar series' }).click()
+    await expect(form.getByLabel('Kg, serie 1 de Press banca')).toBeVisible()
+    const overflow = await form.evaluate((element) => element.scrollWidth - element.clientWidth)
     expect(overflow).toBe(0)
   })
 

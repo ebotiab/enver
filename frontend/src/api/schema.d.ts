@@ -490,11 +490,40 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Update Workout */
+        /**
+         * Update Workout
+         * @description Replace a workout and its sets.
+         */
         put: operations["update_workout_api_workouts__workout_id__put"];
         post?: never;
-        /** Delete Workout */
+        /**
+         * Delete Workout
+         * @description Delete a workout and the sets done in it.
+         */
         delete: operations["delete_workout_api_workouts__workout_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/routines/{routine_id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Routine Progress
+         * @description How each exercise of the routine has gone, in the routine's order.
+         *
+         *     An exercise is followed by its name (ignoring case and spaces) in every workout, whichever
+         *     routine it was logged with. This only reports what was done: it suggests no higher load.
+         */
+        get: operations["routine_progress_api_routines__routine_id__progress_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1978,6 +2007,14 @@ export interface components {
              */
             notes: string;
         };
+        /** ExerciseProgress */
+        ExerciseProgress: {
+            /** Exercise */
+            exercise: string;
+            last: components["schemas"]["LastSession"] | null;
+            /** History */
+            history: components["schemas"]["LoadPoint"][];
+        };
         /**
          * ExpectedIncome
          * @description Planned income in a month it falls in: expected, not collected.
@@ -2330,6 +2367,26 @@ export interface components {
              * @default
              */
             unit: string;
+        };
+        /** LastSession */
+        LastSession: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Sets */
+            sets: components["schemas"]["SetSummary"][];
+        };
+        /** LoadPoint */
+        LoadPoint: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Load Kg */
+            load_kg: number;
         };
         /** Meal */
         Meal: {
@@ -2977,6 +3034,13 @@ export interface components {
             /** Ids */
             ids: number[];
         };
+        /** SetSummary */
+        SetSummary: {
+            /** Reps */
+            reps: number | null;
+            /** Load Kg */
+            load_kg: number | null;
+        };
         /** SharedSummary */
         SharedSummary: {
             /** Month */
@@ -3495,6 +3559,8 @@ export interface components {
              * @default
              */
             notes: string;
+            /** Sets */
+            sets?: components["schemas"]["WorkoutSet"][];
             /** Id */
             id: number;
         };
@@ -3526,6 +3592,20 @@ export interface components {
              * @default
              */
             notes: string;
+            /** Sets */
+            sets?: components["schemas"]["WorkoutSet"][];
+        };
+        /**
+         * WorkoutSet
+         * @description One set done: of which exercise (by its name), how many reps and with how much load.
+         */
+        WorkoutSet: {
+            /** Exercise */
+            exercise: string;
+            /** Reps */
+            reps?: number | null;
+            /** Load Kg */
+            load_kg?: number | null;
         };
         /**
          * YearFigures
@@ -4714,6 +4794,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    routine_progress_api_routines__routine_id__progress_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routine_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExerciseProgress"][];
+                };
             };
             /** @description Validation Error */
             422: {

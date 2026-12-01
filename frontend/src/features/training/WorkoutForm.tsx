@@ -8,6 +8,15 @@ import { FormActions, SelectField, TextAreaField, TextField } from '../../ui/Fie
 import { GuidelineNotes } from './GuidelineNotes'
 import { forRoutine } from './guidelines'
 import { STATUS_LABELS } from './labels'
+import {
+  exercisesOf,
+  lastSessionLabel,
+  startingExercises,
+  toSets,
+  type ExerciseSets,
+} from './progress'
+import { exerciseDetail } from './routine'
+import { SetsEditor } from './SetsEditor'
 
 type Status = Workout['status']
 
@@ -51,15 +60,36 @@ export function WorkoutForm({
   const [effort, setEffort] = useState(String(workout?.effort ?? ''))
   const [pain, setPain] = useState(String(workout?.pain ?? ''))
   const [notes, setNotes] = useState(workout?.notes ?? '')
+  // Null: the sets are not written down. Optional: a workout is logged without them too.
+  const [sets, setSets] = useState<ExerciseSets[] | null>(() =>
+    workout?.sets?.length ? exercisesOf(workout.sets) : null,
+  )
   const create = $api.useMutation('post', '/api/workouts')
   const update = $api.useMutation('put', '/api/workouts/{workout_id}')
   const remove = $api.useMutation('delete', '/api/workouts/{workout_id}')
   const busy = create.isPending || update.isPending || remove.isPending
   // Only those about this routine: a restriction on another one does not apply here.
   const toKeepInMind = forRoutine(guidelines.data ?? [], routineId ? Number(routineId) : null, date)
+  const chosen = routines.data?.find((candidate) => String(candidate.id) === routineId)
+  const exercises = chosen?.exercises ?? []
+  const progress = $api.useQuery(
+    'get',
+    '/api/routines/{routine_id}/progress',
+    { params: { path: { routine_id: Number(routineId) } } },
+    { enabled: exercises.length > 0 },
+  )
+  const hints: Record<string, string> = {}
+  exercises.forEach((exercise, index) => {
+    const last = progress.data?.[index]?.last
+    const planned = exerciseDetail(exercise)
+    if (last) hints[exercise.name] = lastSessionLabel(last)
+    else if (planned) hints[exercise.name] = `Planificado: ${planned}`
+  })
 
   function chooseRoutine(id: string) {
     setRoutineId(id)
+    // The sets written down were for the other routine's exercises.
+    setSets(null)
     const chosen = routines.data?.find((candidate) => String(candidate.id) === id)
     if (chosen) {
       setTitle(chosen.name)
@@ -78,6 +108,7 @@ export function WorkoutForm({
       effort: optionalInt(effort),
       pain: optionalInt(pain),
       notes,
+      sets: sets ? toSets(sets) : [],
     }
     if (workout) {
       update.mutate({ params: { path: { workout_id: workout.id } }, body }, { onSuccess: onDone })
@@ -158,6 +189,27 @@ export function WorkoutForm({
           onChange={(event) => setPain(event.target.value)}
         />
       </div>
+      {sets ? (
+        <section className="grid gap-3" aria-label="Series">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-base font-semibold">Series</h3>
+            <Button variant="quiet" size="sm" onClick={() => setSets(null)}>
+              No anotar series
+            </Button>
+          </div>
+          <SetsEditor exercises={sets} onChange={setSets} hints={hints} />
+        </section>
+      ) : (
+        exercises.length > 0 && (
+          <Button
+            variant="outline"
+            disabled={progress.isLoading}
+            onClick={() => setSets(startingExercises(exercises, progress.data ?? []))}
+          >
+            Anotar series
+          </Button>
+        )
+      )}
       <TextAreaField
         label="Notas"
         hint="opcional"

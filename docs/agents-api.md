@@ -72,9 +72,12 @@ curl -s "${auth[@]}" -X PUT "$ENVER_URL/api/meals/2026-12-01/dinner" -d '{"title
 # This morning's weight.
 curl -s "${auth[@]}" -X PUT "$ENVER_URL/api/measurements/2026-12-01" -d '{"weight_kg": 72.8}'
 
-# A workout that followed a routine (GET /api/routines for its id).
+# A workout that followed a routine (GET /api/routines for its id), with the sets done if the
+# person gave them ("sets" is optional; a PUT replaces them whole, so send them back).
+# GET /api/routines/{id}/progress says each exercise's last session and how its load moved.
 curl -s "${auth[@]}" -X POST "$ENVER_URL/api/workouts" -d \
-  '{"routine_id": 1, "day": "2026-12-01", "title": "Fuerza de tren superior", "minutes": 46, "effort": 7}'
+  '{"routine_id": 1, "day": "2026-12-01", "title": "Fuerza de tren superior", "minutes": 46, "effort": 7,
+    "sets": [{"exercise": "Press militar", "reps": 10, "load_kg": 12}]}'
 
 # A guideline to keep in view while training, about one routine, until further notice
 # ("ends_on": null). GET /api/guidelines says which are in force ("state": "current").
