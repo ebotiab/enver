@@ -54,7 +54,7 @@ test('asks for another week and comes back', async ({ page }) => {
   await page.goto('/agenda')
   await page.getByRole('button', { name: 'Semana siguiente' }).click()
   await expect(page.getByRole('heading', { name: 'Semana del 7 dic al 13 dic' })).toBeVisible()
-  expect(requested).toContain('?start=2026-12-07&end=2026-12-13')
+  await expect.poll(() => requested).toContain('?start=2026-12-07&end=2026-12-13')
   await page.getByRole('button', { name: 'Esta semana' }).click()
   await expect(page.getByRole('heading', { name: 'Semana del 30 nov al 6 dic' })).toBeVisible()
 })
@@ -68,17 +68,19 @@ test('adds an event to a day', async ({ page }) => {
   await sheet.getByLabel('Empieza').fill('21:00')
   await sheet.getByLabel('Lugar').fill('Casa')
   await sheet.getByRole('button', { name: 'Añadir a la agenda' }).click()
-  expect(api.sent('POST /api/events')).toEqual([
-    {
-      title: 'Cena con Marta',
-      starts_on: '2026-12-02',
-      ends_on: null,
-      start_time: '21:00',
-      end_time: null,
-      location: 'Casa',
-      notes: '',
-    },
-  ])
+  await expect
+    .poll(() => api.sent('POST /api/events'))
+    .toEqual([
+      {
+        title: 'Cena con Marta',
+        starts_on: '2026-12-02',
+        ends_on: null,
+        start_time: '21:00',
+        end_time: null,
+        location: 'Casa',
+        notes: '',
+      },
+    ])
 })
 
 test('groups the tasks by when they are due and adds one with Enter', async ({ page }) => {
@@ -124,4 +126,72 @@ test('adds a habit', async ({ page }) => {
   await sheet.getByLabel('Hábito').fill('Estirar')
   await sheet.getByRole('button', { name: 'Añadir hábito' }).click()
   expect(api.sent('POST /api/habits')).toEqual([{ name: 'Estirar', position: 1 }])
+})
+
+test('shows the month with its events marked and opens the week of a tapped day', async ({
+  page,
+}) => {
+  const requested: string[] = []
+  await mockApi(page, {
+    'GET /api/events': (route: { request: () => { url: () => string } }) => {
+      requested.push(new URL(route.request().url()).search)
+      return [physio, trip]
+    },
+  })
+  await page.goto('/agenda?v=mes')
+  await expect(page.getByRole('heading', { name: 'Noviembre de 2026' })).toBeVisible()
+  // November 2026 is drawn from Monday 26 October to Sunday 6 December.
+  await expect.poll(() => requested).toContain('?start=2026-10-26&end=2026-12-06')
+  await expect(page.getByRole('button', { name: 'Martes, 1 de diciembre: 1 cita' })).toBeVisible()
+  // An event of several days marks each of them.
+  await expect(page.getByRole('button', { name: 'Sábado, 5 de diciembre: 1 cita' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Domingo, 6 de diciembre: 1 cita' })).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Miércoles, 2 de diciembre', exact: true }),
+  ).toBeVisible()
+
+  await page.getByRole('button', { name: 'Sábado, 5 de diciembre: 1 cita' }).click()
+  await expect(page).toHaveURL(/\/agenda\?dia=2026-12-05$/)
+  await expect(page.getByRole('tab', { name: 'Semana' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('heading', { name: 'Semana del 30 nov al 6 dic' })).toBeVisible()
+  await expect(page.locator('[aria-current="true"]')).toContainText('5 dic')
+})
+
+test('moves to another month and keeps the chosen day after a reload', async ({ page }) => {
+  const requested: string[] = []
+  await mockApi(page, {
+    'GET /api/events': (route: { request: () => { url: () => string } }) => {
+      requested.push(new URL(route.request().url()).search)
+      return []
+    },
+  })
+  await page.goto('/agenda?v=mes')
+  await page.getByRole('button', { name: 'Mes siguiente' }).click()
+  await expect(page.getByRole('heading', { name: 'Diciembre de 2026' })).toBeVisible()
+  await expect.poll(() => requested).toContain('?start=2026-11-30&end=2027-01-03')
+  await page.getByRole('button', { name: 'Martes, 15 de diciembre', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Semana del 14 dic al 20 dic' })).toBeVisible()
+  await expect.poll(() => requested).toContain('?start=2026-12-14&end=2026-12-20')
+
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Semana del 14 dic al 20 dic' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Mes' }).click()
+  await expect(page.getByRole('heading', { name: 'Diciembre de 2026' })).toBeVisible()
+  await page.getByRole('button', { name: 'Este mes' }).click()
+  await expect(page.getByRole('heading', { name: 'Noviembre de 2026' })).toBeVisible()
+  await expect(page).toHaveURL(/\/agenda\?v=mes$/)
+})
+
+test('jumps to any date from the month', async ({ page }) => {
+  await mockApi(page)
+  await page.goto('/agenda?v=mes')
+  await page.getByRole('button', { name: 'Ir a una fecha' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Ir a una fecha' })
+  await sheet.getByLabel('Fecha').fill('2027-03-17')
+  await sheet.getByRole('button', { name: 'Ir' }).click()
+  await expect(sheet).toBeHidden()
+  await expect(
+    page.getByRole('heading', { name: 'Semana del 15 mar 2027 al 21 mar 2027' }),
+  ).toBeVisible()
+  await expect(page.locator('[aria-current="true"]')).toContainText('17 mar 2027')
 })

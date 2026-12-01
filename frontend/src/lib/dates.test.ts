@@ -12,6 +12,8 @@ import {
   formatWeek,
   isoWeekday,
   mondayOf,
+  monthGrid,
+  parseDay,
   weekDays,
 } from './dates'
 
@@ -31,6 +33,31 @@ describe('dates', () => {
     expect(mondayOf('2026-12-06')).toBe('2026-11-30')
     expect(mondayOf('2026-11-30')).toBe('2026-11-30')
     expect(weekDays('2026-11-30').at(-1)).toBe('2026-12-06')
+  })
+
+  it('draws a month as whole weeks from Monday to Sunday', () => {
+    // December 2026 starts on a Tuesday and ends on a Thursday.
+    const december = monthGrid('2026-12')
+    expect(december).toHaveLength(5)
+    expect(december[0]?.[0]).toBe('2026-11-30')
+    expect(december.at(-1)?.at(-1)).toBe('2027-01-03')
+    expect(december.every((week) => week.length === 7)).toBe(true)
+    // February 2027 starts on a Monday and has exactly four weeks.
+    expect(monthGrid('2027-02')).toHaveLength(4)
+    expect(monthGrid('2027-02').at(-1)?.at(-1)).toBe('2027-02-28')
+    // March 2026 starts on a Sunday: six rows, across the clock change.
+    const march = monthGrid('2026-03')
+    expect(march).toHaveLength(6)
+    expect(march[0]?.[0]).toBe('2026-02-23')
+    expect(march.at(-1)?.at(-1)).toBe('2026-04-05')
+  })
+
+  it('reads a day only when it exists', () => {
+    expect(parseDay('2026-12-15')).toBe('2026-12-15')
+    expect(parseDay('2026-02-31')).toBeNull()
+    expect(parseDay('2026-12')).toBeNull()
+    expect(parseDay('mañana')).toBeNull()
+    expect(parseDay(null)).toBeNull()
   })
 
   it('moves between months', () => {
