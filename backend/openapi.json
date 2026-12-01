@@ -8743,6 +8743,18 @@
               }
             ],
             "title": "Repeat Day"
+          },
+          "follows": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follows"
           }
         },
         "type": "object",

@@ -54,15 +54,24 @@ async def _follow_up(conn: asyncpg.Connection, user_id: int, row: asyncpg.Record
     """Keep a repeating task's next occurrence in step with whether the task is done.
 
     Done: its next exists, once (`previous_id` is unique, so a second completion, even a
-    concurrent one, adds nothing). Open again: its next goes away unless it was completed too,
-    so unticking leaves no duplicate.
+    concurrent one, adds nothing). Open again: its next goes away while it is still as it was
+    made, so unticking leaves no duplicate. One that was completed or changed (its date, its
+    words, its repetition) stays, and stays the next: ticking again adds no other.
     """
     if not row["done"]:
-        await conn.execute(
-            "DELETE FROM tasks WHERE previous_id = $1 AND user_id = $2 AND done_at IS NULL",
+        following = await conn.fetchrow(
+            """
+            SELECT id, title, notes, due_on, repeat, repeat_day FROM tasks
+            WHERE previous_id = $1 AND user_id = $2 AND done_at IS NULL
+            FOR UPDATE
+            """,
             row["id"],
             user_id,
         )
+        if following is not None and _as_made(row, following):
+            await conn.execute(
+                "DELETE FROM tasks WHERE id = $1 AND user_id = $2", following["id"], user_id
+            )
         return
     if row["repeat"] is None:
         return
@@ -79,6 +88,20 @@ async def _follow_up(conn: asyncpg.Connection, user_id: int, row: asyncpg.Record
         row["repeat"],
         row["repeat_day"],
         row["id"],
+    )
+
+
+def _as_made(task: asyncpg.Record, following: asyncpg.Record) -> bool:
+    """Whether `following` is still the next of `task` exactly as completing it made it."""
+    if (following["title"], following["notes"]) != (task["title"], task["notes"]):
+        return False
+    if task["repeat"] is None:
+        # The task stopped repeating as it was reopened: its words are all there is to compare.
+        return True
+    return (following["due_on"], following["repeat"], following["repeat_day"]) == (
+        next_due(task["due_on"], task["repeat"], task["repeat_day"]),
+        task["repeat"],
+        task["repeat_day"],
     )
 
 
@@ -146,7 +169,7 @@ async def update_task(
                 repeat = $7,
                 repeat_day = CASE
                     WHEN $7::text IS NULL THEN NULL
-                    WHEN repeat_day IS NOT NULL AND due_on = $5 THEN repeat_day
+                    WHEN repeat = $7 AND due_on = $5 THEN repeat_day
                     ELSE EXTRACT(DAY FROM $5::date)
                 END
             WHERE id = $1 AND user_id = $2

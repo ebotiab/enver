@@ -325,7 +325,10 @@ function TaskList({ tasks, onEdit }: { tasks: Task[]; onEdit: (task: Task) => vo
               )}
             >
               {task.repeat && (
-                <Repeat className="size-4" aria-label={repeatLabel(task.repeat)} role="img" />
+                <span title={repeatLabel(task.repeat)}>
+                  <Repeat className="size-4" aria-hidden />
+                  <span className="sr-only">{repeatLabel(task.repeat)},</span>
+                </span>
               )}
               {formatRelativeDay(task.due_on, date)}
             </span>

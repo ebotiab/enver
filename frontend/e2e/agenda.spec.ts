@@ -230,7 +230,7 @@ test('ticking a repeating task keeps its repetition and shows the next one', asy
   const rent = task(5, 'Pagar el alquiler', TODAY, 'monthly')
   const api = await mockApi(page, { 'GET /api/tasks': [rent] })
   await page.goto('/agenda?v=tareas')
-  await expect(page.getByRole('img', { name: 'Cada mes' })).toBeVisible()
+  await expect(page.getByTitle('Cada mes')).toBeVisible()
   // What the API answers once it is done: the next one, a month later.
   api.answer('GET /api/tasks', [{ ...task(6, 'Pagar el alquiler', '2026-12-30', 'monthly') }])
   await page.getByRole('checkbox', { name: 'Pagar el alquiler' }).click()

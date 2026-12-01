@@ -139,3 +139,30 @@ async def test_another_person_cannot_complete_it_nor_get_its_next(api: Api) -> N
     assert refused.status_code == 404
     assert (await api.bob.get("/api/tasks?state=all")).json() == []
     assert [t["id"] for t in await open_tasks(api)] == [task["id"]]
+
+
+async def test_a_weekly_task_made_monthly_repeats_on_the_day_of_its_date(api: Api) -> None:
+    task = await make(api, due_on="2027-01-31", repeat="weekly")
+    await tick(api, task)
+    [second] = await open_tasks(api)
+    assert second["due_on"] == "2027-02-07"
+    monthly = (
+        await api.ada.put(f"/api/tasks/{second['id']}", json={**second, "repeat": "monthly"})
+    ).json()
+    await tick(api, monthly)
+    assert [t["due_on"] for t in await open_tasks(api)] == ["2027-03-07"]
+
+
+async def test_unticking_keeps_a_next_that_was_changed_and_adds_no_other(api: Api) -> None:
+    task = await make(api, due_on="2026-11-30", repeat="weekly")
+    done = await tick(api, task)
+    [second] = await open_tasks(api)
+    await api.ada.put(
+        f"/api/tasks/{second['id']}", json={**second, "repeat": None, "notes": "La última"}
+    )
+    reopened = await tick(api, done, done=False)
+    # What the person changed stays; ticking again brings no second copy of it.
+    assert sorted(t["id"] for t in await open_tasks(api)) == sorted([task["id"], second["id"]])
+    await tick(api, reopened)
+    [kept] = await open_tasks(api)
+    assert (kept["id"], kept["repeat"], kept["notes"]) == (second["id"], None, "La última")

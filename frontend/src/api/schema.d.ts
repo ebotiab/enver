@@ -2729,6 +2729,8 @@ export interface components {
             repeat?: components["schemas"]["Repeat"] | null;
             /** Repeat Day */
             repeat_day?: number | null;
+            /** Follows */
+            follows?: number | null;
         };
         /** TemplateApply */
         TemplateApply: {
