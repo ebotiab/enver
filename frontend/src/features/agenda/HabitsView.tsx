@@ -37,7 +37,8 @@ export function HabitsView() {
   if (habits.isError) return <LoadError retry={() => void habits.refetch()} />
 
   const list = habits.data
-  const ticks = ticksByHabit(checks.data ?? [])
+  // Until the ticks arrive, no grid: drawing it empty would show every due day as missed.
+  const ticks = checks.data ? ticksByHabit(checks.data) : null
 
   function move(index: number, by: number) {
     order.mutate({ body: { ids: moved(list, index, by).map((habit) => habit.id) } })
@@ -85,16 +86,24 @@ export function HabitsView() {
                     <ArrowDown className="size-5" aria-hidden />
                   </IconButton>
                 </div>
-                <History
-                  habit={habit}
-                  weeks={weeks}
-                  today={date}
-                  ticked={ticks.get(habit.id) ?? new Set()}
-                />
+                {ticks && (
+                  <History
+                    habit={habit}
+                    weeks={weeks}
+                    today={date}
+                    ticked={ticks.get(habit.id) ?? new Set()}
+                  />
+                )}
               </div>
             ))}
           </Panel>
-          <Legend />
+          {checks.isError ? (
+            <div className="mt-3">
+              <LoadError retry={() => void checks.refetch()} />
+            </div>
+          ) : (
+            ticks && <Legend />
+          )}
           <Button className="mt-4" onClick={() => setEditing('new')}>
             <Plus className="size-5" aria-hidden />
             Añadir un hábito

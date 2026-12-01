@@ -200,6 +200,19 @@ test('shows each habit with its streaks and which days of the last weeks it was 
   await expect(running.getByRole('img', { name: /1 de diciembre/ })).toHaveCount(0)
 })
 
+test('draws no history while it cannot be read, and offers to retry', async ({ page }) => {
+  await mockApi(page, { 'GET /api/habits': habitLists([habit(1, 'Leer', { current_streak: 3 })]) })
+  // Registered after mockApi, so it answers first.
+  await page.route(
+    (url) => url.pathname === '/api/habits/checks',
+    (route) => route.fulfill({ status: 500, json: { detail: 'Fallo' } }),
+  )
+  await page.goto('/agenda?v=habitos')
+  await expect(page.getByText('Racha de 3 días')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Reintentar' })).toBeVisible()
+  await expect(page.getByRole('img', { name: /sin hacer/ })).toHaveCount(0)
+})
+
 test('puts a habit lower in the list', async ({ page }) => {
   const api = await mockApi(page, {
     'GET /api/habits': habitLists([habit(1, 'Leer'), habit(2, 'Correr'), habit(3, 'Estirar')]),

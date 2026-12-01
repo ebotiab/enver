@@ -25,19 +25,33 @@ class Streaks:
     best: int
 
 
+def _due_between(start: dt.date, end: dt.date, weekdays: frozenset[int]) -> int:
+    """How many due days fall strictly between `start` and `end`."""
+    days = (end - start).days - 1
+    if days <= 0:
+        return 0
+    weeks, rest = divmod(days, 7)
+    first = start + dt.timedelta(days=1)
+    partial = sum((first + dt.timedelta(days=n)).isoweekday() in weekdays for n in range(rest))
+    return weeks * len(weekdays) + partial
+
+
 def streaks(checks: set[dt.date], weekdays: frozenset[int], today: dt.date) -> Streaks:
-    """The current and best streak of a habit ticked on `checks`, due on `weekdays`."""
-    due = {day for day in checks if day <= today and day.isoweekday() in weekdays}
+    """The current and best streak of a habit ticked on `checks`, due on `weekdays`.
+
+    It goes from tick to tick, not day by day, so a tick dated long ago costs nothing.
+    """
+    due = sorted(day for day in checks if day <= today and day.isoweekday() in weekdays)
     if not due:
         return Streaks(current=0, best=0)
     best = run = 0
-    day = min(due)
-    while day <= today:
-        if day.isoweekday() in weekdays:
-            if day in due:
-                run += 1
-                best = max(best, run)
-            elif day != today:
-                run = 0
-        day += dt.timedelta(days=1)
-    return Streaks(current=run, best=best)
+    previous: dt.date | None = None
+    for day in due:
+        if previous is not None and _due_between(previous, day, weekdays) > 0:
+            run = 0
+        run += 1
+        best = max(best, run)
+        previous = day
+    # Today itself, not ticked yet, does not break it: only the due days before it do.
+    current = run if _due_between(due[-1], today, weekdays) == 0 else 0
+    return Streaks(current=current, best=best)

@@ -56,3 +56,10 @@ def test_ticks_after_today_are_ignored() -> None:
 def test_the_best_streak_can_be_the_current_one_or_an_old_one() -> None:
     old = {TODAY - dt.timedelta(days=n) for n in range(30, 40)}  # ten days in a row, long ago
     assert streaks(old | ago(0, 1), EVERY_DAY, TODAY) == Streaks(current=2, best=10)
+
+
+def test_a_tick_dated_long_ago_is_counted_without_walking_every_day() -> None:
+    assert streaks({dt.date(1, 1, 1)} | ago(0, 1), EVERY_DAY, TODAY) == Streaks(current=2, best=2)
+    # A long gap only of days that are not due does not break it: Sundays only, weeks apart.
+    sundays = {dt.date(2026, 11, 29), dt.date(2026, 11, 22), dt.date(2026, 11, 15)}
+    assert streaks(sundays, frozenset({7}), TODAY) == Streaks(current=3, best=3)
