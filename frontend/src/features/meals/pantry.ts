@@ -10,7 +10,7 @@ export function boughtAmount(line: Pick<ShoppingLine, 'to_buy'>): number | null 
 }
 
 /** The sentence under an ingredient of a cooked meal: what is taken, or why nothing is. */
-export function useDetail(line: PantryUseLine): string {
+export function takenDetail(line: PantryUseLine): string {
   const amount = line.quantity == null ? '' : formatAmount(line.quantity, line.unit)
   switch (line.status) {
     case 'used':

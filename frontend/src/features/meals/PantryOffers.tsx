@@ -9,7 +9,7 @@ import { FormActions, TextField } from '../../ui/Field'
 import { LoadError, Loading, Panel } from '../../ui/Page'
 import { toast } from '../../ui/toast'
 import { quantityInput } from './amounts'
-import { boughtAmount, useDetail } from './pantry'
+import { boughtAmount, takenDetail } from './pantry'
 
 /** After ticking a line of the list: add what was bought, in the line's own unit. */
 export function RestockOffer({ line, onDone }: { line: ShoppingLine; onDone: () => void }) {
@@ -147,7 +147,7 @@ function UseList({ title, lines }: { title: string; lines: PantryUseLine[] }) {
           {lines.map((line) => (
             <li key={`${line.name}|${line.unit}`} className="px-4 py-3">
               <span className="block font-medium">{line.name}</span>
-              <span className="block text-sm text-ink-soft">{useDetail(line)}</span>
+              <span className="block text-sm text-ink-soft">{takenDetail(line)}</span>
             </li>
           ))}
         </ul>

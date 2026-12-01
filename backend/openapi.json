@@ -8426,7 +8426,8 @@
         },
         "type": "object",
         "required": [
-          "id"
+          "id",
+          "quantity"
         ],
         "title": "PantryReviewItem"
       },

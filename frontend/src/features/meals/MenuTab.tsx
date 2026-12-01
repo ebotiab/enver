@@ -54,11 +54,11 @@ export function MenuTab({ week }: { week: Week }) {
   /** Close the meal and offer the pantry, unless its recipe lists nothing to take. */
   function offerPantry(prepared: Meal[]) {
     setEditing(null)
-    const hasIngredients = prepared.some(
-      (meal) =>
-        (recipes.data?.find((candidate) => candidate.id === meal.recipe_id)?.ingredients ?? [])
-          .length > 0,
-    )
+    // A recipe not in the list (archived) may still have ingredients: the offer will say.
+    const hasIngredients = prepared.some((meal) => {
+      const found = recipes.data?.find((candidate) => candidate.id === meal.recipe_id)
+      return found === undefined || (found.ingredients ?? []).length > 0
+    })
     if (hasIngredients) {
       setCooked(prepared.map((meal) => meal.id))
     }

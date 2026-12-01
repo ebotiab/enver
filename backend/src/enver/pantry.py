@@ -43,7 +43,10 @@ def pantry_use(needs: list[Need], stock: list[Stock]) -> list[Use]:
 
     The ingredients the pantry can give come first, then the rest, each by name.
     """
-    pantry = {item_key(item.name, item.unit): item for item in stock}
+    # Of two items that share a key ("l" and "L"), the first one given is the one used.
+    pantry: dict[str, Stock] = {}
+    for item in stock:
+        pantry.setdefault(item_key(item.name, item.unit), item)
     names = {name_key(item.name) for item in stock}
     uses: dict[str, Use] = {}
     for need in needs:

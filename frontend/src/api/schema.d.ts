@@ -2540,7 +2540,7 @@ export interface components {
             /** Id */
             id: number;
             /** Quantity */
-            quantity?: number | null;
+            quantity: number | null;
         };
         /** PantryUse */
         PantryUse: {

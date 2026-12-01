@@ -257,3 +257,40 @@ async def test_a_review_with_someone_elses_item_changes_nothing(api: Api) -> Non
     assert await pantry(api) == {("Arroz", "g"): 200}
     assert (await api.bob.get("/api/pantry/review")).json() == {"reviewed_at": None}
     assert [item["quantity"] for item in (await api.bob.get("/api/pantry")).json()] == [1]
+
+
+async def test_a_purchase_that_would_overflow_the_pantry_is_refused(api: Api) -> None:
+    await api.ada.post("/api/pantry", json={"name": "Arroz", "quantity": 999_500, "unit": "g"})
+    too_much = {"name": "Arroz", "unit": "g", "quantity": 1000}
+    assert (await api.ada.post("/api/pantry/restock", json=too_much)).status_code == 422
+    assert await pantry(api) == {("Arroz", "g"): 999_500}
+
+
+async def test_buying_and_cooking_use_the_same_item_when_two_share_a_name(api: Api) -> None:
+    # The database tells "L" from "l"; the pantry's rules do not. The first one is used.
+    await api.ada.post("/api/pantry", json={"name": "Leche", "quantity": 1, "unit": "L"})
+    await api.ada.post("/api/pantry", json={"name": "Leche", "quantity": 5, "unit": "l"})
+    await api.ada.post("/api/pantry/restock", json={"name": "leche", "unit": "l", "quantity": 1})
+    recipe = (
+        await api.ada.post(
+            "/api/recipes",
+            json={
+                "name": "Batido",
+                "ingredients": [{"name": "Leche", "quantity": 0.5, "unit": "l"}],
+            },
+        )
+    ).json()
+    meal = (
+        await api.ada.put(f"/api/meals/{MONDAY}/snack", json={"recipe_id": recipe["id"]})
+    ).json()
+    await api.ada.post("/api/pantry/use", json={"meal_ids": [meal["id"]]})
+    assert await pantry(api) == {("Leche", "L"): 1.5, ("Leche", "l"): 5}
+
+
+async def test_a_review_item_without_its_quantity_is_refused(api: Api) -> None:
+    rice = (
+        await api.ada.post("/api/pantry", json={"name": "Arroz", "quantity": 200, "unit": "g"})
+    ).json()
+    answer = await api.ada.put("/api/pantry/review", json={"items": [{"id": rice["id"]}]})
+    assert answer.status_code == 422
+    assert await pantry(api) == {("Arroz", "g"): 200}

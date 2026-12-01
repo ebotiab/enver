@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { PantryUseLine } from '../../api/client'
-import { boughtAmount, reviewedText, useDetail } from './pantry'
+import { boughtAmount, reviewedText, takenDetail } from './pantry'
 
 function use(fields: Partial<PantryUseLine>): PantryUseLine {
   return {
@@ -27,22 +27,22 @@ describe('boughtAmount', () => {
   })
 })
 
-describe('useDetail', () => {
+describe('takenDetail', () => {
   it('says what is taken and what is left, in the same unit', () => {
-    expect(useDetail(use({ status: 'used', in_pantry: 500, left: 340 }))).toBe(
+    expect(takenDetail(use({ status: 'used', in_pantry: 500, left: 340 }))).toBe(
       '160 g; quedarán 340 g',
     )
   })
 
   it('says why the rest is left untouched', () => {
-    expect(useDetail(use({ status: 'missing' }))).toBe('No está en la despensa')
-    expect(useDetail(use({ status: 'other_unit' }))).toBe(
+    expect(takenDetail(use({ status: 'missing' }))).toBe('No está en la despensa')
+    expect(takenDetail(use({ status: 'other_unit' }))).toBe(
       'En la despensa en otra unidad: no se convierte',
     )
-    expect(useDetail(use({ status: 'to_taste', quantity: null }))).toBe(
+    expect(takenDetail(use({ status: 'to_taste', quantity: null }))).toBe(
       'Al gusto: no hay cantidad que descontar',
     )
-    expect(useDetail(use({ status: 'unmeasured' }))).toBe(
+    expect(takenDetail(use({ status: 'unmeasured' }))).toBe(
       'En la despensa sin cantidad: se queda igual',
     )
   })
