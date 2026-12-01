@@ -40,6 +40,9 @@ def without_volatile(document: dict[str, object]) -> dict[str, object]:
     ):
         for row in comparable[section]:
             row[key] = row[key] is not None
+    for template in comparable["menu_templates"]:
+        for meal in template["meals"]:
+            meal["recipe_id"] = meal["recipe_id"] is not None
     return comparable
 
 
@@ -74,6 +77,12 @@ async def test_an_export_imported_into_another_account_is_the_same_data(api: Api
     assert {f["category_id"] for f in fixed if f["category_id"]} <= categories
     assert any(f["category_id"] for f in fixed)
     assert any(meal["recipe_name"] == "Lentejas con verduras" for meal in meals)
+    # Templates come too, pointing to bob's recipes.
+    templates = (await api.bob.get("/api/menu-templates")).json()
+    assert [t["name"] for t in templates] == ["Semana A", "Semana B"]
+    template_recipes = {m["recipe_id"] for t in templates for m in t["meals"] if m["recipe_id"]}
+    assert template_recipes
+    assert template_recipes <= recipes
 
 
 async def test_replace_empties_the_account_first_and_merge_does_not(api: Api) -> None:

@@ -147,7 +147,7 @@ async def update_recipe(
 
 @router.delete("/recipes/{recipe_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_recipe(recipe_id: RowId, user: CurrentUser, conn: ConnectionDep) -> None:
-    """Delete a recipe. Meals planned with it keep its name as free text."""
+    """Delete a recipe. Meals planned with it, and in templates, keep its name as free text."""
     async with conn.transaction():
         name = await conn.fetchval(
             "DELETE FROM recipes WHERE id = $1 AND user_id = $2 RETURNING name", recipe_id, user.id
@@ -157,6 +157,16 @@ async def delete_recipe(recipe_id: RowId, user: CurrentUser, conn: ConnectionDep
         # ON DELETE SET NULL already cleared recipe_id: name the meals that have no text of their own.
         await conn.execute(
             "UPDATE meals SET title = $2 WHERE user_id = $1 AND recipe_id IS NULL AND title = ''",
+            user.id,
+            name,
+        )
+        await conn.execute(
+            """
+            UPDATE menu_template_meals tm SET title = $2
+            FROM menu_templates t
+            WHERE t.id = tm.template_id AND t.user_id = $1 AND tm.recipe_id IS NULL
+                AND tm.title = ''
+            """,
             user.id,
             name,
         )

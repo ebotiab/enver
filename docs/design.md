@@ -93,7 +93,11 @@ a manual to be used.
   its place when unticked. The progress and the shared text leave out what is at home.
 - Routines are independent: each is planned, paused and logged on its own. Pausing one (an
   injury, a physio's advice) never touches the others, and logging one never completes another.
-- Deleting a recipe or a routine keeps the meals and workouts that used it, with their name.
+- Deleting a recipe or a routine keeps the meals and workouts that used it, with their name
+  (and the meals of menu templates).
+- Copying a menu (from a week or a template) keeps each meal in its slot, arrives unprepared,
+  and never replaces a planned meal without asking: the API refuses with a 409 unless the
+  request says `replace`. Meals in slots the copy leaves empty stay.
 
 ### Interface
 

@@ -44,7 +44,10 @@ physio's advice) never touches the others. The week shows what is planned, done 
 
 ## Comida
 
-Plan the week from your recipes (or free text, like "Cena fuera"). The shopping list is computed
+Plan the week from your recipes (or free text, like "Cena fuera"), or start from another week:
+copy the days you choose from two weeks back (or any week), copy them to the next one, or save a
+week as a template ("Semana A", "Semana B") to alternate menus. A copy arrives still to cook and
+asks before replacing what is planned. The shopping list is computed
 from the menu: servings times each recipe's ingredients, minus what the pantry has in the same
 unit. Portions already cooked add nothing, and what is already at home stays visible. It comes
 grouped by the sections of your supermarket, in the order you walk it: file a thing under a
