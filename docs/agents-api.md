@@ -53,6 +53,10 @@ curl -s "${auth[@]}" -X POST "$ENVER_URL/api/transactions" -d \
 curl -s "${auth[@]}" -X POST "$ENVER_URL/api/tasks" -d \
   '{"title": "Renovar el abono", "due_on": "2026-12-04"}'
 
+# The rent, every month on the 1st: completing it brings the next one.
+curl -s "${auth[@]}" -X POST "$ENVER_URL/api/tasks" -d \
+  '{"title": "Pagar el alquiler", "due_on": "2027-01-01", "repeat": "monthly"}'
+
 # Tuesday's lunch, from a recipe (find its id in GET /api/recipes) or as free text.
 curl -s "${auth[@]}" -X PUT "$ENVER_URL/api/meals/2026-12-01/lunch" -d '{"recipe_id": 3}'
 curl -s "${auth[@]}" -X PUT "$ENVER_URL/api/meals/2026-12-01/dinner" -d '{"title": "Cena fuera"}'
