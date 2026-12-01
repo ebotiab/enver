@@ -8,6 +8,7 @@ from fastapi import APIRouter, Query, status
 from pydantic import BaseModel, Field, model_validator
 
 from ..auth.deps import CurrentUser
+from ..recurrence import Repeat, next_due
 from .common import RowId, fetch_id, fetch_one, not_found
 from .deps import ConnectionDep
 from .profile import today_for
@@ -22,6 +23,16 @@ class TaskInput(BaseModel):
     notes: str = Field(default="", max_length=4000)
     due_on: dt.date | None = None
     done: bool = False
+    #: Completing a repeating task brings the next one, due a week, a month or a year later.
+    #: A monthly or yearly one keeps the day of the month of its date: one of the 31st falls on
+    #: the last day of shorter months. `null` stops repeating; the completed ones stay.
+    repeat: Repeat | None = None
+
+    @model_validator(mode="after")
+    def _repeat_has_a_date(self) -> Self:
+        if self.repeat is not None and self.due_on is None:
+            raise ValueError("A repeating task needs a due date.")
+        return self
 
 
 class Task(BaseModel):
@@ -31,6 +42,67 @@ class Task(BaseModel):
     due_on: dt.date | None
     done: bool
     done_at: dt.datetime | None
+    repeat: Repeat | None
+
+
+def _task(row: asyncpg.Record) -> Task:
+    """A task from a row of its columns plus `repeat_day`, which only the next occurrence needs."""
+    return Task(**{key: value for key, value in dict(row).items() if key != "repeat_day"})
+
+
+async def _follow_up(conn: asyncpg.Connection, user_id: int, row: asyncpg.Record) -> None:
+    """Keep a repeating task's next occurrence in step with whether the task is done.
+
+    Done: its next exists, once (`previous_id` is unique, so a second completion, even a
+    concurrent one, adds nothing). Open again: its next goes away while it is still as it was
+    made, so unticking leaves no duplicate. One that was completed or changed (its date, its
+    words, its repetition) stays, and stays the next: ticking again adds no other.
+    """
+    if not row["done"]:
+        following = await conn.fetchrow(
+            """
+            SELECT id, title, notes, due_on, repeat, repeat_day FROM tasks
+            WHERE previous_id = $1 AND user_id = $2 AND done_at IS NULL
+            FOR UPDATE
+            """,
+            row["id"],
+            user_id,
+        )
+        if following is not None and _as_made(row, following):
+            await conn.execute(
+                "DELETE FROM tasks WHERE id = $1 AND user_id = $2", following["id"], user_id
+            )
+        return
+    if row["repeat"] is None:
+        return
+    await conn.execute(
+        """
+        INSERT INTO tasks (user_id, title, notes, due_on, repeat, repeat_day, previous_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        ON CONFLICT (previous_id) DO NOTHING
+        """,
+        user_id,
+        row["title"],
+        row["notes"],
+        next_due(row["due_on"], row["repeat"], row["repeat_day"]),
+        row["repeat"],
+        row["repeat_day"],
+        row["id"],
+    )
+
+
+def _as_made(task: asyncpg.Record, following: asyncpg.Record) -> bool:
+    """Whether `following` is still the next of `task` exactly as completing it made it."""
+    if (following["title"], following["notes"]) != (task["title"], task["notes"]):
+        return False
+    if task["repeat"] is None:
+        # The task stopped repeating as it was reopened: its words are all there is to compare.
+        return True
+    return (following["due_on"], following["repeat"], following["repeat_day"]) == (
+        next_due(task["due_on"], task["repeat"], task["repeat_day"]),
+        task["repeat"],
+        task["repeat_day"],
+    )
 
 
 @router.get("/tasks")
@@ -42,7 +114,7 @@ async def list_tasks(
     """Open tasks by due date (undated last); done ones, the latest 200, newest first."""
     rows = await conn.fetch(
         """
-        SELECT id, title, notes, due_on, done_at IS NOT NULL AS done, done_at
+        SELECT id, title, notes, due_on, done_at IS NOT NULL AS done, done_at, repeat, repeat_day
         FROM tasks
         WHERE user_id = $1
           AND ($2 = 'all' OR ($2 = 'open' AND done_at IS NULL) OR ($2 = 'done' AND done_at IS NOT NULL))
@@ -52,50 +124,69 @@ async def list_tasks(
         user.id,
         state,
     )
-    return [Task(**dict(row)) for row in rows]
+    return [_task(row) for row in rows]
 
 
 @router.post("/tasks", status_code=status.HTTP_201_CREATED)
 async def create_task(task: TaskInput, user: CurrentUser, conn: ConnectionDep) -> Task:
-    row = await fetch_one(
-        conn,
-        """
-        INSERT INTO tasks (user_id, title, notes, due_on, done_at)
-        VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END)
-        RETURNING id, title, notes, due_on, done_at IS NOT NULL AS done, done_at
-        """,
-        user.id,
-        task.title.strip(),
-        task.notes,
-        task.due_on,
-        task.done,
-    )
-    return Task(**dict(row))
+    """Add a task. One created already done and repeating brings its next at once."""
+    async with conn.transaction():
+        row = await fetch_one(
+            conn,
+            """
+            INSERT INTO tasks (user_id, title, notes, due_on, done_at, repeat, repeat_day)
+            VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END, $6,
+                    CASE WHEN $6::text IS NOT NULL THEN EXTRACT(DAY FROM $4::date) END)
+            RETURNING id, title, notes, due_on, done_at IS NOT NULL AS done, done_at, repeat, repeat_day
+            """,
+            user.id,
+            task.title.strip(),
+            task.notes,
+            task.due_on,
+            task.done,
+            task.repeat,
+        )
+        await _follow_up(conn, user.id, row)
+    return _task(row)
 
 
 @router.put("/tasks/{task_id}")
 async def update_task(
     task_id: RowId, task: TaskInput, user: CurrentUser, conn: ConnectionDep
 ) -> Task:
-    """Replace a task. Marking it done keeps the first completion time."""
-    row = await conn.fetchrow(
-        """
-        UPDATE tasks
-        SET title = $3, notes = $4, due_on = $5,
-            done_at = CASE WHEN $6 THEN COALESCE(done_at, now()) END
-        WHERE id = $1 AND user_id = $2
-        RETURNING id, title, notes, due_on, done_at IS NOT NULL AS done, done_at
-        """,
-        task_id,
-        user.id,
-        task.title.strip(),
-        task.notes,
-        task.due_on,
-        task.done,
-    )
-    if row is None:
-        raise not_found("Task")
-    return Task(**dict(row))
+    """Replace a task. Marking it done keeps the first completion time.
+
+    A repeating task brings its next when marked done and takes it back when unmarked (see
+    `repeat`). Changing its date changes the day of the month it repeats on; editing anything
+    else keeps it, so a task of the 31st that fell on the 28th goes back to the 31st.
+    """
+    async with conn.transaction():
+        row = await conn.fetchrow(
+            """
+            UPDATE tasks
+            SET title = $3, notes = $4, due_on = $5,
+                done_at = CASE WHEN $6 THEN COALESCE(done_at, now()) END,
+                repeat = $7,
+                repeat_day = CASE
+                    WHEN $7::text IS NULL THEN NULL
+                    WHEN repeat = $7 AND due_on = $5 THEN repeat_day
+                    ELSE EXTRACT(DAY FROM $5::date)
+                END
+            WHERE id = $1 AND user_id = $2
+            RETURNING id, title, notes, due_on, done_at IS NOT NULL AS done, done_at, repeat, repeat_day
+            """,
+            task_id,
+            user.id,
+            task.title.strip(),
+            task.notes,
+            task.due_on,
+            task.done,
+            task.repeat,
+        )
+        if row is None:
+            raise not_found("Task")
+        await _follow_up(conn, user.id, row)
+    return _task(row)
 
 
 @router.delete("/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -65,7 +65,7 @@ async def today(
     day = date or await today_for(conn, user.id)
     tasks = await conn.fetch(
         """
-        SELECT id, title, notes, due_on, false AS done, done_at
+        SELECT id, title, notes, due_on, false AS done, done_at, repeat
         FROM tasks
         WHERE user_id = $1 AND done_at IS NULL AND due_on <= $2
         ORDER BY due_on, id

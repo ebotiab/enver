@@ -9,13 +9,14 @@ point to their routine, recipe, category or account by the `id` those carry in t
 """
 
 import datetime as dt
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 import asyncpg
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from ..auth.deps import CurrentUser
+from ..recurrence import Repeat
 from ..shopping import name_key
 from .agenda import EventInput
 from .common import fetch_id, first_day
@@ -38,6 +39,21 @@ class TaskRecord(BaseModel):
     notes: str = Field(default="", max_length=4000)
     due_on: dt.date | None = None
     done_at: dt.datetime | None = None
+    repeat: Repeat | None = None
+    #: The day of the month a monthly or yearly task repeats on; default: its due date's.
+    repeat_day: int | None = Field(default=None, ge=1, le=31)
+    #: The position, in this document's `tasks`, of the completed task this one is the next of.
+    follows: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _repeat_has_a_date(self) -> Self:
+        if self.repeat is None:
+            self.repeat_day = None
+        elif self.due_on is None:
+            raise ValueError("A repeating task needs a due date.")
+        elif self.repeat_day is None:
+            self.repeat_day = self.due_on.day
+        return self
 
 
 class HabitRecord(BaseModel):
@@ -140,6 +156,29 @@ class Backup(BaseModel):
     notes: list[NoteInput] = Field(default_factory=list)
     flat_items: list[FlatItemInput] = Field(default_factory=list)
 
+    @field_validator("tasks")
+    @classmethod
+    def _each_task_follows_an_earlier_one_once(cls, tasks: list[TaskRecord]) -> list[TaskRecord]:
+        followed = [task.follows for task in tasks if task.follows is not None]
+        if len(followed) != len(set(followed)):
+            raise ValueError("Two tasks cannot be the next of the same one.")
+        for position, task in enumerate(tasks):
+            if task.follows is not None and task.follows >= position:
+                raise ValueError("A task can only follow one that comes before it.")
+        return tasks
+
+
+def _task_records(rows: list[asyncpg.Record]) -> list[dict[str, object]]:
+    """The tasks as the document keeps them: the one a task follows by its position, not its id."""
+    position = {row["id"]: index for index, row in enumerate(rows)}
+    return [
+        {
+            **{key: value for key, value in dict(row).items() if key not in ("id", "previous_id")},
+            "follows": position.get(row["previous_id"]),
+        }
+        for row in rows
+    ]
+
 
 class ImportResult(BaseModel):
     #: Rows written per section of the document.
@@ -154,7 +193,10 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
     async with conn.transaction(isolation="repeatable_read", readonly=True):
         profile = await ensure_profile_readonly(conn, user_id)
         tasks = await conn.fetch(
-            "SELECT title, notes, due_on, done_at FROM tasks WHERE user_id = $1 ORDER BY id",
+            """
+            SELECT id, previous_id, title, notes, due_on, done_at, repeat, repeat_day
+            FROM tasks WHERE user_id = $1 ORDER BY id
+            """,
             user_id,
         )
         events = await conn.fetch(
@@ -339,7 +381,7 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
         {
             "exported_at": dt.datetime.now(dt.UTC),
             "profile": profile,
-            "tasks": [dict(row) for row in tasks],
+            "tasks": _task_records(tasks),
             "events": [dict(row) for row in events],
             "habits": [dict(row) for row in habits],
             "routines": [dict(row) for row in routines],
@@ -447,10 +489,28 @@ async def import_user(
                 p.assistant_notes,
                 p.shared_expenses,
             )
-        await conn.executemany(
-            "INSERT INTO tasks (user_id, title, notes, due_on, done_at) VALUES ($1, $2, $3, $4, $5)",
-            [(user_id, t.title, t.notes, t.due_on, t.done_at) for t in backup.tasks],
-        )
+        # One by one: a task that follows another needs that one's new id.
+        task_ids: list[int] = []
+        for t in backup.tasks:
+            task_ids.append(
+                await fetch_id(
+                    conn,
+                    """
+                    INSERT INTO tasks
+                        (user_id, title, notes, due_on, done_at, repeat, repeat_day, previous_id)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                    RETURNING id
+                    """,
+                    user_id,
+                    t.title,
+                    t.notes,
+                    t.due_on,
+                    t.done_at,
+                    t.repeat,
+                    t.repeat_day,
+                    None if t.follows is None else task_ids[t.follows],
+                )
+            )
         await conn.executemany(
             """
             INSERT INTO events (user_id, title, starts_on, ends_on, start_time, end_time, location, notes)

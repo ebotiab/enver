@@ -200,7 +200,10 @@ export interface paths {
          */
         get: operations["list_tasks_api_tasks_get"];
         put?: never;
-        /** Create Task */
+        /**
+         * Create Task
+         * @description Add a task. One created already done and repeating brings its next at once.
+         */
         post: operations["create_task_api_tasks_post"];
         delete?: never;
         options?: never;
@@ -219,6 +222,10 @@ export interface paths {
         /**
          * Update Task
          * @description Replace a task. Marking it done keeps the first completion time.
+         *
+         *     A repeating task brings its next when marked done and takes it back when unmarked (see
+         *     `repeat`). Changing its date changes the day of the month it repeats on; editing anything
+         *     else keeps it, so a task of the 31st that fell on the 28th goes back to the 31st.
          */
         put: operations["update_task_api_tasks__task_id__put"];
         post?: never;
@@ -2390,6 +2397,8 @@ export interface components {
             /** Ingredients */
             ingredients?: components["schemas"]["Ingredient"][];
         };
+        /** @enum {string} */
+        Repeat: "weekly" | "monthly" | "yearly";
         /** Routine */
         Routine: {
             /** Name */
@@ -2684,6 +2693,7 @@ export interface components {
             done: boolean;
             /** Done At */
             done_at: string | null;
+            repeat: components["schemas"]["Repeat"] | null;
         };
         /** TaskInput */
         TaskInput: {
@@ -2701,6 +2711,7 @@ export interface components {
              * @default false
              */
             done: boolean;
+            repeat?: components["schemas"]["Repeat"] | null;
         };
         /** TaskRecord */
         TaskRecord: {
@@ -2715,6 +2726,11 @@ export interface components {
             due_on?: string | null;
             /** Done At */
             done_at?: string | null;
+            repeat?: components["schemas"]["Repeat"] | null;
+            /** Repeat Day */
+            repeat_day?: number | null;
+            /** Follows */
+            follows?: number | null;
         };
         /** TemplateApply */
         TemplateApply: {

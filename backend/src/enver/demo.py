@@ -142,6 +142,8 @@ def demo_backup(today: dt.date | None = None) -> Backup:
             "notes": "Le gustan las novelas gráficas.",
         },
         {"title": "Revisar el seguro del piso", "due_on": day(9)},
+        {"title": "Pagar el alquiler", "due_on": day(3), "repeat": "monthly"},
+        {"title": "Regar las plantas", "due_on": day(1), "repeat": "weekly"},
         {"title": "Ordenar las fotos del verano"},
         {
             "title": "Llevar la bici a revisión",
