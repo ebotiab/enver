@@ -105,10 +105,11 @@ test('groups the tasks by when they are due and adds one with Enter', async ({ p
   }
   await page.getByLabel('Nueva tarea').fill('Llamar al banco')
   await page.getByLabel('Nueva tarea').press('Enter')
+  // The field empties once the API has answered: by then the request is recorded.
+  await expect(page.getByLabel('Nueva tarea')).toHaveValue('')
   expect(api.sent('POST /api/tasks')).toEqual([
     { title: 'Llamar al banco', notes: '', due_on: null, done: false },
   ])
-  await expect(page.getByLabel('Nueva tarea')).toHaveValue('')
 })
 
 test('edits and deletes a task, asking before deleting', async ({ page }) => {
