@@ -299,6 +299,9 @@ def demo_backup(today: dt.date | None = None) -> Backup:
         date = day(-offset)
         weekday = date.isoweekday()
         if weekday in (1, 4):
+            # The loads go up a little over the four weeks, as a made-up progression.
+            press = 16 + 2 * (offset < 14) + 2 * (offset < 4)
+            row = 40 + 2.5 * ((28 - offset) // 9)
             workouts.append(
                 {
                     "routine_id": 1,
@@ -306,6 +309,18 @@ def demo_backup(today: dt.date | None = None) -> Backup:
                     "title": "Fuerza de tren superior",
                     "minutes": rng.randint(40, 52),
                     "effort": rng.randint(6, 9),
+                    "sets": [
+                        *(
+                            {
+                                "exercise": "Press de banca con mancuernas",
+                                "reps": reps,
+                                "load_kg": press,
+                            }
+                            for reps in (10, 9, 8, 8)
+                        ),
+                        *({"exercise": "Remo en polea baja", "reps": 10, "load_kg": row},) * 4,
+                        *({"exercise": "Plancha", "reps": None, "load_kg": None},) * 3,
+                    ],
                 }
             )
         if rng.random() < 0.8:

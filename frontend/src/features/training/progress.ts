@@ -1,0 +1,136 @@
+// The sets of a workout while they are written down, and how an exercise's history reads.
+import type { Exercise, ExerciseProgress, WorkoutSet } from '../../api/client'
+import { formatDayMonth } from '../../lib/dates'
+
+type LastSession = NonNullable<ExerciseProgress['last']>
+type SetDone = LastSession['sets'][number]
+
+/** One set while it is edited: numbers as the text in their inputs. */
+export type SetDraft = { reps: string; load: string }
+
+/** The sets of one exercise in the form. */
+export type ExerciseSets = { exercise: string; sets: SetDraft[] }
+
+/** The reps a plan asks for, when it is a count: "10", "8-10", "10 por pierna"; not "30 s". */
+export function plannedReps(text: string): number | null {
+  const match = /^\s*(\d+)(?:\s*[-–]\s*\d+)?(?:\s*(?:reps?|repeticiones|por \p{L}+))?\s*$/iu.exec(
+    text,
+  )
+  return match ? Number(match[1]) : null
+}
+
+/** The load a plan asks for, when it is in kilos: "40 kg", "22,5"; not "RPE 8" or "banda roja". */
+export function plannedKg(text: string): number | null {
+  const match = /^\s*(\d+(?:[.,]\d+)?)\s*(?:kg|kilos?)?\s*$/i.exec(text)
+  return match ? Number((match[1] as string).replace(',', '.')) : null
+}
+
+function asText(value: number | null | undefined): string {
+  return value == null ? '' : String(value)
+}
+
+/**
+ * The sets to start from: as many as planned, with the planned reps. The load is the last
+ * session's, set by set (its last set for any beyond), and never a higher one; without a last
+ * session, the planned load.
+ */
+export function startingSets(exercise: Exercise, last: ExerciseProgress['last']): SetDraft[] {
+  const done = last?.sets ?? []
+  const count = exercise.sets ?? Math.max(done.length, 1)
+  const reps = plannedReps(exercise.reps)
+  const load = plannedKg(exercise.load)
+  return Array.from({ length: count }, (_, index) => {
+    const previous = done[Math.min(index, done.length - 1)]
+    return {
+      reps: asText(reps ?? previous?.reps),
+      load: asText(last ? previous?.load_kg : load),
+    }
+  })
+}
+
+/** The sets of a routine's exercises, to start writing them down. */
+export function startingExercises(
+  exercises: readonly Exercise[],
+  progress: readonly ExerciseProgress[],
+): ExerciseSets[] {
+  return exercises.map((exercise, index) => ({
+    exercise: exercise.name,
+    sets: startingSets(exercise, progress[index]?.last ?? null),
+  }))
+}
+
+/** A workout's sets grouped by exercise, in the order they were done. */
+export function exercisesOf(sets: readonly WorkoutSet[]): ExerciseSets[] {
+  const groups: ExerciseSets[] = []
+  for (const set of sets) {
+    const draft = { reps: asText(set.reps), load: asText(set.load_kg) }
+    const group = groups.at(-1)
+    if (group?.exercise === set.exercise) group.sets.push(draft)
+    else groups.push({ exercise: set.exercise, sets: [draft] })
+  }
+  return groups
+}
+
+function optionalNumber(text: string): number | null {
+  const trimmed = text.trim().replace(',', '.')
+  return trimmed === '' ? null : Number(trimmed)
+}
+
+/** The form's sets as the API takes them, in order. */
+export function toSets(exercises: readonly ExerciseSets[]): WorkoutSet[] {
+  return exercises.flatMap(({ exercise, sets }) =>
+    sets.map((set) => ({
+      exercise,
+      reps: optionalNumber(set.reps),
+      load_kg: optionalNumber(set.load),
+    })),
+  )
+}
+
+const KG = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 })
+
+/** "42,5 kg". */
+export function formatKg(value: number): string {
+  return `${KG.format(value)} kg`
+}
+
+function describe(set: SetDone): string {
+  const reps = set.reps == null ? null : set.reps === 1 ? '1 rep' : `${set.reps} reps`
+  if (reps && set.load_kg != null) return `${reps} con ${formatKg(set.load_kg)}`
+  if (reps) return reps
+  if (set.load_kg != null) return formatKg(set.load_kg)
+  return ''
+}
+
+/** "4 × 10 reps con 40 kg", "10 reps con 42,5 kg, 2 × 8 reps con 40 kg", "3 series". */
+export function setsSummary(sets: readonly SetDone[]): string {
+  const groups: { what: string; count: number }[] = []
+  for (const set of sets) {
+    const what = describe(set)
+    const group = groups.at(-1)
+    if (group?.what === what) group.count += 1
+    else groups.push({ what, count: 1 })
+  }
+  return groups
+    .map(({ what, count }) => {
+      if (what === '') return count === 1 ? '1 serie' : `${count} series`
+      return count === 1 ? what : `${count} × ${what}`
+    })
+    .join(', ')
+}
+
+/** "Última vez, 27 nov: 4 × 10 reps con 40 kg". */
+export function lastSessionLabel(last: LastSession, reference?: string): string {
+  return `Última vez, ${formatDayMonth(last.day, reference)}: ${setsSummary(last.sets)}`
+}
+
+/** The points of the load chart, oldest first. */
+export function loadPoints(
+  history: ExerciseProgress['history'],
+  reference?: string,
+): { label: string; value: number }[] {
+  return history.map((point) => ({
+    label: formatDayMonth(point.day, reference),
+    value: point.load_kg,
+  }))
+}

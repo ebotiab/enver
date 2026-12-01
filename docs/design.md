@@ -99,6 +99,11 @@ a manual to be used.
   its place when unticked. The progress and the shared text leave out what is at home.
 - Routines are independent: each is planned, paused and logged on its own. Pausing one (an
   injury, a physio's advice) never touches the others, and logging one never completes another.
+- A workout's sets (reps and load per exercise) are optional: a workout is logged without them
+  too. An exercise is followed by its name, ignoring case and spaces, in every routine. The load
+  offered when writing them down is the last session's, set by set, never a higher one: nothing
+  raises a load by itself, and an exercise without history offers its plan and draws no chart.
+  Deleting a workout deletes its sets.
 - Deleting a recipe or a routine keeps the meals and workouts that used it, with their name
   (and the meals of menu templates).
 - Copying a menu (from a week or a template) keeps each meal in its slot, arrives unprepared,

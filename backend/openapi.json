@@ -1782,6 +1782,7 @@
           "training"
         ],
         "summary": "Update Workout",
+        "description": "Replace a workout and its sets.",
         "operationId": "update_workout_api_workouts__workout_id__put",
         "security": [
           {
@@ -1842,6 +1843,7 @@
           "training"
         ],
         "summary": "Delete Workout",
+        "description": "Delete a workout and the sets done in it.",
         "operationId": "delete_workout_api_workouts__workout_id__delete",
         "security": [
           {
@@ -1867,6 +1869,63 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/routines/{routine_id}/progress": {
+      "get": {
+        "tags": [
+          "training"
+        ],
+        "summary": "Routine Progress",
+        "description": "How each exercise of the routine has gone, in the routine's order.\n\nAn exercise is followed by its name (ignoring case and spaces) in every workout, whichever\nroutine it was logged with. This only reports what was done: it suggests no higher load.",
+        "operationId": "routine_progress_api_routines__routine_id__progress_get",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "routine_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Routine Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExerciseProgress"
+                  },
+                  "title": "Response Routine Progress Api Routines  Routine Id  Progress Get"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -7143,6 +7202,38 @@
         ],
         "title": "Exercise"
       },
+      "ExerciseProgress": {
+        "properties": {
+          "exercise": {
+            "type": "string",
+            "title": "Exercise"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastSession"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/LoadPoint"
+            },
+            "type": "array",
+            "title": "History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "exercise",
+          "last",
+          "history"
+        ],
+        "title": "ExerciseProgress"
+      },
       "ExpectedIncome": {
         "properties": {
           "planned_income_id": {
@@ -8039,6 +8130,47 @@
           "name"
         ],
         "title": "Ingredient"
+      },
+      "LastSession": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "sets": {
+            "items": {
+              "$ref": "#/components/schemas/SetSummary"
+            },
+            "type": "array",
+            "title": "Sets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "sets"
+        ],
+        "title": "LastSession"
+      },
+      "LoadPoint": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "load_kg": {
+            "type": "number",
+            "title": "Load Kg"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "load_kg"
+        ],
+        "title": "LoadPoint"
       },
       "Meal": {
         "properties": {
@@ -9673,6 +9805,38 @@
         ],
         "title": "SectionOrder"
       },
+      "SetSummary": {
+        "properties": {
+          "reps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reps"
+          },
+          "load_kg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Load Kg"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reps",
+          "load_kg"
+        ],
+        "title": "SetSummary"
+      },
       "SharedSummary": {
         "properties": {
           "month": {
@@ -11084,6 +11248,14 @@
             "title": "Notes",
             "default": ""
           },
+          "sets": {
+            "items": {
+              "$ref": "#/components/schemas/WorkoutSet"
+            },
+            "type": "array",
+            "maxItems": 300,
+            "title": "Sets"
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -11175,6 +11347,14 @@
             "maxLength": 4000,
             "title": "Notes",
             "default": ""
+          },
+          "sets": {
+            "items": {
+              "$ref": "#/components/schemas/WorkoutSet"
+            },
+            "type": "array",
+            "maxItems": 300,
+            "title": "Sets"
           }
         },
         "type": "object",
@@ -11183,6 +11363,48 @@
           "title"
         ],
         "title": "WorkoutInput"
+      },
+      "WorkoutSet": {
+        "properties": {
+          "exercise": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Exercise"
+          },
+          "reps": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reps"
+          },
+          "load_kg": {
+            "anyOf": [
+              {
+                "type": "number",
+                "ge": 0,
+                "le": 9999.99
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Load Kg"
+          }
+        },
+        "type": "object",
+        "required": [
+          "exercise"
+        ],
+        "title": "WorkoutSet",
+        "description": "One set done: of which exercise (by its name), how many reps and with how much load."
       },
       "YearFigures": {
         "properties": {

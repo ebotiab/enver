@@ -71,6 +71,11 @@ async def test_an_export_imported_into_another_account_is_the_same_data(api: Api
     assert [h["name"] for h in copied["habits"] if h["archived"]] == ["Meditar 10 minutos"]
     assert (await api.bob.get("/api/profile")).json()["assistant_notes"] != ""
     assert copied["notes"] == demo["notes"] != []
+    # Workouts travel with the sets done in them, in their order.
+    demo_sets = [w["sets"] for w in demo["workouts"]]
+    assert [w["sets"] for w in exported["workouts"]] == [w["sets"] for w in copied["workouts"]]
+    assert sorted(map(str, demo_sets)) == sorted(str(w["sets"]) for w in copied["workouts"])
+    assert any(demo_sets)
     assert len(copied["fixed_expenses"]) == len(demo["fixed_expenses"]) > 0
     assert copied["planned_incomes"] == demo["planned_incomes"] != []
     assert len(copied["savings_goals"]) == len(demo["savings_goals"]) > 0

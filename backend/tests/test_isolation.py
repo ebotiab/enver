@@ -30,7 +30,11 @@ RESOURCES = {
     "routines": ("/api/routines", {"name": "Privada"}, ["/api/routines"]),
     "workouts": (
         "/api/workouts",
-        {"day": DAY, "title": "Privado"},
+        {
+            "day": DAY,
+            "title": "Privado",
+            "sets": [{"exercise": "Privado", "reps": 5, "load_kg": 40}],
+        },
         [f"/api/workouts?start={DAY}&end={DAY}"],
     ),
     "recipes": ("/api/recipes", {"name": "Privada"}, ["/api/recipes"]),
@@ -128,6 +132,22 @@ async def test_rows_cannot_point_to_another_users_rows(api: Api) -> None:
     assert (await api.bob.get("/api/habits?archived=true")).json() == []
     order = {"ids": [habit["id"]]}
     assert (await api.bob.put("/api/habits/order", json=order)).status_code == 404
+
+
+async def test_the_sets_and_progress_of_an_exercise_are_kept_per_user(api: Api) -> None:
+    routine = {"name": "Fuerza", "exercises": [{"name": "Press banca"}]}
+    ada_routine = (await api.ada.post("/api/routines", json=routine)).json()
+    bob_routine = (await api.bob.post("/api/routines", json=routine)).json()
+    sets = [{"exercise": "Press banca", "reps": 5, "load_kg": 80}]
+    workout = {"day": DAY, "title": "Fuerza", "routine_id": ada_routine["id"], "sets": sets}
+    assert (await api.ada.post("/api/workouts", json=workout)).status_code == 201
+
+    # The same exercise, by name, in bob's routine: none of ada's sets.
+    [bob_progress] = (await api.bob.get(f"/api/routines/{bob_routine['id']}/progress")).json()
+    assert (bob_progress["last"], bob_progress["history"]) == (None, [])
+    assert (await api.bob.get(f"/api/routines/{ada_routine['id']}/progress")).status_code == 404
+    [ada_progress] = (await api.ada.get(f"/api/routines/{ada_routine['id']}/progress")).json()
+    assert ada_progress["last"]["sets"] == [{"reps": 5, "load_kg": 80}]
 
 
 async def test_per_day_data_is_kept_per_user(api: Api) -> None:

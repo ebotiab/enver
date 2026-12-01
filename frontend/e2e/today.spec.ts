@@ -112,6 +112,7 @@ test('logs a planned routine and leaves a paused one alone', async ({ page }) =>
       effort: null,
       pain: null,
       notes: '',
+      sets: [],
     },
   ])
 })
