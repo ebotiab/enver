@@ -61,8 +61,10 @@ class ProfileInput(BaseModel):
 
 
 class Profile(ProfileInput):
+    # Every field is always in the answer, so the schema says so (and the visor's types too).
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
     email: str
-    day_routine: DayRoutine
 
 
 async def ensure_profile(conn: asyncpg.Connection, user_id: int) -> asyncpg.Record:

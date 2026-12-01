@@ -2436,16 +2436,16 @@ export interface components {
              */
             display_name: string;
             /** Timezone */
-            timezone?: string | null;
+            timezone: string | null;
             /**
              * Currency
              * @default EUR
              */
             currency: string;
             /** Height Cm */
-            height_cm?: number | null;
+            height_cm: number | null;
             /** Target Weight Kg */
-            target_weight_kg?: number | null;
+            target_weight_kg: number | null;
             /**
              * Assistant Notes
              * @default

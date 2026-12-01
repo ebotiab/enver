@@ -8109,6 +8109,13 @@
         },
         "type": "object",
         "required": [
+          "display_name",
+          "timezone",
+          "currency",
+          "height_cm",
+          "target_weight_kg",
+          "assistant_notes",
+          "shared_expenses",
           "day_routine",
           "email"
         ],
