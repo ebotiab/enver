@@ -11,6 +11,7 @@ import { LoadError, Loading, PageHeader, Panel, Section } from '../../ui/Page'
 import { toast } from '../../ui/toast'
 import { AutomaticBackups } from './AutomaticBackups'
 import { ContextNotes } from './ContextNotes'
+import { ExternalCalendars } from './ExternalCalendars'
 
 export function SettingsPage() {
   const profile = useProfile()
@@ -33,6 +34,7 @@ export function SettingsPage() {
       {profile.data && (
         <Modules key={String(profile.data.shared_expenses)} profile={profile.data} />
       )}
+      <ExternalCalendars />
       <ContextNotes />
       <Backup />
       <AutomaticBackups />

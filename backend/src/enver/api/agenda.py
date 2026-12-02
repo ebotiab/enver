@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, model_validator
 from ..auth.deps import CurrentUser
 from ..habits import EVERY_DAY, streaks
 from ..recurrence import Repeat, is_occurrence, next_due, occurrences
+from .calendars import CalendarRef, external_between
 from .common import RowId, fetch_id, fetch_one, not_found
 from .deps import ConnectionDep
 from .profile import today_for, zone_for
@@ -307,6 +308,68 @@ def _order(event: Event) -> tuple[dt.date, bool, dt.time, int]:
     return (event.starts_on, event.start_time is not None, event.start_time or dt.time(), event.id)
 
 
+class ExternalSource(BaseModel):
+    """Where an event of an external calendar comes from (`api/calendars.py`)."""
+
+    calendar_id: int
+    calendar_name: str
+    #: The event's iCal UID and the occurrence's start: tells it apart from the others.
+    uid: str
+
+
+class AgendaEvent(EventFields):
+    """An event in a list of days: one's own (an `Event`, with its `id` and `occurs_on`) or
+    one of an external calendar, with `external` and no `id`: it is read-only, and only
+    changes in the calendar it comes from."""
+
+    id: int | None
+    occurs_on: dt.date | None = None
+    external: ExternalSource | None = None
+
+
+def _agenda_order(event: AgendaEvent) -> tuple[dt.date, bool, dt.time, bool, int, str]:
+    return (
+        event.starts_on,
+        event.start_time is not None,
+        event.start_time or dt.time(),
+        event.external is not None,
+        event.id or 0,
+        event.external.uid if event.external else "",
+    )
+
+
+async def agenda_between(
+    conn: asyncpg.Connection, user_id: int, start: dt.date, end: dt.date
+) -> tuple[list[AgendaEvent], list[CalendarRef]]:
+    """One's own events and those of one's external calendars with a day in [start, end], in
+    the order they happen (one's own first at the same time), and the external calendars that
+    could not be read: their events are missing, one's own are all there."""
+    own = [
+        AgendaEvent(**event.model_dump())
+        for event in await events_between(conn, user_id, start, end)
+    ]
+    found, unavailable = await external_between(
+        conn, user_id, start, end, await zone_for(conn, user_id)
+    )
+    external = [
+        AgendaEvent(
+            id=None,
+            title=occurrence.title,
+            location=occurrence.location,
+            notes=occurrence.notes,
+            starts_on=occurrence.starts_on,
+            ends_on=occurrence.ends_on,
+            start_time=occurrence.start_time,
+            end_time=occurrence.end_time,
+            external=ExternalSource(
+                calendar_id=calendar.id, calendar_name=calendar.name, uid=occurrence.uid
+            ),
+        )
+        for calendar, occurrence in found
+    ]
+    return sorted(own + external, key=_agenda_order), unavailable
+
+
 async def events_between(
     conn: asyncpg.Connection, user_id: int, start: dt.date, end: dt.date
 ) -> list[Event]:
@@ -378,9 +441,11 @@ async def list_events(
     conn: ConnectionDep,
     start: Annotated[dt.date, Query(description="First day, inclusive.")],
     end: Annotated[dt.date, Query(description="Last day, inclusive.")],
-) -> list[Event]:
+) -> list[AgendaEvent]:
     """The events with a day in the range; a repeating one once per occurrence.
 
+    Those of the external calendars come too, with `external` and no `id` (read-only). A
+    calendar that cannot be read leaves its events out: `GET /api/calendars` says which.
     The range goes forward and spans at most two years: wider, ask in parts.
     """
     if end < start or (end - start).days > MAX_RANGE_DAYS:
@@ -388,7 +453,8 @@ async def list_events(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             f"The range must go forward and span at most {MAX_RANGE_DAYS + 1} days.",
         )
-    return await events_between(conn, user.id, start, end)
+    events, _ = await agenda_between(conn, user.id, start, end)
+    return events
 
 
 @router.get("/events/{event_id}")

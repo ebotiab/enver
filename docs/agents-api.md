@@ -64,6 +64,10 @@ curl -s "${auth[@]}" -X POST "$ENVER_URL/api/events" -d \
   '{"title": "Fisio", "starts_on": "2026-12-01", "start_time": "18:30", "repeat": "weekly", "repeat_until": "2027-06-30"}'
 curl -s "${auth[@]}" -X PUT "$ENVER_URL/api/events/7/occurrences/2026-12-08" -d \
   '{"starts_on": "2026-12-09", "start_time": "10:00"}'
+# GET /api/events (and /api/today) also brings the events of the person's external calendars
+# (Google Calendar and the like, added in Ajustes): those carry `external` (the calendar's id and
+# name) and `"id": null`, and are read-only: they change only in the calendar they come from.
+# GET /api/calendars says which of them can be read now; it never returns their addresses.
 
 # Tuesday's lunch, from a recipe (find its id in GET /api/recipes) or as free text.
 curl -s "${auth[@]}" -X PUT "$ENVER_URL/api/meals/2026-12-01/lunch" -d '{"recipe_id": 3}'

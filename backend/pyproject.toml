@@ -16,6 +16,9 @@ dependencies = [
     "uvicorn[standard]>=0.54.0",
     "obstore>=0.12.1",
     "cryptography>=50.0.2",
+    "icalendar>=6",
+    "recurring-ical-events>=3",
+    "x-wr-timezone>=2.0.1",
 ]
 
 [project.scripts]

@@ -12,9 +12,10 @@ import { formatDayMonth, formatLongDay, today } from '../../lib/dates'
 import { formatMoney, formatNumber } from '../../lib/money'
 import { Button } from '../../ui/Button'
 import { Meter } from '../../ui/Meter'
-import { Empty, LoadError, Loading, PageHeader, Panel, Section } from '../../ui/Page'
+import { Empty, LoadError, Loading, Notice, PageHeader, Panel, Section } from '../../ui/Page'
 import { Sheet } from '../../ui/Sheet'
 import { Tick } from '../../ui/Tick'
+import { unavailableNotice } from '../agenda/calendars'
 import { TaskForm } from '../agenda/TaskForm'
 import { STATUS_LABELS } from '../training/labels'
 import { WorkoutForm } from '../training/WorkoutForm'
@@ -55,6 +56,7 @@ export function TodayPage() {
   if (query.isError) return <LoadError retry={() => void query.refetch()} />
   const data = query.data
   const stops = dayStops(data.events, data.meals, routineOn(data.date, routine))
+  const notice = unavailableNotice(data.unavailable_calendars)
 
   return (
     <>
@@ -62,6 +64,7 @@ export function TodayPage() {
       <div className="grid gap-x-12 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <div>
           <Section title="Tu día">
+            {notice && <Notice className="mb-3">{notice}</Notice>}
             {stops.length > 0 ? (
               <DayLine stops={stops} behind={stopsBehind(stops, now)} now={now} />
             ) : (

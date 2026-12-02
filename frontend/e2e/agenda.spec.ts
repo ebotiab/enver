@@ -482,3 +482,62 @@ test('edits the whole series from one of its days', async ({ page }) => {
       },
     ])
 })
+
+// External calendars ------------------------------------------------------------------------
+
+/** An event of an external calendar: no id, and where it comes from. */
+const standUp = {
+  ...physio,
+  id: null,
+  title: 'Reunión de equipo',
+  start_time: '09:00:00',
+  end_time: '09:30:00',
+  location: '',
+  repeat: null,
+  repeat_until: null,
+  occurs_on: null,
+  external: { calendar_id: 4, calendar_name: 'Trabajo', uid: 'standup@x/2026-12-01T09:00' },
+}
+
+test('shows the events of an external calendar, read-only and with their calendar', async ({
+  page,
+}) => {
+  await mockApi(page, { 'GET /api/events': [physio, standUp] })
+  await page.goto('/agenda')
+  const tuesday = page.getByRole('listitem').filter({ hasText: 'Reunión de equipo' })
+  await expect(tuesday).toContainText('09:00 a 09:30')
+  await expect(tuesday).toContainText('De «Trabajo»')
+  // It cannot be opened to change it: only one's own event is a button.
+  await expect(page.getByRole('button', { name: /Reunión de equipo/ })).toHaveCount(0)
+  await page.getByRole('button', { name: /Fisio/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Editar cita' })).toBeVisible()
+})
+
+test('says which external calendar could not be read, in the week and the month', async ({
+  page,
+}) => {
+  await mockApi(page, {
+    'GET /api/events': [physio],
+    'GET /api/calendars': [
+      { id: 4, name: 'Trabajo', host: 'calendar.example', available: false },
+      { id: 5, name: 'Clases', host: 'calendar.example', available: true },
+    ],
+  })
+  await page.goto('/agenda')
+  const notice = 'No se ha podido leer el calendario «Trabajo»: sus citas no aparecen.'
+  await expect(page.getByText(notice)).toBeVisible()
+  // One's own events are all there.
+  await expect(page.getByRole('button', { name: /Fisio/ })).toBeVisible()
+  await page.getByRole('tab', { name: 'Mes' }).click()
+  await expect(page.getByText(notice)).toBeVisible()
+})
+
+test('says nothing when every external calendar can be read', async ({ page }) => {
+  await mockApi(page, {
+    'GET /api/events': [standUp],
+    'GET /api/calendars': [{ id: 4, name: 'Trabajo', host: 'calendar.example', available: true }],
+  })
+  await page.goto('/agenda?v=mes')
+  await expect(page.getByRole('button', { name: /1 de diciembre: 1 cita/ })).toBeVisible()
+  await expect(page.getByText(/No se ha podido leer/)).toHaveCount(0)
+})

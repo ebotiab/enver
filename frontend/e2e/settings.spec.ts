@@ -251,3 +251,65 @@ test('saves the hours of a working day, leaving the blank ones unset', async ({ 
       },
     ])
 })
+
+// External calendars ------------------------------------------------------------------------
+
+const work = { id: 4, name: 'Trabajo', host: 'calendar.example', available: true }
+
+test('adds an external calendar by its private address', async ({ page }) => {
+  const api = await mockApi(page)
+  await page.goto('/ajustes')
+  await expect(page.getByText('Aún no hay calendarios')).toBeVisible()
+  await page.getByRole('button', { name: 'Añadir calendario' }).click()
+  await page.getByRole('dialog').getByLabel('Nombre').fill('Trabajo')
+  await page
+    .getByLabel(/^Dirección iCal privada/)
+    .fill('webcal://calendar.example/private/basic.ics')
+  await page.getByRole('dialog').getByRole('button', { name: 'Añadir calendario' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  expect(api.sent('POST /api/calendars')).toEqual([
+    { name: 'Trabajo', url: 'webcal://calendar.example/private/basic.ics' },
+  ])
+})
+
+test('lists the calendars with whether they can be read, never their address', async ({ page }) => {
+  await mockApi(page, {
+    'GET /api/calendars': [work, { ...work, id: 5, name: 'Clases', available: false }],
+  })
+  await page.goto('/ajustes')
+  const list = page.getByRole('list', { name: 'Calendarios externos' })
+  await expect(list.getByRole('listitem')).toHaveText([
+    /Trabajo\s*calendar\.example · se lee bien/,
+    /Clases\s*calendar\.example · no se ha podido leer/,
+  ])
+})
+
+test('renames a calendar keeping its address unless a new one is given', async ({ page }) => {
+  const api = await mockApi(page, { 'GET /api/calendars': [work] })
+  await page.goto('/ajustes')
+  await page.getByRole('button', { name: /Trabajo/ }).click()
+  const address = page.getByLabel(/Nueva dirección iCal privada/)
+  await expect(address).toHaveValue('')
+  await page.getByRole('dialog').getByLabel('Nombre').fill('Oficina')
+  await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+
+  await page.getByRole('button', { name: /Trabajo/ }).click()
+  await address.fill('https://calendar.example/new/basic.ics')
+  await page.getByRole('dialog').getByRole('button', { name: 'Guardar' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  expect(api.sent('PUT /api/calendars/4')).toEqual([
+    { name: 'Oficina', url: null },
+    { name: 'Trabajo', url: 'https://calendar.example/new/basic.ics' },
+  ])
+})
+
+test('deletes a calendar after asking', async ({ page }) => {
+  const api = await mockApi(page, { 'GET /api/calendars': [work] })
+  await page.goto('/ajustes')
+  await page.getByRole('button', { name: /Trabajo/ }).click()
+  await page.getByRole('button', { name: 'Eliminar' }).click()
+  await page.getByRole('button', { name: 'Sí, eliminar' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  expect(api.sent('DELETE /api/calendars/4')).toHaveLength(1)
+})

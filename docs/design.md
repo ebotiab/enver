@@ -106,6 +106,13 @@ a manual to be used.
   Deleting a workout deletes its sets.
 - Deleting a recipe or a routine keeps the meals and workouts that used it, with their name
   (and the meals of menu templates).
+- An external calendar (an iCal address, `api/calendars.py`) is read, never copied: its events
+  appear in the agenda and on Hoy next to one's own, marked and read-only, and are read again
+  every few minutes. Its address is a secret: it stays in its owner's row, the API never returns
+  it once saved, it is not part of an account's copy, and nothing logs it. A calendar that
+  cannot be read leaves one's own events in place and the screen says which one failed.
+  Recurrences, exceptions and cancellations are the feed's own; times are shown in the profile's
+  time zone (an all-day event keeps its days), clock changes included (`ical.py`).
 - Copying a menu (from a week or a template) keeps each meal in its slot, arrives unprepared,
   and never replaces a planned meal without asking: the API refuses with a 409 unless the
   request says `replace`. Meals in slots the copy leaves empty stay.
@@ -140,6 +147,6 @@ PostgreSQL, one `make check` that the CI also runs. On top of the template:
 ## Roadmap
 
 The issues of the repository are the roadmap. The larger ones: importing bank movements from CSV,
-calendar feeds (iCal) in the agenda, a guided workout with timers, an assistant that turns a
+a guided workout with timers, an assistant that turns a
 sentence into changes, an MCP server for agents, offline use as an installed app, and languages
 other than Spanish.

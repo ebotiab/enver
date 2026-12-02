@@ -37,6 +37,7 @@ export const emptyToday = {
   date: TODAY,
   display_name: 'Ada',
   events: [],
+  unavailable_calendars: [],
   tasks: [],
   open_task_count: 0,
   habits: [],

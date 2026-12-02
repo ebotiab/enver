@@ -247,6 +247,8 @@ export interface paths {
          * List Events
          * @description The events with a day in the range; a repeating one once per occurrence.
          *
+         *     Those of the external calendars come too, with `external` and no `id` (read-only). A
+         *     calendar that cannot be read leaves its events out: `GET /api/calendars` says which.
          *     The range goes forward and spans at most two years: wider, ask in parts.
          */
         get: operations["list_events_api_events_get"];
@@ -414,6 +416,55 @@ export interface paths {
         post?: never;
         /** Uncheck Habit */
         delete: operations["uncheck_habit_api_habits__habit_id__checks__day__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Calendars
+         * @description The external calendars by name, each with whether it can be read now.
+         */
+        get: operations["list_calendars_api_calendars_get"];
+        put?: never;
+        /**
+         * Create Calendar
+         * @description Add an external calendar by its private iCal address. It is read at once, so the answer
+         *     says whether the address works (`available`); one that does not is kept all the same.
+         */
+        post: operations["create_calendar_api_calendars_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/calendars/{calendar_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Calendar
+         * @description Rename an external calendar, or give it a new address (`url`; `null` keeps it).
+         */
+        put: operations["update_calendar_api_calendars__calendar_id__put"];
+        post?: never;
+        /**
+         * Delete Calendar
+         * @description Stop showing an external calendar. Nothing of it was copied: nothing else goes.
+         */
+        delete: operations["delete_calendar_api_calendars__calendar_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1688,6 +1739,45 @@ export interface components {
             /** Values */
             values?: components["schemas"]["Valuation"][];
         };
+        /**
+         * AgendaEvent
+         * @description An event in a list of days: one's own (an `Event`, with its `id` and `occurs_on`) or
+         *     one of an external calendar, with `external` and no `id`: it is read-only, and only
+         *     changes in the calendar it comes from.
+         */
+        AgendaEvent: {
+            /**
+             * Starts On
+             * Format: date
+             */
+            starts_on: string;
+            /** Ends On */
+            ends_on?: string | null;
+            /** Start Time */
+            start_time?: string | null;
+            /** End Time */
+            end_time?: string | null;
+            /** Title */
+            title: string;
+            /**
+             * Location
+             * @default
+             */
+            location: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+            repeat?: components["schemas"]["Repeat"] | null;
+            /** Repeat Until */
+            repeat_until?: string | null;
+            /** Id */
+            id: number | null;
+            /** Occurs On */
+            occurs_on?: string | null;
+            external?: components["schemas"]["ExternalSource"] | null;
+        };
         /** Assignment */
         Assignment: {
             /** Name */
@@ -1771,6 +1861,16 @@ export interface components {
             notes?: components["schemas"]["NoteInput"][];
             /** Flat Items */
             flat_items?: components["schemas"]["FlatItemInput"][];
+        };
+        /**
+         * CalendarRef
+         * @description Which external calendar something comes from.
+         */
+        CalendarRef: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /** Category */
         Category: {
@@ -2031,6 +2131,41 @@ export interface components {
              * @enum {string}
              */
             frequency: "monthly" | "yearly";
+        };
+        /** ExternalCalendar */
+        ExternalCalendar: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Host */
+            host: string;
+            /** Available */
+            available: boolean;
+        };
+        /** ExternalCalendarInput */
+        ExternalCalendarInput: {
+            name: components["schemas"]["Name"];
+            /** Url */
+            url: string;
+        };
+        /** ExternalCalendarUpdate */
+        ExternalCalendarUpdate: {
+            name: components["schemas"]["Name"];
+            /** Url */
+            url?: string | null;
+        };
+        /**
+         * ExternalSource
+         * @description Where an event of an external calendar comes from (`api/calendars.py`).
+         */
+        ExternalSource: {
+            /** Calendar Id */
+            calendar_id: number;
+            /** Calendar Name */
+            calendar_name: string;
+            /** Uid */
+            uid: string;
         };
         /** FinanceSummary */
         FinanceSummary: {
@@ -2585,6 +2720,7 @@ export interface components {
             /** Available Cents */
             available_cents: number | null;
         };
+        Name: string;
         /** NetWorthPoint */
         NetWorthPoint: {
             /**
@@ -3334,7 +3470,9 @@ export interface components {
             /** Display Name */
             display_name: string;
             /** Events */
-            events: components["schemas"]["Event"][];
+            events: components["schemas"]["AgendaEvent"][];
+            /** Unavailable Calendars */
+            unavailable_calendars: components["schemas"]["CalendarRef"][];
             /** Tasks */
             tasks: components["schemas"]["Task"][];
             /** Open Task Count */
@@ -4098,7 +4236,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Event"][];
+                    "application/json": components["schemas"]["AgendaEvent"][];
                 };
             };
             /** @description Validation Error */
@@ -4535,6 +4673,123 @@ export interface operations {
             path: {
                 habit_id: number;
                 day: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_calendars_api_calendars_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalCalendar"][];
+                };
+            };
+        };
+    };
+    create_calendar_api_calendars_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalCalendarInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalCalendar"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_calendar_api_calendars__calendar_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                calendar_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalCalendarUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalCalendar"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_calendar_api_calendars__calendar_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                calendar_id: number;
             };
             cookie?: never;
         };

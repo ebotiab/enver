@@ -34,4 +34,13 @@ describe('days of the agenda', () => {
       eventKey({ id: 4, occurs_on: '2026-12-01' }),
     )
   })
+
+  it('tells apart the events of external calendars, which have no id', () => {
+    const external = (calendar_id: number, uid: string) => ({
+      id: null,
+      external: { calendar_id, uid },
+    })
+    expect(eventKey(external(1, 'a/2026-12-01'))).not.toBe(eventKey(external(1, 'a/2026-12-08')))
+    expect(eventKey(external(1, 'a/2026-12-01'))).not.toBe(eventKey(external(2, 'a/2026-12-01')))
+  })
 })

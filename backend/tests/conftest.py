@@ -105,3 +105,20 @@ async def api(app_settings: None, db_url: str) -> AsyncIterator[Api]:
 
     async with LifespanManager(app), client(keys[0]) as ada, client(keys[1]) as bob:
         yield Api(ada, bob)
+
+
+@pytest.fixture(autouse=True)
+def no_calendar_network(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """External calendars are never read from the network in tests: every address answers 404
+    unless a test puts its own transport (`enver.api.calendars.transport`), and every host is a
+    public one unless a test says otherwise (`resolve`). Each test starts without reads."""
+    from enver.api import calendars
+
+    async def public(host: str, port: int) -> list[str]:
+        return ["93.184.215.14"]
+
+    monkeypatch.setattr(calendars, "transport", httpx.MockTransport(lambda _: httpx.Response(404)))
+    monkeypatch.setattr(calendars, "resolve", public)
+    calendars.forget_reads()
+    yield
+    calendars.forget_reads()

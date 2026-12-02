@@ -2,11 +2,12 @@
 // week with that day marked.
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 
-import { $api } from '../../api/client'
+import { $api, type AgendaEvent } from '../../api/client'
 import { cx } from '../../lib/cx'
 import { addMonths, formatMonth, monthGrid, monthOf, today } from '../../lib/dates'
 import { Button, IconButton } from '../../ui/Button'
 import { LoadError, Loading, Panel } from '../../ui/Page'
+import { CalendarNotice } from './CalendarNotice'
 import { dayLabel, eventKey, eventsByDay } from './days'
 import type { AgendaDay } from './useDay'
 
@@ -49,6 +50,7 @@ export function MonthView({ day, chosen, setDay, goToDay }: AgendaDay) {
         )}
       </div>
 
+      <CalendarNotice />
       {events.isPending ? (
         <Loading />
       ) : events.isError ? (
@@ -85,7 +87,7 @@ function MonthDays({
   onPick,
 }: {
   days: string[]
-  byDay: Map<string, { id: number; title: string; occurs_on?: string | null }[]>
+  byDay: Map<string, AgendaEvent[]>
   month: string
   date: string
   /** The day chosen before, if any. */
@@ -131,7 +133,8 @@ function MonthDays({
                       <span
                         key={eventKey(event)}
                         className={cx(
-                          'truncate rounded border-l-2 border-accent bg-accent-soft px-1 py-0.5',
+                          'truncate rounded border-l-2 border-accent px-1 py-0.5',
+                          event.external ? 'border-dashed' : 'bg-accent-soft',
                           outside && 'text-ink-soft',
                         )}
                       >

@@ -1,5 +1,6 @@
 // The pieces every screen is built from: a header, titled sections, and what to show while the
 // data loads, when it fails and when there is none yet.
+import { TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { cx } from '../lib/cx'
@@ -62,6 +63,21 @@ export function Empty({ children, action }: { children: ReactNode; action?: Reac
       <p>{children}</p>
       {action && <div className="mt-3 flex justify-center">{action}</div>}
     </div>
+  )
+}
+
+/** Something the person should know about what the screen shows (a source that failed). */
+export function Notice({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <output
+      className={cx(
+        'flex gap-2 rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-ink-soft',
+        className,
+      )}
+    >
+      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
+      <span>{children}</span>
+    </output>
   )
 }
 

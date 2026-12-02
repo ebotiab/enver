@@ -635,7 +635,7 @@
           "agenda"
         ],
         "summary": "List Events",
-        "description": "The events with a day in the range; a repeating one once per occurrence.\n\nThe range goes forward and spans at most two years: wider, ask in parts.",
+        "description": "The events with a day in the range; a repeating one once per occurrence.\n\nThose of the external calendars come too, with `external` and no `id` (read-only). A\ncalendar that cannot be read leaves its events out: `GET /api/calendars` says which.\nThe range goes forward and spans at most two years: wider, ask in parts.",
         "operationId": "list_events_api_events_get",
         "security": [
           {
@@ -679,7 +679,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/Event"
+                    "$ref": "#/components/schemas/AgendaEvent"
                   },
                   "title": "Response List Events Api Events Get"
                 }
@@ -1452,6 +1452,195 @@
               "type": "string",
               "format": "date",
               "title": "Day"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/calendars": {
+      "get": {
+        "tags": [
+          "calendars"
+        ],
+        "summary": "List Calendars",
+        "description": "The external calendars by name, each with whether it can be read now.",
+        "operationId": "list_calendars_api_calendars_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExternalCalendar"
+                  },
+                  "type": "array",
+                  "title": "Response List Calendars Api Calendars Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "calendars"
+        ],
+        "summary": "Create Calendar",
+        "description": "Add an external calendar by its private iCal address. It is read at once, so the answer\nsays whether the address works (`available`); one that does not is kept all the same.",
+        "operationId": "create_calendar_api_calendars_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalCalendarInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalCalendar"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
+    "/api/calendars/{calendar_id}": {
+      "put": {
+        "tags": [
+          "calendars"
+        ],
+        "summary": "Update Calendar",
+        "description": "Rename an external calendar, or give it a new address (`url`; `null` keeps it).",
+        "operationId": "update_calendar_api_calendars__calendar_id__put",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "calendar_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Calendar Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalCalendarUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalCalendar"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "calendars"
+        ],
+        "summary": "Delete Calendar",
+        "description": "Stop showing an external calendar. Nothing of it was copied: nothing else goes.",
+        "operationId": "delete_calendar_api_calendars__calendar_id__delete",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "calendar_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Calendar Id"
             }
           }
         ],
@@ -6246,6 +6435,132 @@
         ],
         "title": "AccountRecord"
       },
+      "AgendaEvent": {
+        "properties": {
+          "starts_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Starts On"
+          },
+          "ends_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends On"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
+          },
+          "end_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Time"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Location",
+            "default": ""
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Notes",
+            "default": ""
+          },
+          "repeat": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Repeat"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repeat_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Until"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "occurs_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurs On"
+          },
+          "external": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExternalSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "starts_on",
+          "title",
+          "id"
+        ],
+        "title": "AgendaEvent",
+        "description": "An event in a list of days: one's own (an `Event`, with its `id` and `occurs_on`) or\none of an external calendar, with `external` and no `id`: it is read-only, and only\nchanges in the calendar it comes from."
+      },
       "Assignment": {
         "properties": {
           "name": {
@@ -6522,6 +6837,25 @@
         },
         "type": "object",
         "title": "Backup"
+      },
+      "CalendarRef": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "CalendarRef",
+        "description": "Which external calendar something comes from."
       },
       "Category": {
         "properties": {
@@ -7266,6 +7600,100 @@
         ],
         "title": "ExpectedIncome",
         "description": "Planned income in a month it falls in: expected, not collected."
+      },
+      "ExternalCalendar": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "host": {
+            "type": "string",
+            "title": "Host"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "host",
+          "available"
+        ],
+        "title": "ExternalCalendar"
+      },
+      "ExternalCalendarInput": {
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 2020,
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "url"
+        ],
+        "title": "ExternalCalendarInput"
+      },
+      "ExternalCalendarUpdate": {
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/Name"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2020
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ExternalCalendarUpdate"
+      },
+      "ExternalSource": {
+        "properties": {
+          "calendar_id": {
+            "type": "integer",
+            "title": "Calendar Id"
+          },
+          "calendar_name": {
+            "type": "string",
+            "title": "Calendar Name"
+          },
+          "uid": {
+            "type": "string",
+            "title": "Uid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "calendar_id",
+          "calendar_name",
+          "uid"
+        ],
+        "title": "ExternalSource",
+        "description": "Where an event of an external calendar comes from (`api/calendars.py`)."
       },
       "FinanceSummary": {
         "properties": {
@@ -8627,6 +9055,11 @@
           "available_cents"
         ],
         "title": "MonthSpending"
+      },
+      "Name": {
+        "type": "string",
+        "maxLength": 80,
+        "minLength": 1
       },
       "NetWorthPoint": {
         "properties": {
@@ -10654,10 +11087,17 @@
           },
           "events": {
             "items": {
-              "$ref": "#/components/schemas/Event"
+              "$ref": "#/components/schemas/AgendaEvent"
             },
             "type": "array",
             "title": "Events"
+          },
+          "unavailable_calendars": {
+            "items": {
+              "$ref": "#/components/schemas/CalendarRef"
+            },
+            "type": "array",
+            "title": "Unavailable Calendars"
           },
           "tasks": {
             "items": {
@@ -10717,6 +11157,7 @@
           "date",
           "display_name",
           "events",
+          "unavailable_calendars",
           "tasks",
           "open_task_count",
           "habits",
