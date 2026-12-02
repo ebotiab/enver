@@ -78,6 +78,14 @@ const full = {
   spending: { month: '2026-11', spent_cents: 41250, budget_cents: 166500 },
 }
 
+test('the name leads home from any screen', async ({ page }) => {
+  await mockApi(page)
+  await page.goto('/ajustes')
+  // The E is drawn, not typed: the link is still called by the whole word.
+  await page.getByRole('link', { name: 'Enver', exact: true }).click()
+  await expect(page).toHaveURL(/\/$/)
+})
+
 test('draws the day as a line, in order, with now in its place', async ({ page }) => {
   await mockApi(page, { 'GET /api/today': full })
   await page.goto('/')

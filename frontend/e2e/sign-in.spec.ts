@@ -29,6 +29,13 @@ test('signs in and shows today', async ({ page }) => {
   ])
 })
 
+test('shows the name as the heading of the sign-in screen', async ({ page }) => {
+  await signedOut(page)
+  await page.goto('/')
+  // The E is drawn, not typed: the name people and screen readers get is still the whole word.
+  await expect(page.getByRole('heading', { name: 'Enver', exact: true })).toBeVisible()
+})
+
 test('says so when the password is wrong', async ({ page }) => {
   await signedOut(page)
   await page.route('**/api/auth/login', (route) =>
