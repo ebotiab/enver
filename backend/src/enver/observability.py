@@ -14,6 +14,7 @@ from typing import Any, Literal
 
 import logfire
 from fastapi import FastAPI, Request, WebSocket
+from opentelemetry.trace import Span
 
 from . import __version__
 from .settings import Settings
@@ -31,6 +32,11 @@ COMMIT_FILE = Path(__file__).resolve().parents[2] / "DEPLOYED_COMMIT"
 
 #: Health checks are polled every few seconds: thousands of spans a day with no information.
 EXCLUDED_URLS = r"/api/healthz$"
+
+#: Routes whose address never carries anything (the MCP server reads its messages from the body
+#: and its key from a header): a query string there is a mistake, an API key put in the address,
+#: and is kept out of the trace. Logfire does not scrub addresses.
+NO_QUERY_PATHS = frozenset({"/api/mcp"})
 
 _configured = False
 
@@ -100,11 +106,27 @@ def request_attributes(
     return {"errors": errors} if errors else None
 
 
+def drop_query(span: Span, scope: dict[str, Any]) -> None:
+    """Leave the query string of a route in `NO_QUERY_PATHS` out of its request's span (the
+    span's message is drawn from these attributes too)."""
+    if scope.get("path") not in NO_QUERY_PATHS or not scope.get("query_string"):
+        return
+    attributes = getattr(span, "attributes", None) or {}
+    for key in ("http.url", "url.full", "http.target"):
+        value = attributes.get(key)
+        if isinstance(value, str):
+            span.set_attribute(key, value.split("?", 1)[0])
+    if "url.query" in attributes:
+        span.set_attribute("url.query", "")
+
+
 def instrument_api(app: FastAPI) -> None:
-    """One span per request, without headers, arguments (`request_attributes`) or health checks."""
+    """One span per request, without headers, arguments (`request_attributes`) or health checks,
+    nor the address's query where none belongs (`drop_query`)."""
     logfire.instrument_fastapi(
         app,
         capture_headers=False,
         request_attributes_mapper=request_attributes,
         excluded_urls=EXCLUDED_URLS,
+        server_request_hook=drop_query,
     )

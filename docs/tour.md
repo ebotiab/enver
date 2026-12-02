@@ -87,8 +87,8 @@ what is owed to you and what you owe, with a tick to mark each one settled.
 ## Ajustes
 
 Your profile, a copy of all your data as one file (to keep, or to move to another installation),
-and how to give a script or a coding agent a revocable key to read and write as you
-([agents-api.md](agents-api.md)).
+and how to give a script or a coding agent a revocable key to read and write as you, through
+the API or as MCP tools in Claude, Codex and other agents ([agents-api.md](agents-api.md)).
 
 ## Try it
 

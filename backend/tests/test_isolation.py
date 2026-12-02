@@ -16,7 +16,7 @@ from enver.db.pool import connect
 from enver.jobs.tasks import TASKS
 from enver.settings import PREFIX, get_settings
 
-from .conftest import Api
+from .conftest import Api, tool_error, use_tool
 
 DAY = "2026-11-30"
 
@@ -299,6 +299,91 @@ async def test_the_events_of_an_external_calendar_reach_only_its_owner(
     # Still there for its owner.
     ada_events = (await api.ada.get(f"/api/events?start={DAY}&end={DAY}")).json()
     assert [event["title"] for event in ada_events] == ["Privado"]
+
+
+async def test_the_mcp_tools_of_one_person_never_reach_another(api: Api) -> None:
+    """Bob's tools see nothing of Ada's, and what they write lands in Bob's account only. A row
+    of Ada's answers as one that does not exist."""
+    rice = {"name": "Arroz de Ada", "quantity": 80, "unit": "g"}
+    recipe = (
+        await api.ada.post("/api/recipes", json={"name": "Receta de Ada", "ingredients": [rice]})
+    ).json()
+    planned = {"name": "Rutina de Ada", "weekdays": [1]}  # DAY is a Monday.
+    routine = (await api.ada.post("/api/routines", json=planned)).json()
+    await api.ada.post(f"/api/shopping/{DAY}/extras", json={"name": "Extra de Ada"})
+    await api.ada.post("/api/categories", json={"name": "Categoría de Ada"})
+    note = {"slug": "nota-de-ada", "title": "De Ada", "body": "Solo de Ada."}
+    await api.ada.post("/api/notes", json=note)
+    profile = (await api.ada.get("/api/profile")).json()
+    await api.ada.put("/api/profile", json={**profile, "assistant_notes": "Notas de Ada."})
+    await api.ada.post("/api/tasks", json={"title": "Tarea de Ada", "due_on": DAY})
+    await api.ada.post("/api/events", json={"title": "Cita de Ada", "starts_on": DAY})
+    await api.ada.put(f"/api/meals/{DAY}/lunch", json={"recipe_id": recipe["id"]})
+    await api.ada.put(f"/api/measurements/{DAY}", json={"weight_kg": 70})
+    await api.ada.post(
+        "/api/transactions", json={"day": DAY, "description": "Gasto de Ada", "amount_cents": 100}
+    )
+    await api.ada.post(
+        "/api/workouts", json={"day": DAY, "title": "Entreno de Ada", "routine_id": routine["id"]}
+    )
+    ada_before = {
+        path: (await api.ada.get(path)).json()
+        for path in (
+            f"/api/today?date={DAY}",
+            "/api/measurements",
+            f"/api/meals?start={DAY}&end={DAY}",
+            f"/api/workouts?start={DAY}&end={DAY}",
+            "/api/transactions?month=2026-11",
+            f"/api/shopping/{DAY}",
+        )
+    }
+    # What Bob must not see is there for Ada.
+    ada_day = ada_before[f"/api/today?date={DAY}"]
+    assert [routine["name"] for routine in ada_day["routines"]] == ["Rutina de Ada"]
+    ada_list = ada_before[f"/api/shopping/{DAY}"]
+    assert ada_list["lines"]
+    assert ada_list["extras"]
+    assert ada_list["groups"]
+
+    day = await use_tool(api.bob, "get_day", {"day": DAY})
+    assert (day["events"], day["tasks"], day["meals"], day["weight"]) == ([], [], [], None)
+    assert (day["routines"], day["other_workouts"], day["spending"]["spent_cents"]) == ([], [], 0)
+    assert (await use_tool(api.bob, "get_menu", {"day": DAY}))["meals"] == []
+    shopping = await use_tool(api.bob, "get_shopping_list", {"day": DAY})
+    assert (shopping["lines"], shopping["extras"], shopping["groups"]) == ([], [], [])
+    assert (await use_tool(api.bob, "search_recipes", {}))["recipes"] == []
+    assert (await use_tool(api.bob, "list_routines"))["routines"] == []
+    context = await use_tool(api.bob, "get_assistant_notes")
+    assert (context["assistant_notes"], context["notes"]) == ("", [])
+
+    # Ada's rows answer exactly as rows that do not exist.
+    assert await tool_error(api.bob, "read_note", {"slug": "nota-de-ada"}) == await tool_error(
+        api.bob, "read_note", {"slug": "nota-de-nadie"}
+    )
+    lunch = {"day": DAY, "slot": "lunch"}
+    assert await tool_error(
+        api.bob, "plan_meal", {**lunch, "recipe_id": recipe["id"]}
+    ) == await tool_error(api.bob, "plan_meal", {**lunch, "recipe_id": recipe["id"] + 1000})
+    workout = {"day": DAY, "title": "Ajeno"}
+    assert await tool_error(
+        api.bob, "log_workout", {**workout, "routine_id": routine["id"]}
+    ) == await tool_error(api.bob, "log_workout", {**workout, "routine_id": routine["id"] + 1000})
+    expense = {"day": DAY, "description": "Ajeno", "amount_cents": 1}
+    refused = await tool_error(api.bob, "add_expense", {**expense, "category": "Categoría de Ada"})
+    assert "Categoría de Ada" not in refused.split(":", 1)[-1]
+
+    # What Bob writes on the same day, in the same slot, stays his.
+    await use_tool(api.bob, "plan_meal", {**lunch, "title": "Comida de Bob"})
+    await use_tool(api.bob, "log_weight", {"day": DAY, "weight_kg": 90})
+    await use_tool(api.bob, "add_expense", expense)
+    await use_tool(api.bob, "add_task", {"title": "Tarea de Bob", "due_on": DAY})
+    await use_tool(api.bob, "add_event", {"title": "Cita de Bob", "starts_on": DAY})
+    await use_tool(api.bob, "log_workout", workout)
+    for path, before in ada_before.items():
+        assert (await api.ada.get(path)).json() == before, path
+    assert (await api.bob.get(f"/api/meals?start={DAY}&end={DAY}")).json()[0]["title"] == (
+        "Comida de Bob"
+    )
 
 
 async def test_the_areas_need_credentials(api: Api) -> None:

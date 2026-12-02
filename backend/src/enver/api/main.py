@@ -25,6 +25,7 @@ from . import (
     flat,
     goals,
     guidelines,
+    mcp,
     meals,
     menus,
     notes,
@@ -112,6 +113,8 @@ def create_app() -> FastAPI:
         backups,
     ):
         app.include_router(module.router, prefix="/api")
+    # The same areas as tools for agents, over MCP, with an API key (`mcp.py`).
+    app.include_router(mcp.router, prefix="/api")
     return app
 
 

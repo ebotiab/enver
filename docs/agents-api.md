@@ -92,6 +92,76 @@ curl -s "${auth[@]}" -X POST "$ENVER_URL/api/guidelines" -d \
   '{"title": "Sin saltos", "starts_on": "2026-12-01", "ends_on": null, "routine_ids": [3]}'
 ```
 
+## Through MCP: Claude, Codex and other agents
+
+The API also serves its areas as MCP tools (the Model Context Protocol, which Claude Code, Claude
+Desktop, Codex and other agents speak), at `/api/mcp` of the same address. An agent then has
+named tools, with their arguments described, instead of writing `curl` commands. It signs in
+with the same API key, sent in the `Authorization: Bearer` header (never in the address), and
+each tool goes through the same route and rules as the API: it acts as the key's owner only.
+
+| Tool | What it does |
+| --- | --- |
+| `get_day` | What a day holds: events, tasks, habits, meals, routines, weight, the month's spending (`GET /api/today`). |
+| `get_menu` | The menu of a week, Monday to Sunday. |
+| `get_shopping_list` | The shopping list of a week (`GET /api/shopping/{week}`). |
+| `search_recipes` | Recipes whose name or an ingredient contains a text, ignoring case and accents; at most 20. |
+| `list_routines` | The training routines, with their ids. |
+| `get_assistant_notes` | The person's notes for assistants, their serving size (`portion_factor`) and the list of their context notes. |
+| `read_note` | One context note, by its slug. |
+| `add_expense` | An expense, with `source: "agent"`; a category by its name. |
+| `add_task` | A task, with an optional date and repetition. |
+| `add_event` | An appointment, once or repeating. |
+| `plan_meal` | The meal of a day and slot; the same day and slot again replaces it. Servings default to `portion_factor`. |
+| `log_workout` | A workout of one routine (or none), with optional sets. |
+| `log_weight` | The weight of a day; the same day again corrects it, keeping the day's waist. |
+
+The tools read and add. None deletes, and none touches backups, API keys or the profile: to
+change or delete a task, an appointment, a movement or a workout, the person uses the app. A day
+left out means today in the person's time zone. The server also gives the agent the rules below
+when it connects.
+
+To connect a client, export the key where the client runs (`export ENVER_API_KEY=…`) and use
+the address of the installation (`http://127.0.0.1:8000/api/mcp` locally, with `make dev`):
+
+- **Claude Code.** The single quotes keep `${ENVER_API_KEY}` as it is: Claude Code reads the
+  variable each time it connects, and the key never lands in its configuration.
+
+  ```bash
+  claude mcp add --transport http enver https://your-enver.example/api/mcp --header 'Authorization: Bearer ${ENVER_API_KEY}'
+  ```
+
+  `claude mcp list` then says `Connected`; add `--scope user` to have it in every project.
+- **Claude Desktop.** Its own connectors (Settings → Connectors) sign in with OAuth, which Enver
+  does not offer, so it reaches Enver through `mcp-remote`, a small bridge that runs with Node.js.
+  In Settings → Developer → Edit Config, add to `claude_desktop_config.json` (the header goes
+  without a space after the colon, as `mcp-remote` asks) and restart Claude Desktop:
+
+  ```json
+  {
+    "mcpServers": {
+      "enver": {
+        "command": "npx",
+        "args": ["-y", "mcp-remote", "https://your-enver.example/api/mcp", "--header", "Authorization:${ENVER_AUTH}"],
+        "env": { "ENVER_AUTH": "Bearer your-key" }
+      }
+    }
+  }
+  ```
+
+  The key stays in that file, on your computer: keep it out of anything you share.
+- **Codex.** Codex reads the key from the variable named in its configuration
+  (`~/.codex/config.toml`); `codex mcp list` shows the server.
+
+  ```bash
+  codex mcp add enver --url https://your-enver.example/api/mcp --bearer-token-env-var ENVER_API_KEY
+  ```
+
+If a client does not connect (Claude Code may say that it needs authentication), the key is
+missing, mistyped or revoked: without a valid one the server answers 401. To try it locally: `make demo`, `make dev`, and
+a key for the demo account (`uv run enver api-keys create --email demo@example.com --name mcp`
+in `backend/`). `backend/src/enver/api/mcp.py` and `mcp_tools.py` are the server and its tools.
+
 ## What an agent should keep in mind
 
 - **Read the person's notes first.** Before planning or writing down something personal (a
