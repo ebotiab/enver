@@ -117,6 +117,20 @@ async def test_habits_can_be_put_in_a_new_order(api: Api) -> None:
     assert [h["name"] for h in await habits(api)] == ["Tres", "Uno", "Dos"]
 
 
+async def test_a_change_without_a_position_keeps_the_habit_in_its_place(api: Api) -> None:
+    first, second = await make(api, name="Uno"), await make(api, name="Dos", position=1)
+    order = {"ids": [second["id"], first["id"]]}
+    assert (await api.ada.put("/api/habits/order", json=order)).status_code == 204
+    # Renamed without saying where it goes: "Uno" stays second, at position 1.
+    body = {"name": "Uno bis"}
+    assert (await api.ada.put(f"/api/habits/{first['id']}", json=body)).status_code == 204
+    assert [(h["name"], h["position"]) for h in await habits(api)] == [("Dos", 0), ("Uno bis", 1)]
+    # A position that is sent still moves it.
+    body = {"name": "Uno bis", "position": 5}
+    assert (await api.ada.put(f"/api/habits/{first['id']}", json=body)).status_code == 204
+    assert [(h["name"], h["position"]) for h in await habits(api)] == [("Dos", 0), ("Uno bis", 5)]
+
+
 async def test_archiving_takes_a_habit_out_of_today_and_keeps_its_history(api: Api) -> None:
     habit = await make(api)
     await tick(api, habit, "2026-11-30", "2026-12-01")

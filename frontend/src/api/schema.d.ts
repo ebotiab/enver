@@ -2404,11 +2404,8 @@ export interface components {
         HabitInput: {
             /** Name */
             name: string;
-            /**
-             * Position
-             * @default 0
-             */
-            position: number;
+            /** Position */
+            position?: number | null;
             weekdays?: components["schemas"]["Weekdays"] | null;
             /** Archived */
             archived?: boolean | null;

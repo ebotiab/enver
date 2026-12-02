@@ -594,7 +594,8 @@ type Weekdays = Annotated[
 
 class HabitInput(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    position: int = Field(default=0, ge=0, le=10_000)
+    #: Its place in the list. `null` keeps it; a new habit goes at 0.
+    position: int | None = Field(default=None, ge=0, le=10_000)
     #: ISO weekdays it is due on, 1 Monday … 7 Sunday. `null` keeps them; a new habit is due
     #: every day.
     weekdays: Weekdays | None = None
@@ -718,6 +719,7 @@ async def list_habit_checks(
 async def create_habit(habit: HabitInput, user: CurrentUser, conn: ConnectionDep) -> Habit:
     weekdays = sorted(set(habit.weekdays or EVERY_DAY))
     archived = bool(habit.archived)
+    position = habit.position or 0
     habit_id = await fetch_id(
         conn,
         """
@@ -727,7 +729,7 @@ async def create_habit(habit: HabitInput, user: CurrentUser, conn: ConnectionDep
         """,
         user.id,
         habit.name.strip(),
-        habit.position,
+        position,
         weekdays,
         archived,
     )
@@ -735,7 +737,7 @@ async def create_habit(habit: HabitInput, user: CurrentUser, conn: ConnectionDep
     return Habit(
         id=habit_id,
         name=habit.name.strip(),
-        position=habit.position,
+        position=position,
         weekdays=weekdays,
         archived=archived,
         since=today,
@@ -776,7 +778,7 @@ async def update_habit(
     updated = await conn.fetchval(
         """
         UPDATE habits
-        SET name = $3, position = $4, weekdays = COALESCE($5, weekdays),
+        SET name = $3, position = COALESCE($4, position), weekdays = COALESCE($5, weekdays),
             archived_at = CASE
                 WHEN $6::BOOLEAN IS NULL THEN archived_at
                 WHEN $6 THEN COALESCE(archived_at, now())
