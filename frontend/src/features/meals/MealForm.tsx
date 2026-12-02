@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 
 import { $api, type Meal } from '../../api/client'
-import { parseNumber } from '../../lib/money'
+import { useProfile } from '../../app/session'
+import { formatNumber, parseNumber } from '../../lib/money'
 import { Button } from '../../ui/Button'
 import { DeleteButton } from '../../ui/DeleteButton'
 import { CheckField, FormActions, SelectField, TextAreaField, TextField } from '../../ui/Field'
@@ -27,7 +28,9 @@ export function MealForm({ day, slot, meal, onShowRecipe, onPrepared, onDone }: 
   // The chosen recipe's id as the select holds it; empty for free text.
   const [recipeId, setRecipeId] = useState(String(meal?.recipe_id ?? ''))
   const [title, setTitle] = useState(meal?.title ?? '')
-  const [servings, setServings] = useState(quantityInput(meal?.servings ?? 1))
+  // A new meal is for one person: it starts with their serving, from Ajustes.
+  const portion = useProfile().data?.portion_factor ?? 1
+  const [servings, setServings] = useState(quantityInput(meal?.servings ?? portion))
   const [prepared, setPrepared] = useState(meal?.prepared ?? false)
   const [note, setNote] = useState(meal?.note ?? '')
   const [invalid, setInvalid] = useState(false)
@@ -123,6 +126,12 @@ export function MealForm({ day, slot, meal, onShowRecipe, onPrepared, onDone }: 
         {invalid && (
           <p role="alert" className="text-sm text-danger">
             Escribe un número mayor que cero, como 1 o 1,5.
+          </p>
+        )}
+        {portion !== 1 && (
+          <p className="text-sm text-ink-soft">
+            Tu ración es {formatNumber(portion)} (en Ajustes). Para más personas o días,
+            multiplícala.
           </p>
         )}
       </div>

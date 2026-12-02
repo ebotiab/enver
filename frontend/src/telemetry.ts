@@ -16,22 +16,26 @@ export function startTelemetry(): void {
     return
   }
   // A separate chunk: visitors only download the SDK when telemetry is on.
-  void import('@pydantic/logfire-browser').then(({ configureFrontend }) => {
-    configureFrontend({
-      baseUrl,
-      token,
-      // Only traces with an error, no Web Vitals, no page-load spans.
-      profile: 'errors',
-      // No automatic fetch/click spans: errors are what matters here.
-      autoInstrumentations: false,
-      // Uncaught errors and unhandled rejections are reported.
-      captureGlobalErrors: true,
-      // Without a fingerprint an error arrives but opens no issue in Logfire's error tracking.
-      errorFingerprinting: true,
-      serviceVersion: import.meta.env.VITE_COMMIT || undefined,
-      resourceAttributes: {
-        'deployment.environment.name': import.meta.env.VITE_ENVIRONMENT || 'local',
-      },
+  import('@pydantic/logfire-browser')
+    .then(({ configureFrontend }) => {
+      configureFrontend({
+        baseUrl,
+        token,
+        // Only traces with an error, no Web Vitals, no page-load spans.
+        profile: 'errors',
+        // No automatic fetch/click spans: errors are what matters here.
+        autoInstrumentations: false,
+        // Uncaught errors and unhandled rejections are reported.
+        captureGlobalErrors: true,
+        // Without a fingerprint an error arrives but opens no issue in Logfire's error tracking.
+        errorFingerprinting: true,
+        serviceVersion: import.meta.env.VITE_COMMIT || undefined,
+        resourceAttributes: {
+          'deployment.environment.name': import.meta.env.VITE_ENVIRONMENT || 'local',
+        },
+      })
     })
-  })
+    // Without a connection the SDK cannot be fetched and there is nowhere to report to: the app
+    // goes on without telemetry.
+    .catch(() => {})
 }

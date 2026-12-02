@@ -113,9 +113,27 @@ a manual to be used.
   cannot be read leaves one's own events in place and the screen says which one failed.
   Recurrences, exceptions and cancellations are the feed's own; times are shown in the profile's
   time zone (an all-day event keeps its days), clock changes included (`ical.py`).
+- A recipe's quantities are for one serving; a person's serving is their `portion_factor`
+  (Ajustes, "Tu ración"), and a meal planned for them starts with that many servings, changeable
+  in the form. The profile suggests a factor (`portions.py`: Mifflin-St Jeor energy at rest,
+  times the activity level, against the 2,000 kcal a serving is taken to be for; rounded to a
+  tenth, between 0.5 and 2; none under 18 or without every piece of data) and shows how it got
+  there. It is guidance, not medical advice, and says so. Only the person saves the factor (one decimal,
+  as a meal's servings): a new weight, a birthday, loading a copy made before it existed or the
+  suggestion never change it, and meals already planned keep their
+  servings.
+- What stretches a recipe that falls short is a list of things to add for one more serving. It
+  only reads the pantry (cooking mode says what is at home of each, by name, without converting
+  units): it never goes on the shopping list nor is taken from the pantry.
 - Copying a menu (from a week or a template) keeps each meal in its slot, arrives unprepared,
   and never replaces a planned meal without asking: the API refuses with a 409 unless the
   request says `replace`. Meals in slots the copy leaves empty stay.
+- The installed app opens without a connection because a service worker keeps it on the device
+  (`frontend/src/sw.ts`). It keeps the app, never data: it does not answer or store a request
+  to `/api`, one that is not a GET, or one for another origin. Opening the app asks the network
+  first and uses the stored page only when the network does not answer, so a new deploy always
+  reaches a phone that is online, whatever version of the worker it has; and whatever goes
+  wrong inside the worker ends in the network, never in a blank page.
 
 ### Interface
 

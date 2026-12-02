@@ -53,6 +53,28 @@ test('says so when the API does not answer', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('El servidor no responde')
 })
 
+test('says so when there is no connection', async ({ page }) => {
+  await mockApi(page)
+  await page.route('**/api/auth/me', (route) => route.abort('internetdisconnected'))
+  await page.goto('/')
+  await expect(page.getByRole('alert')).toHaveText(
+    'Sin conexión. Abre Enver con conexión para poder entrar.',
+  )
+})
+
+test('asks again by itself when the connection comes back', async ({ page }) => {
+  await mockApi(page)
+  await page.route('**/api/auth/me', (route) => route.abort('internetdisconnected'))
+  await page.goto('/')
+  await expect(page.getByRole('alert')).toContainText('Sin conexión')
+
+  // An installed app has no reload button: it must not stay on the message.
+  await page.unroute('**/api/auth/me')
+  await page.context().setOffline(true)
+  await page.context().setOffline(false)
+  await expect(page.getByRole('heading', { name: 'Buenos días, Ada' })).toBeVisible()
+})
+
 test('signs out from settings', async ({ page }) => {
   const api = await mockApi(page)
   await page.goto('/ajustes')

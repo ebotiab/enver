@@ -5,23 +5,36 @@ import { defineConfig, devices } from '@playwright/test'
 
 // End-to-end tests of the visor. They start Vite and answer /api themselves (page.route), so they
 // need neither the API nor the database.
+//
+// Most run against the development server. What only exists in a build (the service worker that
+// opens the app without a connection: e2e/offline.spec.ts) runs in the project `installed`,
+// against the build served by `vite preview`.
 
 // A port nothing listens on: the system gives one to a server on port 0, closed right away.
-async function freePort(): Promise<number> {
-  const server = createServer().listen(0, '127.0.0.1')
-  await once(server, 'listening')
-  const { port } = server.address() as AddressInfo
-  server.close()
-  await once(server, 'close')
-  return port
+// Two at once, each still open while the other is found, so they cannot be the same.
+async function freePorts(): Promise<[number, number]> {
+  const servers = [createServer().listen(0, '127.0.0.1'), createServer().listen(0, '127.0.0.1')]
+  await Promise.all(servers.map((server) => once(server, 'listening')))
+  const [first, second] = servers.map((server) => (server.address() as AddressInfo).port)
+  for (const server of servers) server.close()
+  await Promise.all(servers.map((server) => once(server, 'close')))
+  return [first!, second!]
 }
 
-// Vite runs on a free port, so several projects or worktrees can run their checks at once.
-// E2E_PORT chooses the port instead. Each worker loads this file again with the environment of
-// the main process, so writing the port there keeps them all on the same server.
-process.env.E2E_PORT ??= String(await freePort())
+// Vite runs on free ports, so several projects or worktrees can run their checks at once.
+// E2E_PORT and E2E_BUILD_PORT choose them instead. Each worker loads this file again with the
+// environment of the main process, so writing the ports there keeps them all on the same servers.
+if (!process.env.E2E_PORT || !process.env.E2E_BUILD_PORT) {
+  const [dev, build] = await freePorts()
+  process.env.E2E_PORT ??= String(dev)
+  process.env.E2E_BUILD_PORT ??= String(build)
+}
 const port = Number(process.env.E2E_PORT)
 const baseURL = `http://127.0.0.1:${port}`
+const buildPort = Number(process.env.E2E_BUILD_PORT)
+const buildURL = `http://127.0.0.1:${buildPort}`
+/** The tests of the built app, with its service worker. */
+const INSTALLED = /offline\.spec\.ts$/
 
 export default defineConfig({
   testDir: './e2e',
@@ -44,14 +57,24 @@ export default defineConfig({
       ? { executablePath: process.env.ENVER_CHROME_PATH }
       : {},
   },
-  webServer: {
-    command: `npm run dev -- --port ${port} --strictPort --host 127.0.0.1`,
-    url: baseURL,
-    reuseExistingServer: false,
-    timeout: 60_000,
-  },
+  webServer: [
+    {
+      command: `npm run dev -- --port ${port} --strictPort --host 127.0.0.1`,
+      url: baseURL,
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+    {
+      command: `npx vite build && npx vite preview --port ${buildPort} --strictPort --host 127.0.0.1`,
+      url: buildURL,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+  ],
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
-    { name: 'mobile', use: { ...devices['Pixel 7'] } },
+    { name: 'desktop', testIgnore: INSTALLED, use: { ...devices['Desktop Chrome'] } },
+    { name: 'mobile', testIgnore: INSTALLED, use: { ...devices['Pixel 7'] } },
+    // On a phone, where the app is installed.
+    { name: 'installed', testMatch: INSTALLED, use: { ...devices['Pixel 7'], baseURL: buildURL } },
   ],
 })

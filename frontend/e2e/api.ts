@@ -20,6 +20,10 @@ export const profile = {
   currency: 'EUR',
   height_cm: 170,
   target_weight_kg: 68,
+  birth_year: null,
+  sex: null,
+  activity_level: null,
+  portion_factor: 1,
   assistant_notes: '',
   shared_expenses: false,
   day_routine: {
@@ -30,6 +34,20 @@ export const profile = {
     dinner: null,
     bed: null,
   },
+}
+
+/** What the profile suggests for a serving: nothing yet, for lack of data. */
+export const noPortion = {
+  portion_factor: 1,
+  suggested: null,
+  missing: ['weight', 'birth_year', 'sex', 'activity_level'],
+  under_18: false,
+  weight_kg: null,
+  weight_day: null,
+  age: null,
+  resting_kcal: null,
+  daily_kcal: null,
+  reference_kcal: 2000,
 }
 
 /** An empty day: override the parts a test cares about. */
@@ -86,6 +104,7 @@ type Answers = Record<string, Answer>
 const DEFAULTS: Answers = {
   'GET /api/auth/me': user,
   'GET /api/profile': profile,
+  'GET /api/profile/portion': noPortion,
   'GET /api/today': emptyToday,
   'GET /api/finance/summary': emptySummary,
   'GET /api/finance/shared': emptyShared,
@@ -105,11 +124,14 @@ function matches(pattern: string, key: string): boolean {
 export async function mockApi(page: Page, answers: Answers = {}) {
   const all = { ...DEFAULTS, ...answers }
   const calls: { key: string; body: unknown }[] = []
+  let offline = false
   await page.clock.setFixedTime(NOW)
   // By path, not by glob: `**/api/**` would also catch the visor's own modules in /src/api/.
   await page.route(
     (url) => url.pathname.startsWith('/api/'),
     async (route) => {
+      // Without a connection a request never gets an answer, and never counts as sent.
+      if (offline) return route.abort('internetdisconnected')
       const request = route.request()
       const key = `${request.method()} ${new URL(request.url()).pathname}`
       const body: unknown = request.postDataJSON()
@@ -137,6 +159,14 @@ export async function mockApi(page: Page, answers: Answers = {}) {
     /** Change an answer mid-test, e.g. what a list returns after a save. */
     answer: (key: string, answer: Answer) => {
       all[key] = answer
+    },
+    /**
+     * Takes the connection away, or gives it back: no request to the API gets an answer, and
+     * the browser itself is offline (so a page only opens if the service worker has it).
+     */
+    offline: async (on: boolean) => {
+      offline = on
+      await page.context().setOffline(on)
     },
   }
 }
