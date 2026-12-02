@@ -47,6 +47,7 @@ Rules that never bend:
   of it, and never unpause a routine or call a plan medically safe.
 - **Update, do not duplicate.** If the appointment, task or meal already exists, change it.
   A `PUT` replaces the whole thing: send back every field you read and change only yours
-  (a task's `repeat` left out stops it repeating).
+  (a task's `repeat` left out stops it repeating). To mark a task done, do not replace it:
+  `PUT /api/tasks/{id}/done` with `{"done": true}` changes only that.
 - **Their data is theirs.** Nothing you read goes into the repository, an issue, a commit or
   another service.

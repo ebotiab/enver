@@ -61,11 +61,14 @@ export function AgendaPage() {
   )
 }
 
-/** Tick a task done or not; the rest of the task stays as it is. */
+/**
+ * Tick a task done or not. Only that is sent, never the rest of the task: a tick must not undo
+ * what was edited since this screen last read it.
+ */
 function useToggleTask() {
-  const update = $api.useMutation('put', '/api/tasks/{task_id}')
+  const mark = $api.useMutation('put', '/api/tasks/{task_id}/done')
   return (task: Task, done: boolean) =>
-    update.mutate({ params: { path: { task_id: task.id } }, body: { ...task, done } })
+    mark.mutate({ params: { path: { task_id: task.id } }, body: { done } })
 }
 
 // Week ----------------------------------------------------------------------------------------

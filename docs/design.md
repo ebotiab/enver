@@ -173,7 +173,10 @@ PostgreSQL, one `make check` that the CI also runs. On top of the template:
 - One API module per area (`backend/src/enver/api/`), one screen per area
   (`frontend/src/features/`), the same names on both sides.
 - Rows are replaced whole (`PUT`), so a form, a script and an agent all do the same thing: read,
-  change, send back. No partial updates to reason about.
+  change, send back. No partial updates to reason about. A tick is the exception: marking a
+  task done (`PUT /api/tasks/{id}/done`), like checking a habit or a line of the shopping
+  list, says that one thing and never the rest of the row, so that it can arrive late or twice
+  (a retry, another device) without undoing an edit or doing anything a second time.
 - The visor refetches what is on screen after every change instead of tracking dependencies
   between areas: the data is small and the areas feed each other.
 - Agents also reach the areas as MCP tools (`api/mcp.py`, `POST /api/mcp`), with the same API

@@ -32,6 +32,8 @@ curl -s -H "Authorization: Bearer $ENVER_API_KEY" "$ENVER_URL/api/today"
 - A day is `YYYY-MM-DD`, a month `YYYY-MM`, a time `HH:MM`. Money is an integer of cents.
 - Lists are read with `GET`, a row is created with `POST` and replaced with `PUT` (send the whole
   row: read it, change it, send it back). A row that is not yours answers 404.
+- A task is marked done, or open again, with `PUT /api/tasks/{id}/done` and `{"done": true}`:
+  only that changes, so nothing edited since you read the task is undone.
 - What exists once per day is addressed by the day, and saving it again corrects it:
   `PUT /api/meals/{day}/{slot}`, `PUT /api/measurements/{day}`,
   `PUT /api/accounts/{id}/values/{day}`, `PUT /api/habits/{id}/checks/{day}`.

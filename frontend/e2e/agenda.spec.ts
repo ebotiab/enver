@@ -349,7 +349,9 @@ test('ticking a repeating task keeps its repetition and shows the next one', asy
   // What the API answers once it is done: the next one, a month later.
   api.answer('GET /api/tasks', [{ ...task(6, 'Pagar el alquiler', '2026-12-30', 'monthly') }])
   await page.getByRole('checkbox', { name: 'Pagar el alquiler' }).click()
-  await expect.poll(() => api.sent('PUT /api/tasks/5')).toEqual([{ ...rent, done: true }])
+  // Only that it is done: a tick never sends the rest of the task, which may have changed.
+  await expect.poll(() => api.sent('PUT /api/tasks/5/done')).toEqual([{ done: true }])
+  expect(api.sent('PUT /api/tasks/5')).toEqual([])
   await expect(page.getByText('mié 30 dic')).toBeVisible()
 })
 

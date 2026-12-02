@@ -256,6 +256,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks/{task_id}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark Task
+         * @description Mark a task done or open again, and nothing else of it.
+         *
+         *     For a tick, which may arrive late or twice without harm (a retry after a lost answer,
+         *     another device): unlike replacing the task, it cannot undo an edit made meanwhile, and one
+         *     that changes nothing does nothing. It keeps the first completion time, and a repeating task
+         *     brings its next when it becomes done and takes it back when it is opened again (see
+         *     `repeat`), never because the same tick came again.
+         */
+        put: operations["mark_task_api_tasks__task_id__done_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events": {
         parameters: {
             query?: never;
@@ -3432,6 +3458,11 @@ export interface components {
             done_at: string | null;
             repeat: components["schemas"]["Repeat"] | null;
         };
+        /** TaskDone */
+        TaskDone: {
+            /** Done */
+            done: boolean;
+        };
         /** TaskInput */
         TaskInput: {
             /** Title */
@@ -4300,6 +4331,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_task_api_tasks__task_id__done_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskDone"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
             };
             /** @description Validation Error */
             422: {

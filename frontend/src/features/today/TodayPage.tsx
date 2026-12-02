@@ -159,7 +159,8 @@ function done(workout: Workout): string {
 
 function Pending({ tasks, openCount }: { tasks: Task[]; openCount: number }) {
   const [editing, setEditing] = useState<Task | null>(null)
-  const update = $api.useMutation('put', '/api/tasks/{task_id}')
+  // Only that it is done is sent, never the rest of the task (see `useToggleTask` in Agenda).
+  const mark = $api.useMutation('put', '/api/tasks/{task_id}/done')
   const date = today()
   const later = openCount - tasks.length
 
@@ -183,9 +184,9 @@ function Pending({ tasks, openCount }: { tasks: Task[]; openCount: number }) {
                   checked={task.done}
                   label={task.title}
                   onChange={(checked) =>
-                    update.mutate({
+                    mark.mutate({
                       params: { path: { task_id: task.id } },
-                      body: { ...task, done: checked },
+                      body: { done: checked },
                     })
                   }
                 />

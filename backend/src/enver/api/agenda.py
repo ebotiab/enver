@@ -37,6 +37,10 @@ class TaskInput(BaseModel):
         return self
 
 
+class TaskDone(BaseModel):
+    done: bool
+
+
 class Task(BaseModel):
     id: int
     title: str
@@ -188,6 +192,42 @@ async def update_task(
         if row is None:
             raise not_found("Task")
         await _follow_up(conn, user.id, row)
+    return _task(row)
+
+
+@router.put("/tasks/{task_id}/done")
+async def mark_task(task_id: RowId, mark: TaskDone, user: CurrentUser, conn: ConnectionDep) -> Task:
+    """Mark a task done or open again, and nothing else of it.
+
+    For a tick, which may arrive late or twice without harm (a retry after a lost answer,
+    another device): unlike replacing the task, it cannot undo an edit made meanwhile, and one
+    that changes nothing does nothing. It keeps the first completion time, and a repeating task
+    brings its next when it becomes done and takes it back when it is opened again (see
+    `repeat`), never because the same tick came again.
+    """
+    async with conn.transaction():
+        # Locked, so that two ticks at once see each other: only one of them changes the task.
+        was_done = await conn.fetchval(
+            "SELECT done_at IS NOT NULL FROM tasks WHERE id = $1 AND user_id = $2 FOR UPDATE",
+            task_id,
+            user.id,
+        )
+        if was_done is None:
+            raise not_found("Task")
+        row = await fetch_one(
+            conn,
+            """
+            UPDATE tasks
+            SET done_at = CASE WHEN $3 THEN COALESCE(done_at, now()) END
+            WHERE id = $1 AND user_id = $2
+            RETURNING id, title, notes, due_on, done_at IS NOT NULL AS done, done_at, repeat, repeat_day
+            """,
+            task_id,
+            user.id,
+            mark.done,
+        )
+        if was_done != mark.done:
+            await _follow_up(conn, user.id, row)
     return _task(row)
 
 
