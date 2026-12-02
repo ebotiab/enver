@@ -26,6 +26,10 @@ workout or a weight in a few seconds.
 Every screenshot here shows the demo account, which is made-up data (`make demo`). There are
 more, screen by screen, in [docs/tour.md](docs/tour.md).
 
+It installs on a phone like an app: on an iPhone, open your installation in Safari, then Share
+and "Add to Home Screen"; on Android, Chrome's menu and "Install app". It then opens full
+screen from its own icon.
+
 ## One person, one private installation
 
 Enver is meant to be deployed by the person who uses it: your own copy, your own database, your

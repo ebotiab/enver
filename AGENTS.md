@@ -212,6 +212,7 @@ it there in the same pull request.
   - `src/features/<area>/`: one folder per screen: `today`, `agenda`, `training`, `meals`, `finance`, `settings`. `src/ui/`: the shared primitives. `src/lib/`: dates, money.
   - `src/RequireSignIn.tsx`: the sign-in form, shown until `/api/auth/me` answers with a user; then `App`. The session cookie is HttpOnly: the visor never sees a token and never stores one.
   - `src/**/*.test.ts`: unit tests (Vitest). `e2e/`: browser tests (Playwright); they answer `/api` themselves through `e2e/api.ts` (`mockApi`).
+  - `public/`: what a phone needs to install the visor as an app: the manifest, the mark (`icon.svg`) and the PNG icons and iPhone start-up images drawn from it by `scripts/icons.mjs` (`make icons`). `scripts/splash.json` lists the iPhone screens; `vite.config.ts` writes their `<link>` tags into `index.html`. Never edit the PNGs by hand.
 - `docs/`: `design.md` (goals, decisions and the rules the code keeps), `backups.md` (automatic copies and Neon's recovery), `agents-api.md` (using the API from a script or an agent), `cloud-sessions.md` (working from a cloud session), `tour.md` and `screenshots/` (the app with made-up data).
 - `.claude/settings.json`: the `SessionStart` hook that prepares a cloud session (`scripts/cloud-setup.sh`); it does nothing on a laptop.
 - `.mcp.json`: the Logfire MCP server, for looking at production (EU region by default; `LOGFIRE_MCP_URL` points it at another).
@@ -238,6 +239,7 @@ code, and the multi-step ones print a summary of what passed and failed.
 | `make dev` | Runs the API on :8000 and the visor on :5173 with reload. |
 | `make demo` | Creates (or refills) a local demo account with made-up data and prints how to sign in. |
 | `make screenshots` | Retakes `docs/screenshots/` from the demo account (needs `make demo` and `make dev` running). |
+| `make icons` | Redraws the installed app's icons and iPhone start-up images (`frontend/public/`) from `frontend/public/icon.svg`. Run it when the mark, the paper colours or `frontend/scripts/splash.json` change, and commit the result. |
 | `make check` | Everything the CI checks. Must pass before a pull request. |
 | `make test` | pytest and Vitest. `make e2e` runs Playwright. |
 | `make coverage` | pytest with the backend lines no test runs. A report to read, with no threshold to pass. |
