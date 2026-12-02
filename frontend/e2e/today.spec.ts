@@ -102,6 +102,7 @@ test('logs a planned routine and leaves a paused one alone', async ({ page }) =>
   const sheet = page.getByRole('dialog', { name: 'Registrar entreno' })
   await expect(sheet.getByLabel('Qué has hecho')).toHaveValue('Tren superior')
   await sheet.getByRole('button', { name: 'Registrar' }).click()
+  await expect(sheet).toBeHidden()
   expect(api.sent('POST /api/workouts')).toEqual([
     {
       routine_id: 3,
@@ -125,8 +126,8 @@ test('ticks a task and a habit', async ({ page }) => {
   await page.getByRole('checkbox', { name: 'Pedir cita con el dentista' }).check()
   await expect(page.getByText('4 días seguidos')).toBeVisible()
   await page.getByRole('checkbox', { name: 'Leer 20 minutos' }).check()
-  expect(api.sent('PUT /api/tasks/7')).toEqual([{ ...task, done: true }])
-  expect(api.sent(`PUT /api/habits/5/checks/${TODAY}`)).toHaveLength(1)
+  await expect.poll(() => api.sent('PUT /api/tasks/7')).toEqual([{ ...task, done: true }])
+  await expect.poll(() => api.sent(`PUT /api/habits/5/checks/${TODAY}`)).toHaveLength(1)
 })
 
 test('gives a glance at the month and the weight', async ({ page }) => {
@@ -171,6 +172,7 @@ test('adds an expense from the Añadir button, reading a decimal comma', async (
   await sheet.getByLabel('Concepto').fill('Frutería')
   await sheet.getByLabel('Categoría').selectOption('Alimentación')
   await sheet.getByRole('button', { name: 'Anotar' }).click()
+  await expect(sheet).toBeHidden()
   expect(api.sent('POST /api/transactions')).toEqual([
     {
       day: TODAY,

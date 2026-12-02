@@ -155,6 +155,7 @@ test('adds a habit due only on some weekdays', async ({ page }) => {
   await sheet.getByRole('checkbox', { name: 'Sábado' }).uncheck()
   await sheet.getByRole('checkbox', { name: 'Domingo' }).uncheck()
   await sheet.getByRole('button', { name: 'Añadir hábito' }).click()
+  await expect(sheet).toBeHidden()
   expect(api.sent('POST /api/habits')).toEqual([
     { name: 'Estirar', position: 1, weekdays: [1, 2, 3, 4, 5] },
   ])
