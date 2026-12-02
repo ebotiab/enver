@@ -8257,11 +8257,17 @@
             "title": "Name"
           },
           "position": {
-            "type": "integer",
-            "maximum": 10000.0,
-            "minimum": 0.0,
-            "title": "Position",
-            "default": 0
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
           },
           "weekdays": {
             "anyOf": [
