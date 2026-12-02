@@ -106,6 +106,8 @@ export const queryClient: QueryClient = new QueryClient({
 // The API's models, by the names the backend gives them.
 type Schemas = components['schemas']
 export type User = Schemas['User']
+export type AssistantAnswer = Schemas['Answer']
+export type AssistantChange = Schemas['Change']
 export type Profile = Schemas['Profile']
 export type PortionSuggestion = Schemas['PortionSuggestion']
 export type Today = Schemas['Today']

@@ -168,6 +168,11 @@ a manual to be used.
 
 - **Phone first.** A bottom bar with the five areas, one "Añadir" button always in reach, forms
   in sheets with native date, time and number controls. Wide screens get a side rail.
+- **A sentence before a form.** Where the installation has an assistant, "Añadir" starts with
+  one field, "Dime qué apunto": a sentence is enough, and the forms stay below for whoever
+  prefers them. Under the field, the assistant's answer and, apart from its words, the list
+  of what was really saved; a question from it is answered in the same field. Without an
+  assistant the field is not there, and nothing else changes.
 - **The day is a line.** The home screen is not a dashboard of cards per area: it is the day in
   order, drawn as a transit line with a stop per appointment and meal and a marker for now.
 - **Colour means area.** Agenda, training, meals and money each have a colour, used only to say
@@ -234,5 +239,5 @@ PostgreSQL, one `make check` that the CI also runs. On top of the template:
 ## Roadmap
 
 The issues of the repository are the roadmap. The larger ones: importing bank movements from CSV,
-a guided workout with timers, a field and a microphone in the visor for the assistant that
-turns a sentence into changes, and languages other than Spanish.
+a guided workout with timers, a microphone to say the sentence the assistant writes down, and
+languages other than Spanish.

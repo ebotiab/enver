@@ -1,5 +1,6 @@
-// "Añadir": the fastest way to write something down, from any screen. It opens on what the
-// current area would add and lets the person switch.
+// "Añadir": the fastest way to write something down, from any screen. A sentence for the
+// assistant first, where the installation has one; then the forms: it opens on what the current
+// area would add and lets the person switch.
 import { useState } from 'react'
 import { useLocation } from 'react-router'
 
@@ -11,6 +12,7 @@ import { WorkoutForm } from '../features/training/WorkoutForm'
 import { cx } from '../lib/cx'
 import { Sheet } from '../ui/Sheet'
 import { accent, areaOfPath, type AreaName } from './areas'
+import { Assistant } from './Assistant'
 
 const KINDS = [
   { kind: 'task', label: 'Tarea', area: 'agenda' },
@@ -43,6 +45,7 @@ export function QuickAdd({ open, onClose }: { open: boolean; onClose: () => void
 
   return (
     <Sheet open={open} onClose={close} title="Añadir">
+      <Assistant />
       <div style={accent(current.area)}>
         <div role="tablist" aria-label="Qué añadir" className="mb-5 flex flex-wrap gap-2">
           {KINDS.map((option) => (
