@@ -12,6 +12,8 @@ import { formatDayMonth, formatLongDay, today } from '../../lib/dates'
 import { formatMoney, formatNumber } from '../../lib/money'
 import { Button } from '../../ui/Button'
 import { Meter } from '../../ui/Meter'
+import { send, usePending } from '../../offline/outbox'
+import { overlayToday } from '../../offline/overlay'
 import { Empty, LoadError, Loading, Notice, PageHeader, Panel, Section } from '../../ui/Page'
 import { Sheet } from '../../ui/Sheet'
 import { Tick } from '../../ui/Tick'
@@ -52,9 +54,12 @@ export function TodayPage() {
   const query = $api.useQuery('get', '/api/today', { params: { query: { date } } })
   const routine = useProfile().data?.day_routine
 
+  const pending = usePending()
+
   if (query.isPending) return <Loading />
   if (query.isLoadingError) return <LoadError retry={() => void query.refetch()} />
-  const data = query.data
+  // With the ticks that wait to be sent on top.
+  const data = overlayToday(query.data, pending)
   const stops = dayStops(data.events, data.meals, routineOn(data.date, routine))
   const notice = unavailableNotice(data.unavailable_calendars)
 
@@ -159,8 +164,6 @@ function done(workout: Workout): string {
 
 function Pending({ tasks, openCount }: { tasks: Task[]; openCount: number }) {
   const [editing, setEditing] = useState<Task | null>(null)
-  // Only that it is done is sent, never the rest of the task (see `useToggleTask` in Agenda).
-  const mark = $api.useMutation('put', '/api/tasks/{task_id}/done')
   const date = today()
   const later = openCount - tasks.length
 
@@ -184,10 +187,9 @@ function Pending({ tasks, openCount }: { tasks: Task[]; openCount: number }) {
                   checked={task.done}
                   label={task.title}
                   onChange={(checked) =>
-                    mark.mutate({
-                      params: { path: { task_id: task.id } },
-                      body: { done: checked },
-                    })
+                    // Only that it is done, never the rest of the task; through the outbox, so
+                    // that without a connection it waits to be sent.
+                    void send({ kind: 'task', taskId: task.id, done: checked }, task.title)
                   }
                 />
                 <button
@@ -217,8 +219,6 @@ function Pending({ tasks, openCount }: { tasks: Task[]; openCount: number }) {
 // Habits --------------------------------------------------------------------------------------
 
 function Habits({ data }: { data: Today }) {
-  const check = $api.useMutation('put', '/api/habits/{habit_id}/checks/{day}')
-  const uncheck = $api.useMutation('delete', '/api/habits/{habit_id}/checks/{day}')
   if (data.habits.length === 0) return null
   const doneCount = data.habits.filter((habit) => habit.done).length
 
@@ -237,11 +237,12 @@ function Habits({ data }: { data: Today }) {
             <Tick
               checked={habit.done}
               label={habit.name}
-              onChange={(checked) => {
-                const params = { path: { habit_id: habit.id, day: data.date } }
-                if (checked) check.mutate({ params })
-                else uncheck.mutate({ params })
-              }}
+              onChange={(checked) =>
+                void send(
+                  { kind: 'habit', habitId: habit.id, day: data.date, done: checked },
+                  habit.name,
+                )
+              }
             />
             <span className={cx('min-w-0 flex-1', habit.done && 'text-ink-soft')}>
               {habit.name}

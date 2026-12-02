@@ -125,6 +125,39 @@ test('opens again without a connection, with what was last seen', async ({ page 
   await expect(page.getByRole('checkbox', { name: 'Lentejas' })).toBeVisible()
 })
 
+test('opened the next day without a connection, shows that day', async ({ page }) => {
+  const api = await install(page)
+  await saved(page)
+  // Tomorrow's day was asked for ahead, with today's.
+  await expect.poll(() => kept(page)).toContain('2026-12-01')
+
+  await api.offline(true)
+  await page.clock.setFixedTime(new Date(NOW.getTime() + 24 * 60 * 60 * 1000))
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Buenos días, Ada' })).toBeVisible()
+  await expect(page.getByText('No se han podido cargar los datos')).toBeHidden()
+})
+
+test('a tick made without a connection is still there after opening again, and is sent when it is back', async ({
+  page,
+}) => {
+  const api = await install(page)
+  await saved(page)
+  await api.offline(true)
+  await page.getByRole('checkbox', { name: 'Renovar el abono' }).check()
+  const waiting = page.getByRole('status').filter({ hasText: 'por enviar' })
+  await expect(waiting).toContainText('1 cambio por enviar')
+
+  // The phone closed the app; it is opened again, still without a connection.
+  await page.reload()
+  await expect(page.getByRole('checkbox', { name: 'Renovar el abono' })).toBeChecked()
+  await expect(waiting).toContainText('1 cambio por enviar')
+
+  await api.offline(false)
+  await expect.poll(() => api.sent('PUT /api/tasks/7/done')).toEqual([{ done: true }])
+  await expect(waiting).toBeHidden()
+})
+
 test('tells someone who never signed in to open it with a connection', async ({ page }) => {
   await page.route('**/_vercel/**', (route) => route.abort())
   const api = await mockApi(page)

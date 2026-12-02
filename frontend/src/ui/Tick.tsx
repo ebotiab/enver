@@ -25,6 +25,9 @@ export function Tick({ checked, onChange, label, disabled }: Props) {
   const [tapped, setTapped] = useState<{ value: boolean; over: boolean } | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
+  // Confirmed: from here on only the data speaks. Without this, a change that was shown at once
+  // and then refused would keep showing as tapped until the patience ran out.
+  if (tapped && tapped.value === checked) setTapped(null)
   const shown = tapped && tapped.over === checked ? tapped.value : checked
 
   return (

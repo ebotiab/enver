@@ -71,9 +71,11 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000
  * A failed change says so once, here, instead of in every form; a conflict (409: a repeated name)
  * is the exception, because the form that caused it words it better (`statusOf`, api/errors.ts).
  *
- * Without a connection the app is read-only (src/offline/): requests are always tried and fail
- * at once (`networkMode: 'always'`), never held back to be sent later behind the person's back,
- * and what was seen stays in memory for a week so that the copy on the device keeps it.
+ * Without a connection the app is read-only but for ticks (src/offline/): requests made here
+ * are always tried and fail at once (`networkMode: 'always'`), never held back to be sent later
+ * behind the person's back, and what was seen stays in memory for a week so that the copy on
+ * the device keeps it. A tick does not go through a mutation of this cache: it goes through
+ * the outbox (src/offline/outbox.ts), which keeps it and says that it waits.
  */
 export const queryClient: QueryClient = new QueryClient({
   defaultOptions: {

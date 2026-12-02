@@ -14,6 +14,10 @@ export function warmUp(): void {
   void queryClient.prefetchQuery(
     $api.queryOptions('get', '/api/today', { params: { query: { date } } }),
   )
+  // Tomorrow's too: opened without a connection the next morning, Hoy has something to show.
+  void queryClient.prefetchQuery(
+    $api.queryOptions('get', '/api/today', { params: { query: { date: addDays(date, 1) } } }),
+  )
   void queryClient.prefetchQuery($api.queryOptions('get', '/api/profile'))
   void queryClient.prefetchQuery($api.queryOptions('get', '/api/tasks'))
   void queryClient.prefetchQuery(

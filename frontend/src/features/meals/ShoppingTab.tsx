@@ -6,6 +6,8 @@ import { useState, type FormEvent } from 'react'
 import { $api, type ShoppingLine, type ShoppingList } from '../../api/client'
 import { cx } from '../../lib/cx'
 import { formatWeek } from '../../lib/dates'
+import { send, usePending } from '../../offline/outbox'
+import { overlayShopping } from '../../offline/overlay'
 import { Button, IconButton } from '../../ui/Button'
 import { Meter } from '../../ui/Meter'
 import { Empty, LoadError, Loading, Panel, Section } from '../../ui/Page'
@@ -31,6 +33,7 @@ export function ShoppingTab({ week, onOpenMenu }: Props) {
   const list = $api.useQuery('get', '/api/shopping/{week}', {
     params: { path: { week: week.monday } },
   })
+  const pending = usePending()
   return (
     <>
       <WeekNav week={week} />
@@ -39,7 +42,12 @@ export function ShoppingTab({ week, onOpenMenu }: Props) {
       ) : list.isLoadingError ? (
         <LoadError retry={() => void list.refetch()} />
       ) : (
-        <List list={list.data} week={week.monday} onOpenMenu={onOpenMenu} />
+        // With the ticks that wait to be sent on top.
+        <List
+          list={overlayShopping(list.data, pending)}
+          week={week.monday}
+          onOpenMenu={onOpenMenu}
+        />
       )}
     </>
   )
@@ -227,7 +235,6 @@ function LineRow({
   /** Ticked as bought: the list offers it to the pantry. Unticking offers nothing. */
   onBought: () => void
 }) {
-  const check = $api.useMutation('put', '/api/shopping/{week}/checks')
   return (
     <div className="flex items-center gap-1 pr-2">
       {/* A label, so a tap anywhere on the row ticks it. */}
@@ -236,9 +243,10 @@ function LineRow({
           checked={line.checked}
           label={line.name}
           onChange={(checked) =>
-            check.mutate(
-              { params: { path: { week } }, body: { key: line.key, checked } },
-              { onSuccess: () => checked && onBought() },
+            // The pantry is offered only when the tick was taken at once: one that waits for a
+            // connection offers nothing, then or later (adding cannot be repeated without harm).
+            void send({ kind: 'line', week, key: line.key, checked }, line.name).then(
+              (sent) => sent === 'sent' && checked && onBought(),
             )
           }
         />
@@ -271,7 +279,6 @@ function Details({ line }: { line: ShoppingLine }) {
 }
 
 function ExtraRow({ extra }: { extra: Extra }) {
-  const update = $api.useMutation('put', '/api/shopping/extras/{extra_id}')
   const remove = $api.useMutation('delete', '/api/shopping/extras/{extra_id}')
   const path = { extra_id: extra.id }
   return (
@@ -281,7 +288,7 @@ function ExtraRow({ extra }: { extra: Extra }) {
           checked={extra.checked}
           label={extra.name}
           onChange={(checked) =>
-            update.mutate({ params: { path }, body: { name: extra.name, checked } })
+            void send({ kind: 'extra', extraId: extra.id, name: extra.name, checked }, extra.name)
           }
         />
         <span className={cx('min-w-0 font-medium', extra.checked && 'text-ink-soft line-through')}>

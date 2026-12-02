@@ -134,7 +134,7 @@ a manual to be used.
   first and uses the stored page only when the network does not answer, so a new deploy always
   reaches a phone that is online, whatever version of the worker it has; and whatever goes
   wrong inside the worker ends in the network, never in a blank page.
-- Without a connection the app shows what the device last saw and saves nothing
+- Without a connection the app shows what the device last saw and saves nothing but ticks
   (`frontend/src/offline/`). The copy on the device belongs to one account: it is erased when
   the person signs out, when the server says the session is over (a 401 to any request) and
   when another account signs in, and it is not used after the API changed shape. The app opens
@@ -149,6 +149,20 @@ a manual to be used.
   the next request confirms or corrects. A change that cannot be sent is not held back to be
   sent later behind the person's back: it fails at once and says "Sin conexión: no se ha
   guardado."
+- A tick is the one change that waits for the connection: a task done or not, a habit ticked
+  on a day or not, a line of the shopping list bought or not. Only what sets one thing to one
+  state and is harmless when repeated may wait; nothing that adds (the pantry) or creates a
+  row does, so a line ticked without a connection never offers to add to the pantry. A waiting
+  tick shows at once, is kept on the device, and is said to be waiting until the server took
+  it. It is never mixed with what the server said: it is laid over it when a screen reads it,
+  so one the server refuses just stops showing, and is told by its name until the person has
+  read it; none is dropped in silence. The last tick to one thing replaces an earlier one
+  that has not left yet, and they are sent in the order they were made. A server that fails
+  has not refused anything: everything waits behind the tick it failed to take and is tried
+  again later, by itself, and only one that waited a whole day for a failing server is given
+  up on and told. A tick belongs to the account that made it: if its session ended, it waits
+  on the device (with the name of what was ticked) for that person to sign in again, and
+  another account drops it. Signing out waits for the ticks to be sent.
 
 ### Interface
 
@@ -192,4 +206,4 @@ PostgreSQL, one `make check` that the CI also runs. On top of the template:
 
 The issues of the repository are the roadmap. The larger ones: importing bank movements from CSV,
 a guided workout with timers, an assistant that turns a
-sentence into changes, offline use as an installed app, and languages other than Spanish.
+sentence into changes, and languages other than Spanish.
