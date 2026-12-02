@@ -6,13 +6,17 @@ between users are the API's. What the assistant adds on top (tests/test_agent.py
 - It has the tools listed in `ASSISTANT_TOOLS`, and only those: a new MCP tool reaches it when
   someone adds it there, or says in `LEFT_OUT` why it does not.
 - Each change is atomic: a tool writes inside a transaction, and what the API refuses (an invalid
-  value, a row that is not the caller's) writes nothing and tells the model why.
+  value, a row that is not the caller's) writes nothing and tells the model why, which also sets
+  aside a "done" it sent before knowing. A save that has begun is seen through even if the run's
+  time ends meanwhile: what is listed as changed is exactly what was kept.
 - It only adds. The two tools that would overwrite what a day holds (a meal, a weight) refuse
   when something is there: changing it is the person's, in the app.
 - What changed is said by the server, from the row the API saved (`Change`), never by the model.
 - The words of an external calendar never reach the model: they come from someone else.
 """
 
+import asyncio
+import contextlib
 import datetime as dt
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -21,7 +25,6 @@ from typing import Any, Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, ValidationError
 from pydantic_ai import ModelRetry, RunContext, Tool
-from pydantic_ai.exceptions import ToolFailed
 from pydantic_ai.toolsets import FunctionToolset
 
 from ..api import mcp, mcp_tools
@@ -171,28 +174,39 @@ def shown(output: BaseModel) -> dict[str, Any]:
 def as_tool(tool: mcp_tools.Tool) -> Tool[Deps]:
     """An MCP tool as one of the agent's, with the same name, description and input schema."""
 
-    async def call(ctx: RunContext[Deps], **arguments: Any) -> dict[str, Any]:
+    async def save(caller: Caller, validated: Any) -> BaseModel:
+        async with caller.conn.transaction():
+            if tool.replaces and await ALREADY_THERE[tool.name](caller, validated):
+                raise ToolError(REPLACING_REFUSED)
+            return await tool.run(caller, validated)
+
+    # `ctx` is positional only: an argument the model names `ctx` is one more unknown argument.
+    async def call(ctx: RunContext[Deps], /, **arguments: Any) -> dict[str, Any]:
         caller = ctx.deps.caller
         try:
             # Pydantic AI does not check the arguments against a schema given by hand: the
             # tool's own model does, as it does for an MCP client.
             validated = tool.arguments.model_validate(arguments)
             if tool.read_only:
-                output = await tool.run(caller, validated)
-            else:
-                async with caller.conn.transaction():
-                    if tool.replaces and await ALREADY_THERE[tool.name](caller, validated):
-                        raise ToolFailed(REPLACING_REFUSED)
-                    output = await tool.run(caller, validated)
+                return shown(await tool.run(caller, validated))
+            saving = asyncio.ensure_future(save(caller, validated))
+            try:
+                output = await asyncio.shield(saving)
+            except asyncio.CancelledError:
+                # The run was cut short (its time ran out) while this was being saved. It is
+                # seen through, so that what the answer lists is exactly what was kept.
+                with contextlib.suppress(Exception):
+                    ctx.deps.changes.append(CHANGES[tool.name](await saving))
+                raise
+        # A refusal is always a retry, never a plain failed result: a retry also sets aside a
+        # `done` the model sent in the same breath, before knowing that nothing was written.
         except ValidationError as invalid:
             raise ModelRetry(mcp.explain(invalid)) from None
         except ToolError as refused:
             raise ModelRetry(str(refused)) from None
         except HTTPException as refused:  # A route's 404 or 422: the same words as the API's.
-            raise ToolFailed(str(refused.detail)) from None
-        if not tool.read_only:
-            # Only once the transaction is over: a run cut short never reports what was undone.
-            ctx.deps.changes.append(CHANGES[tool.name](output))
+            raise ModelRetry(str(refused.detail)) from None
+        ctx.deps.changes.append(CHANGES[tool.name](output))
         return shown(output)
 
     return Tool.from_schema(

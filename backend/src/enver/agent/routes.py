@@ -154,6 +154,10 @@ async def tell(
                 usage_limits=assistant.LIMITS,
                 timeout=assistant.TIMEOUT,
             )
+        if isinstance(result.output, assistant.Ask):
+            kept = await conversations.keep(conn, user.id, result.conversation)
+            return Answer(reply=result.output.question, changes=deps.changes, conversation=kept)
+        return Answer(reply=result.output.text, changes=deps.changes, conversation=None)
     except (
         UsageLimitExceeded,
         OutputTokenLimitExceeded,
@@ -163,7 +167,6 @@ async def tell(
     ) as error:
         if not deps.changes:
             raise failure(error) from None
-        return Answer(reply=UNFINISHED, changes=deps.changes, conversation=None)
     except Exception:
         if not deps.changes:
             raise
@@ -171,8 +174,4 @@ async def tell(
         logfire.exception(
             "The assistant failed after saving {saved} change(s)", saved=len(deps.changes)
         )
-        return Answer(reply=UNFINISHED, changes=deps.changes, conversation=None)
-    if isinstance(result.output, assistant.Ask):
-        kept = await conversations.keep(conn, user.id, result.conversation)
-        return Answer(reply=result.output.question, changes=deps.changes, conversation=kept)
-    return Answer(reply=result.output.text, changes=deps.changes, conversation=None)
+    return Answer(reply=UNFINISHED, changes=deps.changes, conversation=None)

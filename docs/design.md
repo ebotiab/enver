@@ -223,7 +223,8 @@ PostgreSQL, one `make check` that the CI also runs. On top of the template:
   - A run has a ceiling (requests, tool calls, tokens, an estimated cost, seconds) and a
     person a number of sentences an hour.
   - Logfire keeps a run's metadata (model, tokens, which tools, how long), never the
-    sentence, what a tool received or answered, or the reply.
+    sentence, what a tool received or answered, or the reply; a recording never, and the text
+    only where a deployment asks for it (`ENVER_AGENT_TRACE_CONTENT`, for a local look).
   *Considered:* letting the model's tool calls wait for the person's approval (deferred
   tools): a sentence should be enough, and a question when something is missing is simpler
   to answer than a list of calls to approve. *Considered:* streaming the reply (AG-UI, the

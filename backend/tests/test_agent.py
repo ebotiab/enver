@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 import logfire
 import pytest
 from logfire.testing import CaptureLogfire
+from pydantic_ai import Agent
 from pydantic_ai.exceptions import ModelHTTPError, OutputTokenLimitExceeded, UserError
 from pydantic_ai.messages import ModelMessage, ModelResponse
 from pydantic_ai.models.function import AgentInfo, FunctionModel
@@ -263,7 +264,7 @@ async def test_a_conversation_kept_by_another_version_is_as_good_as_expired(
     asked = (await tell(api.ada, "He comprado fruta")).json()["conversation"]
     async with connect(db_url) as conn:
         await conn.execute(
-            "UPDATE assistant_conversations SET state = $1", json.dumps({"messages": "?"})
+            """UPDATE assistant_conversations SET state = '{"messages": "?"}'::jsonb"""
         )
     assert (await tell(api.ada, "12 euros", asked)).status_code == 409
 
@@ -339,6 +340,37 @@ async def test_it_never_replaces_a_meal_or_a_weight_that_is_there(api: Api, mode
         "lunch": "Ensalada",
     }
     assert (await api.ada.get("/api/measurements")).json()[0]["weight_kg"] == 70
+
+
+async def test_a_done_sent_together_with_a_refused_write_is_set_aside(
+    api: Api, model: Model
+) -> None:
+    """The model may say "done" in the same breath as the call, before knowing that the call
+    did nothing: the person must not read that it was written."""
+    day = today().isoformat()
+    await api.ada.put(f"/api/meals/{day}/dinner", json={"title": "Lentejas"})
+    script = model(
+        [call("plan_meal", slot="dinner", title="Pizza"), done("Cena apuntada: pizza.")],
+        [done("Hoy ya tenías cena: cámbiala en la app.")],
+    )
+    answer = (await tell(api.ada, "Ceno pizza")).json()
+    assert (answer["reply"], answer["changes"]) == ("Hoy ya tenías cena: cámbiala en la app.", [])
+    assert tools.REPLACING_REFUSED in script.refused()
+    # The same for what the API refuses: a routine that is not theirs.
+    model(
+        [call("log_workout", title="Fuerza", routine_id=4242), done("Entreno apuntado.")],
+        [done("No encuentro esa rutina.")],
+    )
+    assert (await tell(api.ada, "He hecho fuerza")).json()["reply"] == "No encuentro esa rutina."
+
+
+async def test_an_argument_named_like_the_tools_own_is_one_more_unknown_argument(
+    api: Api, model: Model
+) -> None:
+    script = model([call("add_task", title="Tarea", ctx="x")], [done("Nada.")])
+    assert (await tell(api.ada, "Una tarea")).status_code == 200
+    assert "ctx" in script.refused()[0]
+    assert (await api.ada.get("/api/tasks")).json() == []
 
 
 async def test_a_weight_is_added_to_a_day_that_only_had_a_waist(api: Api, model: Model) -> None:
@@ -538,27 +570,66 @@ async def test_a_failure_of_ours_without_anything_written_is_not_hidden(
         await tell(api.ada, "Lo que sea")
 
 
-async def test_a_run_cut_short_inside_a_tool_reports_nothing_it_did_not_keep(
+async def test_a_save_that_began_is_seen_through_when_the_runs_time_ends(
     api: Api, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Time runs out while a tool is still writing: its transaction is undone, and the answer
-    does not list it."""
+    """Time runs out while a tool is saving: the save is not left half-way with an answer that
+    could not know how it ended. It finishes, and the answer lists it."""
     create_task = mcp_tools.agenda.create_task
 
-    async def write_then_hang(*arguments: Any) -> Any:
-        saved = await create_task(*arguments)
-        await asyncio.sleep(5)
-        return saved
+    async def save_slowly(*arguments: Any) -> Any:
+        await asyncio.sleep(0.6)
+        return await create_task(*arguments)
 
-    monkeypatch.setattr(mcp_tools.agenda, "create_task", write_then_hang)
-    monkeypatch.setattr(assistant, "TIMEOUT", 0.5)
+    monkeypatch.setattr(mcp_tools.agenda, "create_task", save_slowly)
+    monkeypatch.setattr(assistant, "TIMEOUT", 0.2)
+
+    def answer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        return ModelResponse(parts=[call("add_task", title="A medias")])
+
+    use(monkeypatch, answer)
+    response = await tell(api.ada, "Una tarea")
+    assert response.status_code == 200
+    assert response.json()["reply"] == routes.UNFINISHED
+    assert [change["title"] for change in response.json()["changes"]] == ["A medias"]
+    assert [task["title"] for task in (await api.ada.get("/api/tasks")).json()] == ["A medias"]
+
+
+async def test_a_refusal_that_arrives_after_the_runs_time_ended_lists_nothing(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    create_task = mcp_tools.agenda.create_task
+
+    async def save_then_fail(*arguments: Any) -> Any:
+        await create_task(*arguments)
+        await asyncio.sleep(0.6)
+        raise mcp_tools.ToolError("Refused late.")
+
+    monkeypatch.setattr(mcp_tools.agenda, "create_task", save_then_fail)
+    monkeypatch.setattr(assistant, "TIMEOUT", 0.2)
 
     def answer(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
         return ModelResponse(parts=[call("add_task", title="A medias")])
 
     use(monkeypatch, answer)
     assert (await tell(api.ada, "Una tarea")).status_code == 504
-    assert (await api.ada.get("/api/tasks")).json() == []
+    assert (await api.ada.get("/api/tasks")).json() == []  # Undone with its transaction.
+
+
+async def test_a_question_that_cannot_be_kept_still_says_what_was_written(
+    api: Api, model: Model, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def fail(*arguments: Any) -> Any:
+        raise OSError("The database went away.")
+
+    monkeypatch.setattr(routes.conversations, "keep", fail)
+    model(
+        [call("add_expense", description="Fruta", amount_cents=1200)],
+        [ask("¿Y cuánto fue la gasolina?")],
+    )
+    answer = (await tell(api.ada, "12 de fruta y gasolina")).json()
+    assert (answer["reply"], answer["conversation"]) == (routes.UNFINISHED, None)
+    assert [change["title"] for change in answer["changes"]] == ["Fruta"]
 
 
 async def test_each_model_response_is_capped(api: Api, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -622,6 +693,15 @@ async def test_the_assistant_needs_a_signed_in_person(api: Api, model: Model) ->
 # The model and its key ---------------------------------------------------------------------------
 
 
+async def test_no_test_can_reach_a_real_model(
+    no_model_key: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PYDANTIC_AI_GATEWAY_API_KEY", GATEWAY_KEY)
+    real = agent_model.resolve_model(Settings(ai_model=MODEL))
+    with pytest.raises(RuntimeError, match="ALLOW_MODEL_REQUESTS"):
+        await Agent(real).run("Hola")
+
+
 def test_resolve_model_without_a_key_raises(no_model_key: Path) -> None:
     with pytest.raises(UserError, match="PYDANTIC_AI_GATEWAY_API_KEY"):
         agent_model.resolve_model(Settings(ai_model=MODEL))
@@ -680,8 +760,6 @@ def test_instrument_agent_never_traces_what_a_file_holds(monkeypatch: pytest.Mon
 def traced(capfire: CaptureLogfire, monkeypatch: pytest.MonkeyPatch) -> Iterator[CaptureLogfire]:
     """Logfire's test exporter, kept when the app is created (it configures Logfire once), with
     the agent instrumented as the app does it."""
-    from pydantic_ai import Agent
-
     monkeypatch.setattr(observability, "_configured", True)
     instrument_agent(Settings())
     yield capfire

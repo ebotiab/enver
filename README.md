@@ -190,7 +190,8 @@ Git integration: run `vercel link` locally and add the repository secrets `DATAB
 activate it in your Logfire organization, create a key with a spending limit, leave "Include
 messages" off in the Gateway's telemetry, and set `PYDANTIC_AI_GATEWAY_API_KEY` on the API's
 platform (or the variable of the provider in `ENVER_AI_MODEL`). Until then `/api/assistant` answers
-503. What a person tells the agent goes to that provider. Logfire traces keep only the metadata
+503. What a person tells the assistant goes to that provider, and so does what its tools read to
+write it down (their day, the week's menu, their recipes and routines). Logfire traces keep only the metadata
 (model, tokens, tools, duration), never the text.
 
 **GitHub.** Protect `main`: require pull requests and the checks `Backend` and `Frontend`, and
