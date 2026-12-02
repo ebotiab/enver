@@ -2,7 +2,7 @@
 // step at a time, big buttons, the screen kept on, and a timer wherever a step says minutes.
 import { useEffect, useState } from 'react'
 
-import { $api, type Meal, type Recipe } from '../../api/client'
+import { $api, type Ingredient, type Meal, type Recipe } from '../../api/client'
 import { formatWeekday } from '../../lib/dates'
 import { formatCountdown, secondsLeft } from '../../lib/countdown'
 import { formatNumber } from '../../lib/money'
@@ -12,6 +12,7 @@ import { Panel } from '../../ui/Page'
 import { formatAmount } from './amounts'
 import { stepMinutes } from './cooking'
 import { stepsOf } from './recipes'
+import { atHome, stretchAmount } from './stretch'
 import { SLOT_LABELS } from './slots'
 import { useWakeLock } from '../../ui/useWakeLock'
 
@@ -91,6 +92,7 @@ export function CookingMode({ recipe, meal, following, onBack, onPrepared, onDon
               </ul>
             </Panel>
           )}
+          {(recipe.stretch ?? []).length > 0 && <Stretch items={recipe.stretch ?? []} />}
           {steps.length === 0 && (
             <p className="text-ink-soft">Esta receta no tiene pasos apuntados.</p>
           )}
@@ -302,6 +304,37 @@ function Finish({
           </div>
         </>
       )}
+    </section>
+  )
+}
+
+/** How to stretch the recipe if it falls short, with what the pantry has of each thing. */
+function Stretch({ items }: { items: Ingredient[] }) {
+  // Only read: stretching never takes from the pantry.
+  const pantry = $api.useQuery('get', '/api/pantry')
+
+  return (
+    <section aria-labelledby="stretch-title" className="grid gap-3">
+      <h3 id="stretch-title" className="text-2xl font-semibold">
+        Si se queda corta
+      </h3>
+      <p className="text-base text-ink-soft">Por cada ración más, añade:</p>
+      <Panel>
+        <ul className="divide-y divide-line">
+          {items.map((item, index) => (
+            // oxlint-disable-next-line react/no-array-index-key -- nothing else identifies a line
+            <li key={index} className="grid gap-0.5 px-4 py-3">
+              <span className="flex justify-between gap-3">
+                <span>{item.name}</span>
+                <span className="whitespace-nowrap text-ink-soft">{stretchAmount(item)}</span>
+              </span>
+              {pantry.data && (
+                <span className="text-base text-ink-soft">{atHome(item, pantry.data)}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </Panel>
     </section>
   )
 }

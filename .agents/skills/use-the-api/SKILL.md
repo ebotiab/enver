@@ -28,7 +28,11 @@ description: >-
 4. **Write.** `POST` creates, `PUT` replaces the whole row (read it, change it, send it back).
    What exists once per day is addressed by its day and saving again corrects it
    (`PUT /api/meals/{day}/{slot}`, `PUT /api/measurements/{day}`). Set `"source": "agent"` on
-   movements. Field names, types and limits are in `backend/openapi.json`.
+   movements. Field names, types and limits are in `backend/openapi.json`. A meal planned for
+   the person alone takes `servings` from `portion_factor` in `GET /api/profile` (their serving
+   size, which only they change); multiply it for more people or days. Never set
+   `portion_factor` yourself, not even from `GET /api/profile/portion`: that is a suggestion for
+   them to accept in Ajustes.
 5. **Read back and report.** Read what you wrote and tell the person, briefly, what is now
    recorded and for which day.
 

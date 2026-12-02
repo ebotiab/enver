@@ -3,15 +3,17 @@ import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 
 import { $api, api, type Profile } from '../../api/client'
 import { useProfile, useSaveProfile, useSession } from '../../app/session'
-import { today } from '../../lib/dates'
+import { formatDayMonth, today } from '../../lib/dates'
 import { formatNumber, parseNumber } from '../../lib/money'
 import { Button } from '../../ui/Button'
-import { CheckField, FormActions, TextAreaField, TextField } from '../../ui/Field'
+import { CheckField, FormActions, SelectField, TextAreaField, TextField } from '../../ui/Field'
 import { LoadError, Loading, PageHeader, Panel, Section } from '../../ui/Page'
 import { toast } from '../../ui/toast'
 import { AutomaticBackups } from './AutomaticBackups'
 import { ContextNotes } from './ContextNotes'
 import { ExternalCalendars } from './ExternalCalendars'
+import { Portion } from './Portion'
+import { ACTIVITY_LABELS, SEX_LABELS } from './portion'
 
 export function SettingsPage() {
   const profile = useProfile()
@@ -29,6 +31,7 @@ export function SettingsPage() {
           <ProfileForm profile={profile.data} />
         )}
       </Section>
+      {profile.data && <Portion profile={profile.data} />}
       {profile.data && <DayRoutineForm profile={profile.data} />}
       {/* Keyed by the saved value: a save that fails and is refetched resets the switch. */}
       {profile.data && (
@@ -70,8 +73,15 @@ function ProfileForm({ profile }: { profile: Profile }) {
     profile.target_weight_kg == null ? '' : formatNumber(profile.target_weight_kg),
   )
   const [currency, setCurrency] = useState(profile.currency)
+  const [birthYear, setBirthYear] = useState(String(profile.birth_year ?? ''))
+  const [sex, setSex] = useState<Profile['sex']>(profile.sex)
+  const [activity, setActivity] = useState<Profile['activity_level']>(profile.activity_level)
   const [notes, setNotes] = useState(profile.assistant_notes)
   const save = useSaveProfile()
+  // The last weight lives in Entreno; here it is only shown, next to the height.
+  const portion = $api.useQuery('get', '/api/profile/portion')
+  const weight = portion.data?.weight_kg
+  const weightDay = portion.data?.weight_day
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -81,6 +91,9 @@ function ProfileForm({ profile }: { profile: Profile }) {
         currency: currency.toUpperCase(),
         height_cm: parseNumber(height),
         target_weight_kg: parseNumber(target),
+        birth_year: birthYear ? Number(birthYear) : null,
+        sex,
+        activity_level: activity,
         assistant_notes: notes,
       },
       { onSuccess: () => toast('Perfil guardado.') },
@@ -119,6 +132,54 @@ function ProfileForm({ profile }: { profile: Profile }) {
           onChange={(event) => setCurrency(event.target.value)}
         />
       </div>
+      <p className="-mt-2 text-sm text-ink-soft">
+        {weight != null && weightDay
+          ? `Último peso: ${formatNumber(weight)} kg, el ${formatDayMonth(weightDay)}. Se apunta en Entreno.`
+          : 'Sin peso apuntado: se apunta en Entreno.'}
+      </p>
+      <fieldset className="grid gap-3">
+        <legend className="mb-1.5 text-sm text-ink-soft">
+          Para calcular tu ración, todo opcional:
+        </legend>
+        <div className="grid grid-cols-2 gap-3">
+          <TextField
+            label="Año de nacimiento"
+            type="number"
+            inputMode="numeric"
+            min={1900}
+            max={Number(today().slice(0, 4))}
+            step={1}
+            value={birthYear}
+            onChange={(event) => setBirthYear(event.target.value)}
+          />
+          <SelectField
+            label="Sexo"
+            value={sex ?? ''}
+            onChange={(event) => setSex((event.target.value || null) as Profile['sex'])}
+          >
+            <option value="">Sin indicar</option>
+            {Object.entries(SEX_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+        <SelectField
+          label="Nivel de actividad"
+          value={activity ?? ''}
+          onChange={(event) =>
+            setActivity((event.target.value || null) as Profile['activity_level'])
+          }
+        >
+          <option value="">Sin indicar</option>
+          {Object.entries(ACTIVITY_LABELS).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </SelectField>
+      </fieldset>
       <div className="grid gap-1.5">
         <TextAreaField
           label="Notas para asistentes"

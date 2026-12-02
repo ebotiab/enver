@@ -43,6 +43,7 @@ export const queryClient: QueryClient = new QueryClient({
 type Schemas = components['schemas']
 export type User = Schemas['User']
 export type Profile = Schemas['Profile']
+export type PortionSuggestion = Schemas['PortionSuggestion']
 export type Today = Schemas['Today']
 export type Task = Schemas['Task']
 export type TaskInput = Schemas['TaskInput']

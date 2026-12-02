@@ -169,6 +169,11 @@ async def test_per_day_data_is_kept_per_user(api: Api) -> None:
     assert (await api.bob.get("/api/profile")).json()["display_name"] == ""
     assert (await api.bob.delete(f"/api/measurements/{DAY}")).status_code == 404
     assert (await api.bob.get(f"/api/today?date={DAY}")).json()["weight"] is None
+    # Someone else's weight and serving never size yours.
+    await api.ada.put("/api/profile", json={"display_name": "Ada", "portion_factor": 1.5})
+    bob_portion = (await api.bob.get("/api/profile/portion")).json()
+    assert (bob_portion["weight_kg"], bob_portion["portion_factor"]) == (None, 1)
+    assert "weight" in bob_portion["missing"]
     # Someone else's fixed expenses are not planned in your month.
     await api.ada.post(
         "/api/fixed-expenses",

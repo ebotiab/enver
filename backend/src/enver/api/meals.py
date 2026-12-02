@@ -47,6 +47,16 @@ class RecipeInput(BaseModel):
     steps: str = Field(default="", max_length=8000)
     notes: str = Field(default="", max_length=4000)
     ingredients: list[Ingredient] = Field(default_factory=list, max_length=60)
+    #: How to stretch it when it falls short, with what is usually at home: what to add for one
+    #: more serving. Never on the shopping list and never taken from the pantry.
+    stretch: list[Ingredient] = Field(default_factory=list, max_length=20)
+
+
+def _stretch_json(recipe: RecipeInput) -> list[dict[str, object]]:
+    return [
+        {"name": i.name.strip(), "quantity": i.quantity, "unit": i.unit.strip()}
+        for i in recipe.stretch
+    ]
 
 
 class Recipe(RecipeInput):
@@ -56,7 +66,7 @@ class Recipe(RecipeInput):
 async def list_recipes_for(conn: asyncpg.Connection, user_id: int) -> list[Recipe]:
     rows = await conn.fetch(
         """
-        SELECT id, name, meal_types, minutes, steps, notes
+        SELECT id, name, meal_types, minutes, steps, notes, stretch
         FROM recipes
         WHERE user_id = $1 AND archived_at IS NULL
         ORDER BY lower(name), id
@@ -107,8 +117,8 @@ async def create_recipe(recipe: RecipeInput, user: CurrentUser, conn: Connection
         recipe_id = await fetch_id(
             conn,
             """
-            INSERT INTO recipes (user_id, name, meal_types, minutes, steps, notes)
-            VALUES ($1, $2, $3, $4, $5, $6)
+            INSERT INTO recipes (user_id, name, meal_types, minutes, steps, notes, stretch)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
             RETURNING id
             """,
             user.id,
@@ -117,6 +127,7 @@ async def create_recipe(recipe: RecipeInput, user: CurrentUser, conn: Connection
             recipe.minutes,
             recipe.steps,
             recipe.notes,
+            _stretch_json(recipe),
         )
         await _replace_ingredients(conn, recipe_id, recipe.ingredients)
     return Recipe(id=recipe_id, **recipe.model_dump())
@@ -131,7 +142,7 @@ async def update_recipe(
         updated = await conn.fetchval(
             """
             UPDATE recipes
-            SET name = $3, meal_types = $4, minutes = $5, steps = $6, notes = $7
+            SET name = $3, meal_types = $4, minutes = $5, steps = $6, notes = $7, stretch = $8
             WHERE id = $1 AND user_id = $2 AND archived_at IS NULL
             RETURNING id
             """,
@@ -142,6 +153,7 @@ async def update_recipe(
             recipe.minutes,
             recipe.steps,
             recipe.notes,
+            _stretch_json(recipe),
         )
         if updated is None:
             raise not_found("Recipe")
@@ -183,6 +195,7 @@ class MealInput(BaseModel):
     #: A recipe of the user's, or free text in `title` ("Fuera", "Sobras"). At least one.
     recipe_id: int | None = None
     title: str = Field(default="", max_length=160)
+    #: Servings of the recipe. For one person, the profile's `portion_factor`.
     servings: float = Field(default=1, gt=0, le=50)
     note: str = Field(default="", max_length=1000)
     #: Already cooked: it adds nothing to the shopping list.

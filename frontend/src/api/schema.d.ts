@@ -170,6 +170,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/profile/portion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Portion
+         * @description How big a serving the profile suggests, and with what. Never saves it.
+         */
+        get: operations["get_portion_api_profile_portion_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/today": {
         parameters: {
             query?: never;
@@ -2945,6 +2965,39 @@ export interface components {
             /** End Month */
             end_month?: string | null;
         };
+        /**
+         * PortionSuggestion
+         * @description What the profile suggests a serving should be, next to the factor the person saved.
+         *
+         *     Guidance, not medical advice: the energy at rest by the Mifflin-St Jeor equation, times the
+         *     activity level, against the 2,000 kcal a day a recipe's serving is taken to be for
+         *     (`portions.py` explains it). Reading it changes nothing.
+         */
+        PortionSuggestion: {
+            /** Portion Factor */
+            portion_factor: number;
+            /** Suggested */
+            suggested: number | null;
+            /** Missing */
+            missing: ("weight" | "height" | "birth_year" | "sex" | "activity_level")[];
+            /** Under 18 */
+            under_18: boolean;
+            /** Weight Kg */
+            weight_kg: number | null;
+            /** Weight Day */
+            weight_day: string | null;
+            /** Age */
+            age: number | null;
+            /** Resting Kcal */
+            resting_kcal: number | null;
+            /** Daily Kcal */
+            daily_kcal: number | null;
+            /**
+             * Reference Kcal
+             * @default 2000
+             */
+            reference_kcal: number;
+        };
         /** Profile */
         Profile: {
             /**
@@ -2963,6 +3016,17 @@ export interface components {
             height_cm: number | null;
             /** Target Weight Kg */
             target_weight_kg: number | null;
+            /** Birth Year */
+            birth_year: number | null;
+            /** Sex */
+            sex: ("female" | "male") | null;
+            /** Activity Level */
+            activity_level: ("sedentary" | "light" | "moderate" | "active" | "very_active") | null;
+            /**
+             * Portion Factor
+             * @default 1
+             */
+            portion_factor: number;
             /**
              * Assistant Notes
              * @default
@@ -2995,6 +3059,17 @@ export interface components {
             height_cm?: number | null;
             /** Target Weight Kg */
             target_weight_kg?: number | null;
+            /** Birth Year */
+            birth_year?: number | null;
+            /** Sex */
+            sex?: ("female" | "male") | null;
+            /** Activity Level */
+            activity_level?: ("sedentary" | "light" | "moderate" | "active" | "very_active") | null;
+            /**
+             * Portion Factor
+             * @default 1
+             */
+            portion_factor: number;
             /**
              * Assistant Notes
              * @default
@@ -3027,6 +3102,8 @@ export interface components {
             notes: string;
             /** Ingredients */
             ingredients?: components["schemas"]["Ingredient"][];
+            /** Stretch */
+            stretch?: components["schemas"]["Ingredient"][];
             /** Id */
             id: number;
         };
@@ -3050,6 +3127,8 @@ export interface components {
             notes: string;
             /** Ingredients */
             ingredients?: components["schemas"]["Ingredient"][];
+            /** Stretch */
+            stretch?: components["schemas"]["Ingredient"][];
         };
         /** @enum {string} */
         Repeat: "weekly" | "monthly" | "yearly";
@@ -4052,6 +4131,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_portion_api_profile_portion_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortionSuggestion"];
                 };
             };
         };
