@@ -1,7 +1,9 @@
 """Fixtures shared by the tests."""
 
+import json
 import os
 from collections.abc import AsyncIterator, Iterator
+from typing import Any
 from urllib.parse import unquote, urlsplit
 
 import asyncpg
@@ -75,12 +77,66 @@ def app_settings(db_url: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]
 class Api:
     """Two people on the same instance: `ada` is the one the tests act as, `bob` checks isolation.
 
-    Both clients send an API key, as a script or a coding agent would.
+    Both clients send an API key, as a script or a coding agent would; `anonymous` sends none.
     """
 
-    def __init__(self, ada: httpx.AsyncClient, bob: httpx.AsyncClient) -> None:
+    def __init__(
+        self, ada: httpx.AsyncClient, bob: httpx.AsyncClient, anonymous: httpx.AsyncClient
+    ) -> None:
         self.ada = ada
         self.bob = bob
+        self.anonymous = anonymous
+
+
+#: What an MCP client sends with every request after `initialize` (Streamable HTTP transport).
+MCP_HEADERS = {
+    "Accept": "application/json, text/event-stream",
+    "MCP-Protocol-Version": "2025-11-25",
+}
+
+
+async def mcp_request(
+    client: httpx.AsyncClient, method: str, params: dict[str, Any] | None = None
+) -> httpx.Response:
+    """One JSON-RPC request to the MCP server, as an MCP client sends it."""
+    message: dict[str, Any] = {"jsonrpc": "2.0", "id": 1, "method": method}
+    if params is not None:
+        message["params"] = params
+    return await client.post("/api/mcp", json=message, headers=MCP_HEADERS)
+
+
+async def call_tool(
+    client: httpx.AsyncClient, name: str, arguments: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Call a tool through the MCP protocol and return its result (`content`, `isError`…)."""
+    response = await mcp_request(client, "tools/call", {"name": name, "arguments": arguments or {}})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body.get("id") == 1, body
+    assert "error" not in body, body
+    return body["result"]
+
+
+async def use_tool(
+    client: httpx.AsyncClient, name: str, arguments: dict[str, Any] | None = None
+) -> Any:
+    """What a tool that worked returns: its structured content, also sent as JSON text."""
+    result = await call_tool(client, name, arguments)
+    assert result["isError"] is False, result
+    (text,) = result["content"]
+    assert text["type"] == "text"
+    assert json.loads(text["text"]) == result["structuredContent"]
+    return result["structuredContent"]
+
+
+async def tool_error(
+    client: httpx.AsyncClient, name: str, arguments: dict[str, Any] | None = None
+) -> str:
+    """The message of a tool call that failed: the tool ran, and said why it did nothing."""
+    result = await call_tool(client, name, arguments)
+    assert result["isError"] is True, result
+    (text,) = result["content"]
+    return text["text"]
 
 
 @pytest.fixture
@@ -98,13 +154,17 @@ async def api(app_settings: None, db_url: str) -> AsyncIterator[Api]:
     app = create_app()
     transport = httpx.ASGITransport(app=app)
 
-    def client(key: str) -> httpx.AsyncClient:
-        return httpx.AsyncClient(
-            transport=transport, base_url="https://test", headers={"Authorization": f"Bearer {key}"}
-        )
+    def client(key: str | None) -> httpx.AsyncClient:
+        headers = {} if key is None else {"Authorization": f"Bearer {key}"}
+        return httpx.AsyncClient(transport=transport, base_url="https://test", headers=headers)
 
-    async with LifespanManager(app), client(keys[0]) as ada, client(keys[1]) as bob:
-        yield Api(ada, bob)
+    async with (
+        LifespanManager(app),
+        client(keys[0]) as ada,
+        client(keys[1]) as bob,
+        client(None) as anonymous,
+    ):
+        yield Api(ada, bob, anonymous)
 
 
 @pytest.fixture(autouse=True)

@@ -59,8 +59,8 @@ row in the database belongs to a user, and the code only knows how to store and 
   loads it into another account or installation. The format is the `Backup` model in
   `backend/src/enver/api/backup.py`.
 - **Programs act as you, with a key you can revoke.** A script or a coding agent (Claude Code,
-  Codex…) reads and writes through the same API as the visor, with an API key: see
-  [docs/agents-api.md](docs/agents-api.md).
+  Codex…) reads and writes through the same API as the visor, with an API key, or through its
+  MCP server as named tools: see [docs/agents-api.md](docs/agents-api.md).
 
 [docs/design.md](docs/design.md) explains the decisions behind the app.
 

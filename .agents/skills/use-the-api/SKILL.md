@@ -7,6 +7,8 @@ description: >-
 # Use Enver's API for someone
 
 `docs/agents-api.md` has the contract and examples; read it once. This is the procedure.
+If Enver's MCP tools are connected (`get_day`, `add_expense`…), `use-the-mcp-tools` uses them
+instead.
 
 1. **Where and as whom.** You need the installation's address and an API key of the person
    (`ENVER_URL` and `ENVER_API_KEY` in the environment; locally, `http://127.0.0.1:8000` and a key

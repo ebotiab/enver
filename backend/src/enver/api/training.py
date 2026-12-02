@@ -176,12 +176,16 @@ class WorkoutSet(BaseModel):
     )
 
 
+#: Done as planned, adapted (done differently, e.g. lighter) or skipped.
+WorkoutStatus = Literal["done", "adapted", "skipped"]
+
+
 class WorkoutInput(BaseModel):
     #: The routine it followed, if any. Each routine is logged on its own.
     routine_id: int | None = None
     day: dt.date
     title: str = Field(min_length=1, max_length=120)
-    status: Literal["done", "adapted", "skipped"] = "done"
+    status: WorkoutStatus = "done"
     minutes: int | None = Field(default=None, ge=0, le=1440)
     #: Perceived effort, 1 (very easy) to 10 (maximal).
     effort: int | None = Field(default=None, ge=1, le=10)

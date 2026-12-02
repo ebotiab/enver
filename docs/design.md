@@ -161,10 +161,17 @@ PostgreSQL, one `make check` that the CI also runs. On top of the template:
   change, send back. No partial updates to reason about.
 - The visor refetches what is on screen after every change instead of tracking dependencies
   between areas: the data is small and the areas feed each other.
+- Agents also reach the areas as MCP tools (`api/mcp.py`, `POST /api/mcp`), with the same API
+  key and only with it. Each tool calls the route it mirrors, so the rules and the isolation
+  between users are the API's; the tools read and add (and correct what a day holds once, a
+  meal or a weight), and none deletes or touches backups, keys or the profile. The protocol is
+  the part a server of tools needs, each request answered as JSON without sessions, as
+  serverless functions want. *Considered:* the official MCP SDK: a dependency with its own
+  session manager and transports, for features (streams, resources, prompts) the tools do not
+  use.
 
 ## Roadmap
 
 The issues of the repository are the roadmap. The larger ones: importing bank movements from CSV,
 a guided workout with timers, an assistant that turns a
-sentence into changes, an MCP server for agents, offline use as an installed app, and languages
-other than Spanish.
+sentence into changes, offline use as an installed app, and languages other than Spanish.
