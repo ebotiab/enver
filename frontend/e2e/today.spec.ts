@@ -134,7 +134,8 @@ test('ticks a task and a habit', async ({ page }) => {
   await page.getByRole('checkbox', { name: 'Pedir cita con el dentista' }).check()
   await expect(page.getByText('4 días seguidos')).toBeVisible()
   await page.getByRole('checkbox', { name: 'Leer 20 minutos' }).check()
-  await expect.poll(() => api.sent('PUT /api/tasks/7')).toEqual([{ ...task, done: true }])
+  await expect.poll(() => api.sent('PUT /api/tasks/7/done')).toEqual([{ done: true }])
+  expect(api.sent('PUT /api/tasks/7')).toEqual([])
   await expect.poll(() => api.sent(`PUT /api/habits/5/checks/${TODAY}`)).toHaveLength(1)
 })
 

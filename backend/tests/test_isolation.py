@@ -425,6 +425,16 @@ async def test_another_user_cannot_see_or_restore_a_backup(api: Api, db_url: str
     assert (await api.ada.get("/api/backups")).json()["backups"] == [copy]
 
 
+async def test_another_user_cannot_mark_a_task_done(api: Api) -> None:
+    body = {"title": "De Ada", "due_on": DAY, "repeat": "weekly"}
+    task = (await api.ada.post("/api/tasks", json=body)).json()
+    refused = await api.bob.put(f"/api/tasks/{task['id']}/done", json={"done": True})
+    assert refused.status_code == 404
+    # Still open, and its next was brought to nobody.
+    assert [t["done"] for t in (await api.ada.get("/api/tasks?state=all")).json()] == [False]
+    assert (await api.bob.get("/api/tasks?state=all")).json() == []
+
+
 async def test_imported_movements_belong_only_to_who_imports_them(api: Api) -> None:
     csv = "Fecha;Concepto;Importe\n30/11/2026;Importada;-1,00\n"
     preview = await api.ada.post("/api/transactions/import/preview", json={"text": csv})

@@ -659,6 +659,69 @@
         }
       }
     },
+    "/api/tasks/{task_id}/done": {
+      "put": {
+        "tags": [
+          "agenda"
+        ],
+        "summary": "Mark Task",
+        "description": "Mark a task done or open again, and nothing else of it.\n\nFor a tick, which may arrive late or twice without harm (a retry after a lost answer,\nanother device): unlike replacing the task, it cannot undo an edit made meanwhile, and one\nthat changes nothing does nothing. It keeps the first completion time, and a repeating task\nbrings its next when it becomes done and takes it back when it is opened again (see\n`repeat`), never because the same tick came again.",
+        "operationId": "mark_task_api_tasks__task_id__done_put",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskDone"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/events": {
       "get": {
         "tags": [
@@ -11054,6 +11117,19 @@
           "repeat"
         ],
         "title": "Task"
+      },
+      "TaskDone": {
+        "properties": {
+          "done": {
+            "type": "boolean",
+            "title": "Done"
+          }
+        },
+        "type": "object",
+        "required": [
+          "done"
+        ],
+        "title": "TaskDone"
       },
       "TaskInput": {
         "properties": {
