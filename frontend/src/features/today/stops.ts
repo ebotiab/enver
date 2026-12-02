@@ -86,7 +86,23 @@ export function dayStops(
   )
 }
 
-/** How many stops are already behind at `now` (`HH:MM`). All-day events never are. */
+/** Whether a stop has ended at `now` (`HH:MM`). An all-day event never has. */
+function isOver(stop: Stop, now: string): boolean {
+  return stop.time !== null && (stop.until ?? stop.time) < now
+}
+
+/**
+ * Where "now" goes on the line at `now` (`HH:MM`): after the run of stops from the start that
+ * have ended, or 0 when none has. A stop still going holds it back, even if a later one (a meal
+ * inside a long appointment) is over; an all-day event, at the start, neither holds it back nor
+ * counts as over.
+ */
 export function stopsBehind(stops: Stop[], now: string): number {
-  return stops.filter((stop) => stop.time !== null && (stop.until ?? stop.time) < now).length
+  let behind = 0
+  for (const [index, stop] of stops.entries()) {
+    if (stop.time === null) continue
+    if (!isOver(stop, now)) break
+    behind = index + 1
+  }
+  return behind
 }

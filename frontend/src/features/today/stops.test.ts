@@ -71,12 +71,30 @@ describe('the day line', () => {
     expect(stop).toMatchObject({ title: 'Lentejas', detail: '2 raciones, ya preparado' })
   })
 
-  it('counts a stop as behind once it has ended', () => {
+  it('puts now after the stops that have ended, counting places on the line', () => {
     expect(stopsBehind(stops, '07:00')).toBe(0)
-    expect(stopsBehind(stops, '14:30')).toBe(3)
+    // The birthday is all day: it sits before now without being over, so now goes after lunch.
+    expect(stopsBehind(stops, '14:30')).toBe(4)
     // The physio session started at 18:30 and ends at 19:15: at 19:00 it is still going.
-    expect(stopsBehind(stops, '19:00')).toBe(3)
-    expect(stopsBehind(stops, '23:00')).toBe(5)
+    expect(stopsBehind(stops, '19:00')).toBe(4)
+    expect(stopsBehind(stops, '23:00')).toBe(6)
+  })
+
+  it('keeps now before an appointment still going, even if a meal inside it is over', () => {
+    const line = dayStops(
+      [event(1, 'Cita', '14:00:00', '16:00:00')],
+      [meal(1, 'lunch', 'Lentejas')],
+    )
+    expect(line.map((stop) => stop.title)).toEqual(['Cita', 'Lentejas'])
+    expect(stopsBehind(line, '15:00')).toBe(0)
+    expect(stopsBehind(line, '16:30')).toBe(2)
+  })
+
+  it('lets an all-day event stay before now without holding it back', () => {
+    const line = dayStops([event(1, 'Vacaciones', null)], [meal(1, 'breakfast', 'Avena')])
+    expect(line.map((stop) => stop.title)).toEqual(['Vacaciones', 'Avena'])
+    expect(stopsBehind(line, '07:00')).toBe(0)
+    expect(stopsBehind(line, '10:00')).toBe(2)
   })
 })
 
