@@ -48,7 +48,8 @@ class ProfileInput(BaseModel):
     #: How much of a recipe's serving the person eats: planning a meal for one starts with this
     #: many servings. Only the person changes it (a `PUT` replaces it: send back what `GET` gave);
     #: the suggestion never does.
-    portion_factor: float = Field(default=1, ge=0.25, le=3)
+    #: One decimal at most, as a meal's servings keep.
+    portion_factor: float = Field(default=1, ge=0.2, le=3)
     #: What an assistant should know before writing down or planning something for the person
     #: (how they eat, how they train, what not to assume). Agents read it from `GET /api/profile`.
     assistant_notes: str = Field(default="", max_length=8000)
@@ -67,6 +68,13 @@ class ProfileInput(BaseModel):
                 ZoneInfo(value)
             except ZoneInfoNotFoundError, ValueError:
                 raise ValueError("Unknown time zone.") from None
+        return value
+
+    @field_validator("portion_factor")
+    @classmethod
+    def _one_decimal(cls, value: float) -> float:
+        if round(value, 1) != value:
+            raise ValueError("A serving factor has one decimal at most.")
         return value
 
     @field_validator("birth_year")

@@ -11,8 +11,8 @@ import { LoadError, Loading, Panel, Section } from '../../ui/Page'
 import { toast } from '../../ui/toast'
 import { missingText, servingsText, suggestionSteps } from './portion'
 
-// The API's limits for the factor.
-const MIN = 0.25
+// The API's limits for the factor: one decimal at most, as a meal's servings keep.
+const MIN = 0.2
 const MAX = 3
 
 export function Portion({ profile }: { profile: Profile }) {
@@ -58,7 +58,12 @@ function PortionForm({ factor, busy, onSave }: FormProps) {
   function submit(event: FormEvent) {
     event.preventDefault()
     const amount = parseNumber(value)
-    if (amount === null || amount < MIN || amount > MAX) {
+    if (
+      amount === null ||
+      amount < MIN ||
+      amount > MAX ||
+      Math.round(amount * 10) !== amount * 10
+    ) {
       setInvalid(true)
       return
     }
@@ -87,7 +92,7 @@ function PortionForm({ factor, busy, onSave }: FormProps) {
       </div>
       {invalid && (
         <p role="alert" className="text-sm text-danger">
-          Escribe un número entre 0,25 y 3, como 1 o 1,2.
+          Escribe un número entre 0,2 y 3 con un decimal como mucho, como 1 o 1,2.
         </p>
       )}
       <p className="text-sm text-ink-soft">

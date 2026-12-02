@@ -9896,7 +9896,7 @@
           "portion_factor": {
             "type": "number",
             "maximum": 3.0,
-            "minimum": 0.25,
+            "minimum": 0.2,
             "title": "Portion Factor",
             "default": 1
           },
@@ -10037,7 +10037,7 @@
           "portion_factor": {
             "type": "number",
             "maximum": 3.0,
-            "minimum": 0.25,
+            "minimum": 0.2,
             "title": "Portion Factor",
             "default": 1
           },

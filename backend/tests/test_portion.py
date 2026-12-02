@@ -52,7 +52,10 @@ async def test_sizing_data_out_of_range_is_refused(api: Api) -> None:
         {"birth_year": THIS_YEAR + 1},
         {"birth_year": 1899},
         {"portion_factor": 0},
+        {"portion_factor": 0.1},
         {"portion_factor": 3.5},
+        # A meal keeps one decimal of servings: so does the factor it starts with.
+        {"portion_factor": 1.25},
     ):
         refused = await api.ada.put("/api/profile", json={**profile, **change})
         assert refused.status_code == 422, change
@@ -124,6 +127,10 @@ async def test_a_recipe_keeps_how_to_stretch_it(api: Api) -> None:
     )
     assert changed.json()["stretch"] == STRETCH[:1]
     assert (await api.ada.get("/api/recipes")).json()[0]["stretch"] == STRETCH[:1]
+    # A blank name is refused, as for an ingredient, rather than stored and breaking the list.
+    for field in ("stretch", "ingredients"):
+        blank = await api.ada.post("/api/recipes", json={"name": "Mal", field: [{"name": "   "}]})
+        assert blank.status_code == 422, field
     # A recipe written without it has nothing to stretch with.
     plain = await api.ada.post("/api/recipes", json={"name": "Tortilla"})
     assert plain.json()["stretch"] == []
@@ -178,6 +185,23 @@ async def test_an_older_backup_without_them_still_loads(api: Api) -> None:
     assert (await api.bob.post("/api/import", json=exported)).status_code == 200
     assert (await api.bob.get("/api/profile")).json()["portion_factor"] == 1
     assert (await api.bob.get("/api/recipes")).json()[0]["stretch"] == []
+
+
+async def test_a_backup_without_them_keeps_the_serving_already_saved(api: Api) -> None:
+    """The factor only changes when the person sets it: not when an older copy is loaded."""
+    await api.bob.put("/api/profile", json={"display_name": "Bob"})
+    exported = (await api.bob.get("/api/export")).json()
+    for key in ("birth_year", "sex", "activity_level", "portion_factor"):
+        del exported["profile"][key]
+    await _profile(api, **SIZING, portion_factor=1.2)
+    assert (await api.ada.post("/api/import", json=exported)).status_code == 200
+    profile = (await api.ada.get("/api/profile")).json()
+    assert profile["display_name"] == "Bob"
+    assert profile["portion_factor"] == 1.2
+    # What the copy does carry (the height, here empty) is loaded as always.
+    new = ("birth_year", "sex", "activity_level")
+    assert {key: profile[key] for key in new} == {key: SIZING[key] for key in new}
+    assert profile["height_cm"] is None
 
 
 async def test_the_migration_of_this_issue_keeps_the_rows_that_were_there(

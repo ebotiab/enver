@@ -415,13 +415,17 @@ test('saves a serving by hand, refusing one out of range', async ({ page }) => {
   const section = portionSection(page)
   await section.getByLabel('Raciones por comida').fill('5')
   await section.getByRole('button', { name: 'Guardar ración' }).click()
-  await expect(section.getByRole('alert')).toContainText('entre 0,25 y 3')
-  expect(api.sent('PUT /api/profile')).toEqual([])
-
+  await expect(section.getByRole('alert')).toContainText('entre 0,2 y 3')
+  // A meal keeps one decimal of servings, so the factor too.
   await section.getByLabel('Raciones por comida').fill('1,15')
   await section.getByRole('button', { name: 'Guardar ración' }).click()
+  await expect(section.getByRole('alert')).toContainText('con un decimal como mucho')
+  expect(api.sent('PUT /api/profile')).toEqual([])
+
+  await section.getByLabel('Raciones por comida').fill('1,1')
+  await section.getByRole('button', { name: 'Guardar ración' }).click()
   await expect(page.getByText('Ración guardada.')).toBeVisible()
-  expect(api.sent('PUT /api/profile')).toEqual([expect.objectContaining({ portion_factor: 1.15 })])
+  expect(api.sent('PUT /api/profile')).toEqual([expect.objectContaining({ portion_factor: 1.1 })])
 })
 
 test('the profile under 18 gets no suggestion', async ({ page }) => {

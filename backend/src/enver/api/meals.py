@@ -6,7 +6,7 @@ from typing import Annotated, Literal, Self
 
 import asyncpg
 from fastapi import APIRouter, HTTPException, Query, status
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from ..auth.deps import CurrentUser
 from ..pantry import Use, UseStatus, pantry_use, restocked
@@ -33,7 +33,8 @@ Slot = Literal["breakfast", "lunch", "dinner", "snack"]
 
 
 class Ingredient(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
+    #: Trimmed before it is checked: a blank name is refused, never stored.
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     #: Amount for one serving; omit for "to taste".
     quantity: float | None = Field(default=None, gt=0, le=100_000)
     unit: str = Field(default="", max_length=20)
@@ -54,8 +55,7 @@ class RecipeInput(BaseModel):
 
 def _stretch_json(recipe: RecipeInput) -> list[dict[str, object]]:
     return [
-        {"name": i.name.strip(), "quantity": i.quantity, "unit": i.unit.strip()}
-        for i in recipe.stretch
+        {"name": i.name, "quantity": i.quantity, "unit": i.unit.strip()} for i in recipe.stretch
     ]
 
 

@@ -583,6 +583,18 @@ async def import_user(
             await wipe_user_data(conn, user_id)
         if backup.profile is not None:
             p = backup.profile
+            # A copy from before these existed leaves them out: keep what the person saved, so
+            # that loading it never changes their serving behind their back.
+            sizing = await conn.fetchrow(
+                "SELECT birth_year, sex, activity_level, portion_factor FROM profiles"
+                " WHERE user_id = $1",
+                user_id,
+            )
+            assert sizing is not None  # noqa: S101 - ensure_profile created it
+            kept = {
+                name: getattr(p, name) if name in p.model_fields_set else sizing[name]
+                for name in ("birth_year", "sex", "activity_level", "portion_factor")
+            }
             await conn.execute(
                 """
                 UPDATE profiles
@@ -601,10 +613,10 @@ async def import_user(
                 p.assistant_notes,
                 p.shared_expenses,
                 p.day_routine.model_dump(mode="json"),
-                p.birth_year,
-                p.sex,
-                p.activity_level,
-                p.portion_factor,
+                kept["birth_year"],
+                kept["sex"],
+                kept["activity_level"],
+                kept["portion_factor"],
             )
         # One by one: a task that follows another needs that one's new id.
         task_ids: list[int] = []
