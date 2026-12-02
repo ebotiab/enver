@@ -31,7 +31,7 @@ export function FixedExpenses({ categories }: { categories: readonly Category[] 
       </p>
       {expenses.isPending ? (
         <Loading />
-      ) : expenses.isError ? (
+      ) : expenses.isLoadingError ? (
         <LoadError retry={() => void expenses.refetch()} />
       ) : expenses.data.length === 0 ? (
         <Empty action={addButton}>Todavía no tienes gastos fijos ni suscripciones.</Empty>

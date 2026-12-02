@@ -19,7 +19,7 @@ export function LogView() {
   const [editing, setEditing] = useState<Workout | 'new' | null>(null)
 
   if (workouts.isPending) return <Loading />
-  if (workouts.isError) return <LoadError retry={() => void workouts.refetch()} />
+  if (workouts.isLoadingError) return <LoadError retry={() => void workouts.refetch()} />
   const add = (
     <Button onClick={() => setEditing('new')}>
       <Plus className="size-5" aria-hidden />

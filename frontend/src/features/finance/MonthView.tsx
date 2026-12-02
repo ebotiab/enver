@@ -80,7 +80,7 @@ export function MonthView() {
 
       {summary.isPending || transactions.isPending || categories.isPending ? (
         <Loading />
-      ) : summary.isError || transactions.isError || categories.isError ? (
+      ) : summary.isLoadingError || transactions.isLoadingError || categories.isLoadingError ? (
         <LoadError
           retry={() => {
             void summary.refetch()

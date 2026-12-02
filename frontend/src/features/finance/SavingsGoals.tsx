@@ -29,7 +29,7 @@ export function SavingsGoals({ accounts }: { accounts: readonly Account[] }) {
     <Section title="Objetivos de ahorro">
       {goals.isPending ? (
         <Loading />
-      ) : goals.isError ? (
+      ) : goals.isLoadingError ? (
         <LoadError retry={() => void goals.refetch()} />
       ) : goals.data.length === 0 ? (
         <Empty action={addButton}>

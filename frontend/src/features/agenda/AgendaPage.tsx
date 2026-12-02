@@ -110,7 +110,7 @@ function Week({ day: selected, chosen, setDay }: AgendaDay) {
       <CalendarNotice />
       {events.isPending || tasks.isPending ? (
         <Loading />
-      ) : events.isError || tasks.isError ? (
+      ) : events.isLoadingError || tasks.isLoadingError ? (
         <LoadError retry={() => void events.refetch()} />
       ) : (
         <Panel className="divide-y divide-line">
@@ -250,7 +250,7 @@ function Tasks() {
   const [editing, setEditing] = useState<Task | null>(null)
 
   if (open.isPending) return <Loading />
-  if (open.isError) return <LoadError retry={() => void open.refetch()} />
+  if (open.isLoadingError) return <LoadError retry={() => void open.refetch()} />
   const groups = [
     { title: 'Atrasadas', tasks: open.data.filter((task) => task.due_on && task.due_on < date) },
     { title: 'Hoy', tasks: open.data.filter((task) => task.due_on === date) },

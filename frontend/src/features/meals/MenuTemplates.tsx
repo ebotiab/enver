@@ -23,7 +23,7 @@ export function MenuTemplates({ monday, meals, onDone }: Props) {
   const [applying, setApplying] = useState<MenuTemplate | null>(null)
 
   if (templates.isPending) return <Loading />
-  if (templates.isError) return <LoadError retry={() => void templates.refetch()} />
+  if (templates.isLoadingError) return <LoadError retry={() => void templates.refetch()} />
   if (applying) {
     return (
       <ApplyTemplate

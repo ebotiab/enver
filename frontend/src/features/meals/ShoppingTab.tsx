@@ -36,7 +36,7 @@ export function ShoppingTab({ week, onOpenMenu }: Props) {
       <WeekNav week={week} />
       {list.isPending ? (
         <Loading />
-      ) : list.isError ? (
+      ) : list.isLoadingError ? (
         <LoadError retry={() => void list.refetch()} />
       ) : (
         <List list={list.data} week={week.monday} onOpenMenu={onOpenMenu} />

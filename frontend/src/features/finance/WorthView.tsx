@@ -29,7 +29,7 @@ export function WorthView() {
   const [openId, setOpenId] = useState<number | null>(null)
 
   if (summary.isPending || accounts.isPending) return <Loading />
-  if (summary.isError || accounts.isError) {
+  if (summary.isLoadingError || accounts.isLoadingError) {
     return (
       <LoadError
         retry={() => {

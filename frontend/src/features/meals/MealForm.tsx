@@ -40,7 +40,7 @@ export function MealForm({ day, slot, meal, onShowRecipe, onPrepared, onDone }: 
   const path = { day, slot }
 
   if (recipes.isPending) return <Loading />
-  if (recipes.isError) return <LoadError retry={() => void recipes.refetch()} />
+  if (recipes.isLoadingError) return <LoadError retry={() => void recipes.refetch()} />
   const { suited, others } = recipesForSlot(recipes.data, slot)
 
   function submit(event: FormEvent) {

@@ -17,7 +17,7 @@ export function AutomaticBackups() {
   const [restoring, setRestoring] = useState<StoredBackup | null>(null)
 
   if (backups.isPending) return <Loading />
-  if (backups.isError) return <LoadError retry={() => void backups.refetch()} />
+  if (backups.isLoadingError) return <LoadError retry={() => void backups.refetch()} />
   const { enabled, keep, backups: copies } = backups.data
   const when = (copy: StoredBackup) => formatMoment(copy.created_at, timeZone)
   const [last] = copies

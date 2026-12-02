@@ -15,7 +15,7 @@ export function RecipesTab() {
   const [editing, setEditing] = useState<Recipe | 'new' | null>(null)
 
   if (recipes.isPending) return <Loading />
-  if (recipes.isError) return <LoadError retry={() => void recipes.refetch()} />
+  if (recipes.isLoadingError) return <LoadError retry={() => void recipes.refetch()} />
   const found = recipes.data.filter((recipe) => matchesSearch(recipe.name, search))
 
   return (

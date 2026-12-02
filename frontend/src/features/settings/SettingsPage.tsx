@@ -25,7 +25,7 @@ export function SettingsPage() {
       <Section title="Tu perfil">
         {profile.isPending ? (
           <Loading />
-        ) : profile.isError ? (
+        ) : profile.isLoadingError ? (
           <LoadError retry={() => void profile.refetch()} />
         ) : (
           <ProfileForm profile={profile.data} />

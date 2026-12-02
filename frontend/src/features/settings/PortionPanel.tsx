@@ -39,7 +39,7 @@ export function Portion({ profile }: { profile: Profile }) {
         />
         {portion.isPending ? (
           <Loading />
-        ) : portion.isError ? (
+        ) : portion.isLoadingError ? (
           <LoadError retry={() => void portion.refetch()} />
         ) : (
           <Suggestion portion={portion.data} busy={save.isPending} onUse={saveFactor} />

@@ -34,7 +34,7 @@ export function HabitsView() {
   const [editing, setEditing] = useState<Habit | 'new' | null>(null)
 
   if (habits.isPending) return <Loading />
-  if (habits.isError) return <LoadError retry={() => void habits.refetch()} />
+  if (habits.isLoadingError) return <LoadError retry={() => void habits.refetch()} />
 
   const list = habits.data
   // Until the ticks arrive, no grid: drawing it empty would show every due day as missed.
@@ -97,7 +97,7 @@ export function HabitsView() {
               </div>
             ))}
           </Panel>
-          {checks.isError ? (
+          {checks.isLoadingError ? (
             <div className="mt-3">
               <LoadError retry={() => void checks.refetch()} />
             </div>

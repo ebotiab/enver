@@ -709,11 +709,15 @@ test('shows the same week in the menu and in the shopping list', async ({ page }
   await expect(page.getByRole('heading', { name: 'Semana del 7 dic al 13 dic' })).toBeVisible()
   await expect.poll(() => requested).toContain('/api/meals?start=2026-12-07&end=2026-12-13')
 
+  // The app asks for this week's list once on entering, to have it without a connection
+  // (src/offline/warmup.ts). What matters here is what the tab asks for when it opens.
+  await expect.poll(() => requested).toContain(`/api/shopping/${TODAY}`)
+  const before = requested.length
   await page.getByRole('tab', { name: 'Compra' }).click()
   await expect(page.getByRole('heading', { name: 'Semana del 7 dic al 13 dic' })).toBeVisible()
   await expect(page).toHaveURL(/semana=2026-12-07/)
-  await expect.poll(() => requested).toContain('/api/shopping/2026-12-07')
-  expect(requested).not.toContain(`/api/shopping/${TODAY}`)
+  await expect.poll(() => requested.slice(before)).toContain('/api/shopping/2026-12-07')
+  expect(requested.slice(before)).not.toContain(`/api/shopping/${TODAY}`)
 
   await page.getByRole('button', { name: 'Esta semana' }).click()
   await expect(page.getByRole('heading', { name: 'Semana del 30 nov al 6 dic' })).toBeVisible()

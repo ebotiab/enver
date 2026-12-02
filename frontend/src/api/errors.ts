@@ -24,3 +24,11 @@ export function statusOf(error: unknown): number | null {
   if (typeof error !== 'object' || error === null || !('status' in error)) return null
   return typeof error.status === 'number' ? error.status : null
 }
+
+/**
+ * Whether a request failed without an answer (no connection), as opposed to an answer that
+ * refused it: the first is thrown by the browser, the second is the body of a response.
+ */
+export function unanswered(error: unknown): boolean {
+  return error instanceof Error
+}

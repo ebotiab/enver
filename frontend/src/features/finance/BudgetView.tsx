@@ -21,7 +21,7 @@ export function BudgetView() {
   const [editing, setEditing] = useState<Category | 'new' | null>(null)
 
   if (categories.isPending) return <Loading />
-  if (categories.isError) return <LoadError retry={() => void categories.refetch()} />
+  if (categories.isLoadingError) return <LoadError retry={() => void categories.refetch()} />
   const inUse = categories.data.filter((category) => !category.archived)
   const archived = categories.data.filter((category) => category.archived)
   const addButton = (
