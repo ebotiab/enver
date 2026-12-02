@@ -24,7 +24,8 @@ On a wide screen the areas move to a side rail and the day sits next to the list
 **Añadir**, in the bar on a phone and in the rail on a wide screen, writes down a task, an
 appointment, an expense, a workout or a weight from anywhere. Where the installation has an
 assistant (README, "Deploy"), it starts with a field, "Dime qué apunto": a sentence such as
-"12 euros en la frutería" is enough, and the answer lists what was written down.
+"12 euros en la frutería" is enough, typed or said into the microphone next to it, and the
+answer lists what was written down.
 
 ## Agenda
 

@@ -34,7 +34,7 @@
           "assistant"
         ],
         "summary": "Get Status",
-        "description": "Whether the assistant is there to be used, so that a client shows it or not.",
+        "description": "Whether the assistant is there to be used, and whether it listens, so that a client\nshows it, and its microphone, or not.",
         "operationId": "get_status_api_assistant_get",
         "responses": {
           "200": {
@@ -62,7 +62,7 @@
           "assistant"
         ],
         "summary": "Tell",
-        "description": "Write down what a sentence says, as the signed-in person, and answer what was saved.\n\nWhen the sentence lacks something, nothing is invented: `reply` is a question and\n`conversation` an id to send with the person's answer. 409 when that id is no longer\nwaiting (answered, expired, or not the caller's).",
+        "description": "Write down what a sentence says, typed or said, as the signed-in person, and answer what\nwas saved. A recording is transcribed first (`heard`) and kept nowhere.\n\nWhen the sentence lacks something, nothing is invented: `reply` is a question and\n`conversation` an id to send with the person's answer. 409 when that id is no longer\nwaiting (answered, expired, or not the caller's).",
         "operationId": "tell_api_assistant_post",
         "requestBody": {
           "content": {
@@ -6756,6 +6756,17 @@
               }
             ],
             "title": "Conversation"
+          },
+          "heard": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heard"
           }
         },
         "type": "object",
@@ -6798,11 +6809,16 @@
           "enabled": {
             "type": "boolean",
             "title": "Enabled"
+          },
+          "voice": {
+            "type": "boolean",
+            "title": "Voice"
           }
         },
         "type": "object",
         "required": [
-          "enabled"
+          "enabled",
+          "voice"
         ],
         "title": "AssistantStatus"
       },
@@ -10499,6 +10515,28 @@
         ],
         "title": "RecipeInput"
       },
+      "Recording": {
+        "properties": {
+          "data": {
+            "type": "string",
+            "maxLength": 2000004,
+            "title": "Data",
+            "description": "The recording, in base64."
+          },
+          "media_type": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Media Type",
+            "description": "Its type, as the recorder names it: audio/mp4, audio/webm;codecs=opus…"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "media_type"
+        ],
+        "title": "Recording"
+      },
       "Repeat": {
         "type": "string",
         "enum": [
@@ -10803,11 +10841,29 @@
       "Sentence": {
         "properties": {
           "text": {
-            "type": "string",
-            "maxLength": 500,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Text",
             "description": "What to write down, as the person would say it."
+          },
+          "audio": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Recording"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The same, said: a recording of up to half a minute. It is transcribed, answered in `heard`, and kept nowhere."
           },
           "conversation": {
             "anyOf": [
@@ -10824,10 +10880,8 @@
           }
         },
         "type": "object",
-        "required": [
-          "text"
-        ],
-        "title": "Sentence"
+        "title": "Sentence",
+        "description": "What to write down: typed (`text`) or said (`audio`), one of the two."
       },
       "SetSummary": {
         "properties": {

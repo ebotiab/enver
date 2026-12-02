@@ -188,11 +188,15 @@ Git integration: run `vercel link` locally and add the repository secrets `DATAB
 
 **Agent.** The default model goes through the [Pydantic AI Gateway](https://pydantic.dev/ai-gateway):
 activate it in your Logfire organization, create a key with a spending limit, leave "Include
-messages" off in the Gateway's telemetry, and set `PYDANTIC_AI_GATEWAY_API_KEY` on the API's
-platform (or the variable of the provider in `ENVER_AI_MODEL`). Until then `/api/assistant` answers
+messages" off in the Gateway's telemetry, and set `PYDANTIC_AI_GATEWAY_API_KEY` and
+`PYDANTIC_AI_GATEWAY_BASE_URL` (the Gateway's root address for your region, from its Connect page)
+on the API's platform (or the variable of the provider in `ENVER_AI_MODEL`). A key alone does not
+pay for a model: choose in the Gateway's settings between its own inference and your provider's key. Until then `/api/assistant` answers
 503. What a person tells the assistant goes to that provider, and so does what its tools read to
-write it down (their day, the week's menu, their recipes and routines). Logfire traces keep only the metadata
-(model, tokens, tools, duration), never the text.
+write it down (their day, the week's menu, their recipes and routines). A sentence can also be said: the recording goes to
+the model `ENVER_ASSISTANT_VOICE_MODEL` names (one that reads audio, with the same key; empty turns
+the microphone off) and is kept nowhere. Logfire traces keep only the metadata
+(model, tokens, tools, duration), never the text or the recording.
 
 **GitHub.** Protect `main`: require pull requests and the checks `Backend` and `Frontend`, and
 allow auto-merge (Settings → General → "Allow auto-merge").

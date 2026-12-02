@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     #: through the Pydantic AI Gateway (`gateway/…`), whose key is PYDANTIC_AI_GATEWAY_API_KEY; a
     #: provider called directly reads its own variable. Without the key, /api/assistant answers 503.
     ai_model: str = "gateway/google-cloud:gemini-3.8-flash"
+    #: The model that transcribes what a person says to the assistant (agent/voice.py): one that
+    #: reads audio, named like `ai_model` and with the same key. Empty: the assistant has no
+    #: microphone, and only reads.
+    assistant_voice_model: str = "gateway/google-cloud:gemini-3.8-flash"
     #: Whether Logfire traces keep the text of questions and answers. Off: what a person tells
     #: the agent is personal, and only the metadata (model, tokens, tools, duration) is kept.
     agent_trace_content: bool = False

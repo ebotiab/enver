@@ -190,10 +190,37 @@ curl -sS -X POST https://your-enver.example/api/assistant \
   question and `conversation` an id. Send the person's answer with it
   (`{"text": "12 euros", "conversation": "…"}`) within a few minutes; an id that is no longer
   waiting answers 409, and the sentence is said again whole.
+- The sentence can be said instead: send `{"audio": {"data": "<base64>", "media_type":
+  "audio/mp4"}}` in place of `text`. The types are `audio/mp4` (also named `audio/m4a`),
+  `audio/webm`, `audio/wav`, `audio/mpeg` (`audio/mp3`), `audio/ogg` and `audio/aac`; the
+  recording is up to 1.5 MB, about half a minute, in standard base64 on one line
+  (`base64 -w0 nota.m4a`). The answer adds `heard`, what was understood; an empty `heard` means
+  there were no words, and nothing ran. The recording is transcribed by the model's provider
+  and kept nowhere by Enver. `GET /api/assistant` says whether it listens (`"voice": true`).
 - It only adds: to change or delete something, use the routes above.
 - The sentence goes to the model the installation uses, so it needs one configured (README,
   "Deploy"): `GET /api/assistant` says whether it is (`{"enabled": true}`), and without it the
   route answers 503. A person has a number of sentences an hour (429 beyond it).
+
+### From an iPhone, with a Shortcut
+
+The Shortcuts app can send a dictated sentence without opening Enver. Create a key for it alone
+("A key", above; name it `atajo`), so that it can be revoked on its own, and a shortcut with
+these actions:
+
+1. **Dictate Text** (language: Spanish). It is the phone's own dictation: no recording reaches
+   Enver or the model's provider, only the text.
+2. **Get Contents of URL**: `https://your-enver.example/api/assistant`, method POST, header
+   `Authorization` = `Bearer <the key>`, request body JSON with `text` = *Dictated Text*.
+3. **Get Dictionary Value** `reply` from the result, and **Show Result** (or **Speak Text**).
+   When there is no `reply`, something was refused: show `detail` instead (a key that is not
+   valid, too many sentences in an hour, an assistant without a model).
+
+To let it answer a question, add after step 2: **If** the dictionary's `conversation` has any
+value, **Ask for Input** with `reply` as the prompt, and repeat step 2 with `text` = the
+answer and `conversation` = that value. To see what was saved and not only what the assistant
+says, show `changes` too. The shortcut works from the lock screen, the Action button or
+"Oye Siri", with the name you give it.
 
 ## What an agent should keep in mind
 

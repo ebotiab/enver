@@ -53,9 +53,12 @@ export default defineConfig({
     timezoneId: 'Europe/Madrid',
     // Where Playwright cannot download its own browser (a cloud coding session),
     // ENVER_CHROME_PATH names a Chrome that is already installed (scripts/cloud-setup.sh).
-    launchOptions: process.env.ENVER_CHROME_PATH
-      ? { executablePath: process.env.ENVER_CHROME_PATH }
-      : {},
+    launchOptions: {
+      ...(process.env.ENVER_CHROME_PATH ? { executablePath: process.env.ENVER_CHROME_PATH } : {}),
+      // A microphone that needs neither a device nor a person to allow it: the browser records
+      // a made-up tone (e2e/assistant.spec.ts records with the browser's own recorder once).
+      args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+    },
   },
   webServer: [
     {

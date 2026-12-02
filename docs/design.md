@@ -171,8 +171,10 @@ a manual to be used.
 - **A sentence before a form.** Where the installation has an assistant, "Añadir" starts with
   one field, "Dime qué apunto": a sentence is enough, and the forms stay below for whoever
   prefers them. Under the field, the assistant's answer and, apart from its words, the list
-  of what was really saved; a question from it is answered in the same field. Without an
-  assistant the field is not there, and nothing else changes.
+  of what was really saved; a question from it is answered in the same field. A microphone
+  next to the field says the sentence instead: one tap to start, one to stop and send, half a
+  minute at most, and what was understood is shown. Without an assistant the field is not
+  there, and nothing else changes.
 - **The day is a line.** The home screen is not a dashboard of cards per area: it is the day in
   order, drawn as a transit line with a stop per appointment and meal and a marker for now.
 - **Colour means area.** Agenda, training, meals and money each have a colour, used only to say
@@ -227,9 +229,19 @@ PostgreSQL, one `make check` that the CI also runs. On top of the template:
     model says; and when a run fails after saving something, the answer still says so.
   - A run has a ceiling (requests, tool calls, tokens, an estimated cost, seconds) and a
     person a number of sentences an hour.
+  - A sentence can be said instead of typed. The recording is transcribed by a model that
+    reads audio, with no tools and none of the person's data, and the assistant works on the
+    text, which the answer shows ("He entendido…"). The recording is kept nowhere: not in
+    the database, not in the conversation that waits for an answer (text only, by
+    construction), not in a trace. It exists in one request and goes only to the model's
+    provider, to be transcribed. A recording without words runs nothing, and leaves a question waiting.
   - Logfire keeps a run's metadata (model, tokens, which tools, how long), never the
     sentence, what a tool received or answered, or the reply; a recording never, and the text
     only where a deployment asks for it (`ENVER_AGENT_TRACE_CONTENT`, for a local look).
+  *Considered:* one model that hears the recording and calls the tools: one request fewer,
+  but the sound would travel inside the conversation and have to be taken out before keeping
+  it. *Considered:* the browser's own speech recognition: it does not work in an app
+  installed on an iPhone's home screen, and sends the voice to the browser's maker.
   *Considered:* letting the model's tool calls wait for the person's approval (deferred
   tools): a sentence should be enough, and a question when something is missing is simpler
   to answer than a list of calls to approve. *Considered:* streaming the reply (AG-UI, the
@@ -239,5 +251,4 @@ PostgreSQL, one `make check` that the CI also runs. On top of the template:
 ## Roadmap
 
 The issues of the repository are the roadmap. The larger ones: importing bank movements from CSV,
-a guided workout with timers, a microphone to say the sentence the assistant writes down, and
-languages other than Spanish.
+a guided workout with timers and languages other than Spanish.
