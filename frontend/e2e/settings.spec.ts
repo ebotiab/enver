@@ -1,6 +1,6 @@
-import { expect, test, type Route } from '@playwright/test'
+import { expect, test, type Page, type Route } from '@playwright/test'
 
-import { mockApi, profile } from './api.ts'
+import { mockApi, noPortion, profile } from './api.ts'
 
 test('saves the profile, reading decimal commas', async ({ page }) => {
   const api = await mockApi(page)
@@ -16,6 +16,10 @@ test('saves the profile, reading decimal commas', async ({ page }) => {
       currency: 'EUR',
       height_cm: 170,
       target_weight_kg: 67.5,
+      birth_year: null,
+      sex: null,
+      activity_level: null,
+      portion_factor: 1,
       assistant_notes: '',
       shared_expenses: false,
       day_routine: profile.day_routine,
@@ -41,6 +45,10 @@ test('keeps notes for assistants in the profile', async ({ page }) => {
       currency: 'EUR',
       height_cm: 170,
       target_weight_kg: 68,
+      birth_year: null,
+      sex: null,
+      activity_level: null,
+      portion_factor: 1,
       assistant_notes: 'Cocino para dos. Sin gluten.',
       shared_expenses: false,
       day_routine: profile.day_routine,
@@ -312,4 +320,118 @@ test('deletes a calendar after asking', async ({ page }) => {
   await page.getByRole('button', { name: 'Sí, eliminar' }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
   expect(api.sent('DELETE /api/calendars/4')).toHaveLength(1)
+})
+
+const portionSection = (page: Page) =>
+  page.locator('section').filter({ has: page.getByRole('heading', { name: 'Tu ración' }) })
+
+test('saves the data that sizes a serving, next to the height and the last weight', async ({
+  page,
+}) => {
+  const api = await mockApi(page, {
+    'GET /api/profile/portion': { ...noPortion, weight_kg: 70.5, weight_day: '2026-11-20' },
+  })
+  await page.goto('/ajustes')
+  await expect(
+    page.getByText('Último peso: 70,5 kg, el 20 nov. Se apunta en Entreno.'),
+  ).toBeVisible()
+  await page.getByLabel('Año de nacimiento').fill('1990')
+  await page.getByLabel('Sexo').selectOption('Mujer')
+  await page
+    .getByLabel('Nivel de actividad')
+    .selectOption('Moderada: deporte 3 a 5 días por semana')
+  await page.getByRole('button', { name: 'Guardar perfil' }).click()
+  await expect(page.getByText('Perfil guardado.')).toBeVisible()
+  expect(api.sent('PUT /api/profile')).toEqual([
+    expect.objectContaining({
+      birth_year: 1990,
+      sex: 'female',
+      activity_level: 'moderate',
+      portion_factor: 1,
+    }),
+  ])
+})
+
+test('says what is missing to suggest a serving', async ({ page }) => {
+  await mockApi(page)
+  await page.goto('/ajustes')
+  const section = portionSection(page)
+  await expect(section).toContainText(
+    'Para sugerirte una ración falta un peso apuntado en Entreno, tu año de nacimiento, el sexo y tu nivel de actividad.',
+  )
+  await expect(section).toContainText('Es una orientación, no un consejo médico')
+  await expect(section.getByRole('button', { name: /^Usar/ })).toHaveCount(0)
+})
+
+const suggestion = {
+  ...noPortion,
+  suggested: 1.3,
+  missing: [],
+  weight_kg: 70,
+  weight_day: '2026-11-20',
+  age: 30,
+  resting_kcal: 1649,
+  daily_kcal: 2556,
+}
+
+test('shows the suggested serving and how it is computed, saving it only when asked', async ({
+  page,
+}) => {
+  const api = await mockApi(page, { 'GET /api/profile/portion': suggestion })
+  await page.goto('/ajustes')
+  const section = portionSection(page)
+  await expect(section).toContainText('Según tu perfil: 1,3 raciones')
+  await expect(section.getByLabel('Raciones por comida')).toHaveValue('1')
+  await section.getByText('Cómo se calcula').click()
+  await expect(section.getByRole('listitem')).toHaveText([
+    /unas 1\.649 kcal al día.*Mifflin-St Jeor/,
+    /unas 2\.556 kcal al día/,
+    /2\.556 entre 2\.000, redondeado: 1,3\./,
+  ])
+  // Seeing the suggestion changes nothing.
+  expect(api.sent('PUT /api/profile')).toEqual([])
+
+  await section.getByRole('button', { name: 'Usar 1,3' }).click()
+  await expect(page.getByText('Ración guardada.')).toBeVisible()
+  expect(api.sent('PUT /api/profile')).toEqual([
+    expect.objectContaining({ portion_factor: 1.3, display_name: 'Ada' }),
+  ])
+})
+
+test('says when the serving is already the suggested one', async ({ page }) => {
+  await mockApi(page, {
+    'GET /api/profile': { ...profile, portion_factor: 1.3 },
+    'GET /api/profile/portion': { ...suggestion, portion_factor: 1.3 },
+  })
+  await page.goto('/ajustes')
+  const section = portionSection(page)
+  await expect(section.getByLabel('Raciones por comida')).toHaveValue('1,3')
+  await expect(section).toContainText('Es la que tienes.')
+})
+
+test('saves a serving by hand, refusing one out of range', async ({ page }) => {
+  const api = await mockApi(page)
+  await page.goto('/ajustes')
+  const section = portionSection(page)
+  await section.getByLabel('Raciones por comida').fill('5')
+  await section.getByRole('button', { name: 'Guardar ración' }).click()
+  await expect(section.getByRole('alert')).toContainText('entre 0,2 y 3')
+  // A meal keeps one decimal of servings, so the factor too.
+  await section.getByLabel('Raciones por comida').fill('1,15')
+  await section.getByRole('button', { name: 'Guardar ración' }).click()
+  await expect(section.getByRole('alert')).toContainText('con un decimal como mucho')
+  expect(api.sent('PUT /api/profile')).toEqual([])
+
+  await section.getByLabel('Raciones por comida').fill('1,1')
+  await section.getByRole('button', { name: 'Guardar ración' }).click()
+  await expect(page.getByText('Ración guardada.')).toBeVisible()
+  expect(api.sent('PUT /api/profile')).toEqual([expect.objectContaining({ portion_factor: 1.1 })])
+})
+
+test('the profile under 18 gets no suggestion', async ({ page }) => {
+  await mockApi(page, {
+    'GET /api/profile/portion': { ...noPortion, missing: [], under_18: true },
+  })
+  await page.goto('/ajustes')
+  await expect(portionSection(page)).toContainText('con menos de 18 años no se sugiere una ración')
 })

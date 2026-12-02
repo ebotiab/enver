@@ -353,7 +353,7 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
         )
         recipes = await conn.fetch(
             """
-            SELECT r.id, r.name, r.meal_types, r.minutes, r.steps, r.notes,
+            SELECT r.id, r.name, r.meal_types, r.minutes, r.steps, r.notes, r.stretch,
                    COALESCE(
                        jsonb_agg(jsonb_build_object(
                            'name', i.name, 'quantity', i.quantity, 'unit', i.unit
@@ -523,8 +523,8 @@ async def ensure_profile_readonly(
 ) -> dict[str, object] | None:
     row = await conn.fetchrow(
         """
-        SELECT display_name, timezone, currency, height_cm, target_weight_kg, assistant_notes,
-               shared_expenses, day_routine
+        SELECT display_name, timezone, currency, height_cm, target_weight_kg, birth_year, sex,
+               activity_level, portion_factor, assistant_notes, shared_expenses, day_routine
         FROM profiles WHERE user_id = $1
         """,
         user_id,
@@ -583,12 +583,25 @@ async def import_user(
             await wipe_user_data(conn, user_id)
         if backup.profile is not None:
             p = backup.profile
+            # A copy from before these existed leaves them out: keep what the person saved, so
+            # that loading it never changes their serving behind their back.
+            sizing = await conn.fetchrow(
+                "SELECT birth_year, sex, activity_level, portion_factor FROM profiles"
+                " WHERE user_id = $1",
+                user_id,
+            )
+            assert sizing is not None  # noqa: S101 - ensure_profile created it
+            kept = {
+                name: getattr(p, name) if name in p.model_fields_set else sizing[name]
+                for name in ("birth_year", "sex", "activity_level", "portion_factor")
+            }
             await conn.execute(
                 """
                 UPDATE profiles
                 SET display_name = $2, timezone = $3, currency = $4, height_cm = $5,
                     target_weight_kg = $6, assistant_notes = $7, shared_expenses = $8,
-                    day_routine = $9
+                    day_routine = $9, birth_year = $10, sex = $11, activity_level = $12,
+                    portion_factor = $13
                 WHERE user_id = $1
                 """,
                 user_id,
@@ -600,6 +613,10 @@ async def import_user(
                 p.assistant_notes,
                 p.shared_expenses,
                 p.day_routine.model_dump(mode="json"),
+                kept["birth_year"],
+                kept["sex"],
+                kept["activity_level"],
+                kept["portion_factor"],
             )
         # One by one: a task that follows another needs that one's new id.
         task_ids: list[int] = []
@@ -764,8 +781,8 @@ async def import_user(
             new_id = await fetch_id(
                 conn,
                 """
-                INSERT INTO recipes (user_id, name, meal_types, minutes, steps, notes)
-                VALUES ($1, $2, $3, $4, $5, $6)
+                INSERT INTO recipes (user_id, name, meal_types, minutes, steps, notes, stretch)
+                VALUES ($1, $2, $3, $4, $5, $6, $7)
                 RETURNING id
                 """,
                 user_id,
@@ -774,6 +791,7 @@ async def import_user(
                 recipe.minutes,
                 recipe.steps,
                 recipe.notes,
+                [i.model_dump() for i in recipe.stretch],
             )
             recipe_ids[recipe.id] = new_id
             await conn.executemany(

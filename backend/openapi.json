@@ -354,6 +354,36 @@
         ]
       }
     },
+    "/api/profile/portion": {
+      "get": {
+        "tags": [
+          "profile"
+        ],
+        "summary": "Get Portion",
+        "description": "How big a serving the profile suggests, and with what. Never saves it.",
+        "operationId": "get_portion_api_profile_portion_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortionSuggestion"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
     "/api/today": {
       "get": {
         "tags": [
@@ -9653,6 +9683,119 @@
         "title": "PlannedIncomeInput",
         "description": "Income expected (a salary, an extra payment), apart from the income collected."
       },
+      "PortionSuggestion": {
+        "properties": {
+          "portion_factor": {
+            "type": "number",
+            "title": "Portion Factor"
+          },
+          "suggested": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested"
+          },
+          "missing": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "weight",
+                "height",
+                "birth_year",
+                "sex",
+                "activity_level"
+              ]
+            },
+            "type": "array",
+            "title": "Missing"
+          },
+          "under_18": {
+            "type": "boolean",
+            "title": "Under 18"
+          },
+          "weight_kg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Kg"
+          },
+          "weight_day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Day"
+          },
+          "age": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age"
+          },
+          "resting_kcal": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resting Kcal"
+          },
+          "daily_kcal": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Kcal"
+          },
+          "reference_kcal": {
+            "type": "integer",
+            "title": "Reference Kcal",
+            "default": 2000
+          }
+        },
+        "type": "object",
+        "required": [
+          "portion_factor",
+          "suggested",
+          "missing",
+          "under_18",
+          "weight_kg",
+          "weight_day",
+          "age",
+          "resting_kcal",
+          "daily_kcal",
+          "reference_kcal"
+        ],
+        "title": "PortionSuggestion",
+        "description": "What the profile suggests a serving should be, next to the factor the person saved.\n\nGuidance, not medical advice: the energy at rest by the Mifflin-St Jeor equation, times the\nactivity level, against the 2,000 kcal a day a recipe's serving is taken to be for\n(`portions.py` explains it). Reading it changes nothing."
+      },
       "Profile": {
         "properties": {
           "display_name": {
@@ -9705,6 +9848,58 @@
             ],
             "title": "Target Weight Kg"
           },
+          "birth_year": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1900.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Year"
+          },
+          "sex": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "female",
+                  "male"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sex"
+          },
+          "activity_level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "sedentary",
+                  "light",
+                  "moderate",
+                  "active",
+                  "very_active"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Level"
+          },
+          "portion_factor": {
+            "type": "number",
+            "maximum": 3.0,
+            "minimum": 0.2,
+            "title": "Portion Factor",
+            "default": 1
+          },
           "assistant_notes": {
             "type": "string",
             "maxLength": 8000,
@@ -9731,6 +9926,10 @@
           "currency",
           "height_cm",
           "target_weight_kg",
+          "birth_year",
+          "sex",
+          "activity_level",
+          "portion_factor",
           "assistant_notes",
           "shared_expenses",
           "day_routine",
@@ -9789,6 +9988,58 @@
               }
             ],
             "title": "Target Weight Kg"
+          },
+          "birth_year": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1900.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Birth Year"
+          },
+          "sex": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "female",
+                  "male"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sex"
+          },
+          "activity_level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "sedentary",
+                  "light",
+                  "moderate",
+                  "active",
+                  "very_active"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Level"
+          },
+          "portion_factor": {
+            "type": "number",
+            "maximum": 3.0,
+            "minimum": 0.2,
+            "title": "Portion Factor",
+            "default": 1
           },
           "assistant_notes": {
             "type": "string",
@@ -9863,6 +10114,14 @@
             "maxItems": 60,
             "title": "Ingredients"
           },
+          "stretch": {
+            "items": {
+              "$ref": "#/components/schemas/Ingredient"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Stretch"
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -9929,6 +10188,14 @@
             "type": "array",
             "maxItems": 60,
             "title": "Ingredients"
+          },
+          "stretch": {
+            "items": {
+              "$ref": "#/components/schemas/Ingredient"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Stretch"
           }
         },
         "type": "object",

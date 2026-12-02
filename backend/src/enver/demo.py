@@ -72,7 +72,14 @@ def _recipes() -> list[dict[str, Any]]:
                 ("Pimentón", None, ""),
             ],
             "Sofríe la cebolla y la zanahoria picadas.\nAñade las lentejas, la patata y agua hasta cubrir.\nCuece 35 minutos a fuego medio.",
-        ),
+        )
+        | {
+            "stretch": [
+                {"name": "Arroz integral", "quantity": 40, "unit": "g"},
+                {"name": "Huevo", "quantity": 1, "unit": "ud"},
+                {"name": "Pan integral", "quantity": 1, "unit": "rebanadas"},
+            ]
+        },
         recipe(
             4,
             "Garbanzos con espinacas",
@@ -606,6 +613,10 @@ def demo_backup(today: dt.date | None = None) -> Backup:
                 "timezone": "Europe/Madrid",
                 "height_cm": 172,
                 "target_weight_kg": 72,
+                "birth_year": 1990,
+                "sex": "male",
+                "activity_level": "moderate",
+                "portion_factor": 1.2,
                 "assistant_notes": (
                     "Cocino para dos, de lunes a viernes. A mediodía, platos de cuchara."
                     " Sin marisco. Entreno por la tarde."

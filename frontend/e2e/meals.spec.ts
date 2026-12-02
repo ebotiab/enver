@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 
-import { mockApi, NOW, TODAY } from './api.ts'
+import { mockApi, NOW, profile, TODAY } from './api.ts'
 
 const NOW_ISO = NOW.toISOString()
 
@@ -142,6 +142,53 @@ test('plans a slot with free text, already prepared', async ({ page }) => {
   expect(api.sent('PUT /api/meals/2026-12-04/lunch')).toEqual([
     { recipe_id: null, title: 'Sobras', servings: 1, note: '', prepared: true },
   ])
+})
+
+test('a new meal starts with the person’s serving, which can be changed', async ({ page }) => {
+  const api = await mockApi(page, {
+    'GET /api/profile': { ...profile, portion_factor: 1.2 },
+    'GET /api/recipes': [porridge, lentils],
+  })
+  await page.goto('/comida')
+  const tuesday = page.getByRole('region', { name: 'Martes, 1 de diciembre' })
+  await tuesday.getByRole('button', { name: /^Cena/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Cena del martes' })
+  await sheet.getByLabel('Receta').selectOption('Lentejas con verduras')
+  await expect(sheet.getByLabel('Raciones')).toHaveValue('1,2')
+  await expect(sheet).toContainText('Tu ración es 1,2 (en Ajustes).')
+  await sheet.getByRole('button', { name: 'Añadir al menú' }).click()
+  await expect(sheet).toBeHidden()
+
+  // For two, the person doubles it.
+  await tuesday.getByRole('button', { name: /^Comida/ }).click()
+  const lunch = page.getByRole('dialog', { name: 'Comida del martes' })
+  await lunch.getByLabel('Receta').selectOption('Lentejas con verduras')
+  await lunch.getByLabel('Raciones').fill('2,4')
+  await lunch.getByRole('button', { name: 'Añadir al menú' }).click()
+  await expect(lunch).toBeHidden()
+  expect(api.sent('PUT /api/meals/2026-12-01/dinner')).toEqual([
+    { recipe_id: 2, title: '', servings: 1.2, note: '', prepared: false },
+  ])
+  expect(api.sent('PUT /api/meals/2026-12-01/lunch')).toEqual([
+    { recipe_id: 2, title: '', servings: 2.4, note: '', prepared: false },
+  ])
+})
+
+test('a planned meal keeps its servings whatever the person’s serving', async ({ page }) => {
+  await mockApi(page, {
+    'GET /api/profile': { ...profile, portion_factor: 1.2 },
+    'GET /api/recipes': [lentils],
+    'GET /api/meals': [
+      meal(TODAY, 'lunch', { recipe_id: 2, recipe_name: lentils.name, servings: 2 }),
+    ],
+  })
+  await page.goto('/comida')
+  await page
+    .getByRole('button', { name: /^Comida.*Lentejas con verduras/ })
+    .first()
+    .click()
+  const sheet = page.getByRole('dialog', { name: 'Comida del lunes' })
+  await expect(sheet.getByLabel('Raciones')).toHaveValue('2')
 })
 
 test('a dish only for lunch is not proposed for dinner', async ({ page }) => {
@@ -451,6 +498,42 @@ test('cooking mode shows the ingredients for the servings, then the steps one by
   await cooking.getByRole('button', { name: 'Anterior' }).click()
   await cooking.getByRole('button', { name: 'Volver' }).click()
   await expect(page.getByRole('dialog', { name: 'Comida del lunes' })).toBeVisible()
+})
+
+test('cooking mode says how to stretch the recipe with what is at home', async ({ page }) => {
+  await mockApi(page, {
+    'GET /api/recipes': [
+      {
+        ...stew,
+        stretch: [
+          { name: 'Arroz', quantity: 40, unit: 'g' },
+          { name: 'Huevo', quantity: 1, unit: 'ud' },
+          { name: 'Pan', quantity: null, unit: '' },
+        ],
+      },
+    ],
+    'GET /api/meals': [planned()],
+    'GET /api/pantry': [
+      { id: 1, name: 'arroz', quantity: 500, unit: 'g', note: '', updated_at: NOW_ISO },
+      { id: 2, name: 'Pan', quantity: null, unit: '', note: '', updated_at: NOW_ISO },
+    ],
+  })
+  const cooking = await openCooking(page)
+  const stretch = cooking.getByRole('region', { name: 'Si se queda corta' })
+  await expect(stretch).toContainText('Por cada ración más, añade:')
+  // Amounts for one more serving, not multiplied by the servings planned.
+  await expect(stretch.getByRole('listitem')).toHaveText([
+    'Arroz40 gEn la despensa: 500 g',
+    'Huevo1 udNo hay en la despensa',
+    'Panal gustoHay en la despensa',
+  ])
+})
+
+test('a recipe with nothing to stretch it with does not mention it', async ({ page }) => {
+  await mockApi(page, { 'GET /api/recipes': [stew], 'GET /api/meals': [planned()] })
+  const cooking = await openCooking(page)
+  await expect(cooking.getByText('Lentejas180 g')).toBeVisible()
+  await expect(cooking.getByText('Si se queda corta')).toHaveCount(0)
 })
 
 test('a step never shows an amount the recipe does not have', async ({ page }) => {
@@ -945,7 +1028,36 @@ test('writes a new recipe with an ingredient', async ({ page }) => {
       steps: 'Cocer las lentejas\nSofreír la verdura',
       notes: '',
       ingredients: [{ name: 'Lentejas', quantity: 90, unit: 'g' }],
+      stretch: [],
     },
+  ])
+})
+
+test('writes how to stretch a recipe when it falls short', async ({ page }) => {
+  const api = await mockApi(page)
+  await page.goto('/comida?v=recetas')
+  await page.getByRole('button', { name: 'Nueva receta' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Nueva receta' })
+  await sheet.getByLabel('Nombre').fill('Lentejas')
+  await expect(sheet.getByRole('group', { name: 'Si se queda corta' })).toContainText(
+    'No va a la lista de la compra.',
+  )
+  await sheet.getByRole('button', { name: 'Añadir algo para ampliarla' }).click()
+  await sheet.getByLabel('Añadido 1', { exact: true }).fill('Arroz')
+  await sheet.getByLabel('Cantidad del añadido 1').fill('40')
+  await sheet.getByLabel('Unidad del añadido 1').fill('g')
+  await sheet.getByRole('button', { name: 'Añadir algo para ampliarla' }).click()
+  await sheet.getByLabel('Añadido 2', { exact: true }).fill('Pan')
+  await sheet.getByRole('button', { name: 'Añadir receta' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('POST /api/recipes')).toEqual([
+    expect.objectContaining({
+      name: 'Lentejas',
+      stretch: [
+        { name: 'Arroz', quantity: 40, unit: 'g' },
+        { name: 'Pan', quantity: null, unit: '' },
+      ],
+    }),
   ])
 })
 
@@ -980,6 +1092,7 @@ test('finds a recipe by name and edits its ingredients', async ({ page }) => {
         { name: 'Lentejas', quantity: 90, unit: 'g' },
         { name: 'Zanahoria', quantity: 0.5, unit: '' },
       ],
+      stretch: [],
     },
   ])
 })

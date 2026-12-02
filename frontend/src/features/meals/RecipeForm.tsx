@@ -25,6 +25,10 @@ export function RecipeForm({ recipe, onDone }: Props) {
       ? stored.map((ingredient, index) => ingredientDraft(index, ingredient))
       : [ingredientDraft(0)]
   })
+  // What stretches it starts empty: most recipes need none.
+  const [stretch, setStretch] = useState(() =>
+    (recipe?.stretch ?? []).map((item, index) => ingredientDraft(index, item)),
+  )
   const [steps, setSteps] = useState(recipe?.steps ?? '')
   const [notes, setNotes] = useState(recipe?.notes ?? '')
   // Problems in the ingredient rows show once the person has tried to save.
@@ -37,7 +41,8 @@ export function RecipeForm({ recipe, onDone }: Props) {
   function submit(event: FormEvent) {
     event.preventDefault()
     const read = readIngredients(ingredients)
-    if (read === null) {
+    const readStretch = readIngredients(stretch)
+    if (read === null || readStretch === null) {
       setChecked(true)
       return
     }
@@ -48,6 +53,7 @@ export function RecipeForm({ recipe, onDone }: Props) {
       steps,
       notes,
       ingredients: read,
+      stretch: readStretch,
     }
     if (recipe) {
       update.mutate({ params: { path: { recipe_id: recipe.id } }, body }, { onSuccess: onDone })
@@ -112,6 +118,7 @@ export function RecipeForm({ recipe, onDone }: Props) {
         value={steps}
         onChange={(event) => setSteps(event.target.value)}
       />
+      <IngredientRows kind="stretch" rows={stretch} onChange={setStretch} showProblems={checked} />
       <TextAreaField
         label="Notas"
         hint="opcional"

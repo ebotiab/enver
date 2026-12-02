@@ -50,7 +50,10 @@ copy the days you choose from two weeks back (or any week), copy them to the nex
 week as a template ("Semana A", "Semana B") to alternate menus. A copy arrives still to cook and
 asks before replacing what is planned. The shopping list is computed
 from the menu: servings times each recipe's ingredients, minus what the pantry has in the same
-unit. Portions already cooked add nothing, and what is already at home stays visible. It comes
+unit. A recipe's amounts are for one serving, and yours may be bigger or smaller: set it in
+Ajustes ("Tu ración"), where your profile suggests one and explains how, and every meal you plan
+starts with it. A recipe can also say how to stretch it if it falls short ("Si se queda corta"),
+and cooking it shows what of that is at home. Portions already cooked add nothing, and what is already at home stays visible. It comes
 grouped by the sections of your supermarket, in the order you walk it: file a thing under a
 section once and it goes there every week. What you tick goes to the end of its section, a bar
 shows how far you are, and "Compartir lista" sends what is left to buy as text. The pantry keeps
