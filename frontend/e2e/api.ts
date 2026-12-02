@@ -124,11 +124,14 @@ function matches(pattern: string, key: string): boolean {
 export async function mockApi(page: Page, answers: Answers = {}) {
   const all = { ...DEFAULTS, ...answers }
   const calls: { key: string; body: unknown }[] = []
+  let offline = false
   await page.clock.setFixedTime(NOW)
   // By path, not by glob: `**/api/**` would also catch the visor's own modules in /src/api/.
   await page.route(
     (url) => url.pathname.startsWith('/api/'),
     async (route) => {
+      // Without a connection a request never gets an answer, and never counts as sent.
+      if (offline) return route.abort('internetdisconnected')
       const request = route.request()
       const key = `${request.method()} ${new URL(request.url()).pathname}`
       const body: unknown = request.postDataJSON()
@@ -156,6 +159,14 @@ export async function mockApi(page: Page, answers: Answers = {}) {
     /** Change an answer mid-test, e.g. what a list returns after a save. */
     answer: (key: string, answer: Answer) => {
       all[key] = answer
+    },
+    /**
+     * Takes the connection away, or gives it back: no request to the API gets an answer, and
+     * the browser itself is offline (so a page only opens if the service worker has it).
+     */
+    offline: async (on: boolean) => {
+      offline = on
+      await page.context().setOffline(on)
     },
   }
 }
