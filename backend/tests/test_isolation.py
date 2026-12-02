@@ -4,7 +4,10 @@ Every resource is created by `ada`; `bob` then tries to read, change and delete 
 someone else looks exactly like a row that does not exist: 404, and nothing in any list.
 """
 
-from collections.abc import Iterator
+import datetime as dt
+import json
+import uuid
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import httpx
@@ -16,7 +19,7 @@ from enver.db.pool import connect
 from enver.jobs.tasks import TASKS
 from enver.settings import PREFIX, get_settings
 
-from .conftest import Api, tool_error, use_tool
+from .conftest import Api, Script, ask, call, done, tool_error, use_tool
 
 DAY = "2026-11-30"
 
@@ -384,6 +387,72 @@ async def test_the_mcp_tools_of_one_person_never_reach_another(api: Api) -> None
     assert (await api.bob.get(f"/api/meals?start={DAY}&end={DAY}")).json()[0]["title"] == (
         "Comida de Bob"
     )
+
+
+async def test_the_assistant_of_one_person_never_reaches_another(
+    api: Api, model: Callable[..., Script]
+) -> None:
+    """A sentence from Bob reads and writes Bob's account only, and a question the assistant
+    asked Ada is Ada's to answer: to Bob it is one that was never asked."""
+    today = dt.datetime.now(dt.UTC).date().isoformat()
+    recipe = (await api.ada.post("/api/recipes", json={"name": "Receta de Ada"})).json()
+    routine = (await api.ada.post("/api/routines", json={"name": "Rutina de Ada"})).json()
+    await api.ada.post("/api/tasks", json={"title": "Tarea de Ada", "due_on": today})
+    await api.ada.post("/api/events", json={"title": "Cita de Ada", "starts_on": today})
+    await api.ada.put(f"/api/meals/{today}/lunch", json={"recipe_id": recipe["id"]})
+    await api.ada.put(f"/api/measurements/{today}", json={"weight_kg": 70})
+    ada_before = (await api.ada.get("/api/export")).json()
+
+    # Bob's assistant sees nothing of Ada's, and her rows answer as rows that do not exist.
+    script = model(
+        [call("get_day"), call("get_menu"), call("search_recipes"), call("list_routines")],
+        [
+            call("plan_meal", slot="dinner", recipe_id=recipe["id"]),
+            call("plan_meal", slot="dinner", recipe_id=recipe["id"] + 1000),
+            call("log_workout", title="Ajeno", routine_id=routine["id"]),
+            call("log_workout", title="Ajeno", routine_id=routine["id"] + 1000),
+        ],
+        # The same day and slot as Ada's: Bob's are free.
+        [
+            call("plan_meal", slot="lunch", title="Comida de Bob"),
+            call("log_weight", weight_kg=90),
+            call("add_task", title="Tarea de Bob", due_on=today),
+        ],
+        [done("Apuntado.")],
+    )
+    told = await api.bob.post("/api/assistant", json={"text": "Lo de hoy"})
+    assert [change["title"] for change in told.json()["changes"]] == [
+        "Comida de Bob",
+        "",
+        "Tarea de Bob",
+    ]
+    (day,) = script.returned("get_day")
+    assert (day["events"], day["tasks"], day["meals"], day["weight"]) == ([], [], [], None)
+    assert script.returned("get_menu")[0]["meals"] == []
+    assert script.returned("search_recipes")[0]["recipes"] == []
+    assert script.returned("list_routines")[0]["routines"] == []
+    hers, nobodys, her_routine, no_routine = script.refused()
+    assert hers == nobodys
+    assert her_routine == no_routine
+    assert "Ada" not in json.dumps(script.requests[-1][0], default=str)
+    after = (await api.ada.get("/api/export")).json()
+    assert {**after, "exported_at": None} == {**ada_before, "exported_at": None}
+
+    # A question asked to Ada waits for Ada: Bob's answer to it finds nothing, as with any id.
+    model([ask("¿Cuánto fue?")])
+    asked = (await api.ada.post("/api/assistant", json={"text": "Fruta"})).json()["conversation"]
+    script = model([done("No debería llegar.")], [done("Apuntado.")])
+    answer = {"text": "12 euros", "conversation": asked}
+    bobs = await api.bob.post("/api/assistant", json=answer)
+    unknown = await api.bob.post(
+        "/api/assistant", json={**answer, "conversation": str(uuid.uuid4())}
+    )
+    assert bobs.status_code == unknown.status_code == 409
+    assert bobs.json() == unknown.json()
+    assert script.requests == []
+    # Still waiting for her.
+    assert (await api.ada.post("/api/assistant", json=answer)).status_code == 200
+    assert script.said() == ["Fruta", "12 euros"]
 
 
 async def test_the_areas_need_credentials(api: Api) -> None:

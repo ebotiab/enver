@@ -69,7 +69,11 @@ asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 # Logfire's pytest plugin only activates with CI=true and a LOGFIRE_TOKEN; tests never send data.
 addopts = ["--no-logfire"]
-filterwarnings = ["error::DeprecationWarning:enver.*"]
+filterwarnings = [
+    "error::DeprecationWarning:enver.*",
+    # The tests' stand-in models have no price: the cost limit cannot apply to them, and says so.
+    "ignore::pydantic_ai.exceptions.CostNotFoundWarning",
+]
 
 # `make coverage`: branch coverage of the package, files with nothing left uncovered omitted.
 [tool.coverage.run]

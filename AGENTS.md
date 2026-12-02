@@ -208,7 +208,7 @@ it there in the same pull request.
   - `src/enver/auth/`: sign-in. Accounts, sessions and API keys in PostgreSQL (`0002_auth.sql`), the `CurrentUser`/`AdminUser` dependencies (`deps.py`) and `/api/auth/*` (`routes.py`). The package docstring lists its invariants.
   - `src/enver/settings.py`: configuration from environment variables prefixed `ENVER_`; defaults work locally.
   - `src/enver/jobs/`: background jobs in PostgreSQL (`0004_jobs.sql`). Your tasks and the periodic schedule in `tasks.py`; the queue (`enqueue`, `run_soon`, `run_due`) in `queue.py`; `/api/jobs/tick` in `routes.py`.
-  - `src/enver/agent/`: an LLM agent built with Pydantic AI. The agent, its tools and the limits of one run in `assistant.py`; the model from `ENVER_AI_MODEL` in `model.py`; `POST /api/agent` in `routes.py`.
+  - `src/enver/agent/`: the assistant, an LLM agent built with Pydantic AI that writes down what a sentence says. Its instructions, its two ways of ending (`done`, `ask`) and the limits of one run in `assistant.py`; its tools, which are the MCP tools called in process, in `tools.py`; the question it is waiting an answer to in `conversations.py`; the model from `ENVER_AI_MODEL` in `model.py`; `/api/assistant` in `routes.py`. Each docstring lists the rules it keeps.
   - `src/enver/observability.py`: Logfire set-up and the deployed commit. `obs.py`: production status from traces.
   - `src/enver/cli.py`: the `enver` command (`migrate`, `users`, `api-keys`, `data export|import|demo`, `jobs run|work|failed|retry`, `openapi`, `obs status`).
   - `openapi.json`: the API contract, generated (`make types`). Committed.
@@ -373,12 +373,19 @@ Single checks while working: `cd backend && uv run pytest tests/test_api.py -k h
   (`Every(minutes=…)`, `Daily(at=…)`, UTC). Delivery is at least once: tasks must be safe to
   repeat and short (a lease of 5 minutes); failures retry 5 times, then `jobs failed` lists them.
   The API process runs them while awake; `.github/workflows/jobs-tick.yml` calls `/api/jobs/tick` every 10 minutes.
-- **The agent.** Agent code lives in `agent/`: instructions and tools in `assistant.py` (more
+- **The agent.** Agent code lives in `agent/`: instructions in `assistant.py` (more
   agents next to it), the model only from `ENVER_AI_MODEL` and the provider's own key variable, never
   a key in code. The agent is built without a model, so the API starts without a key and
-  `/api/agent` answers 503 until one is set. Every run passes `assistant.LIMITS`. Tests never call
-  a real model (`tests/conftest.py` blocks it): use Pydantic AI's `TestModel` or `FunctionModel`,
-  as `tests/test_agent.py` does. The route needs a signed-in user (`CurrentUser`).
+  `/api/assistant` answers 503 until one is set. Every run passes `assistant.LIMITS`. Tests never call
+  a real model (`tests/conftest.py` blocks it): they script one with the `model` fixture
+  (`model([call("add_task", title="…")], [done("…")])`, a `FunctionModel`), as `tests/test_agent.py`
+  does. The route needs a signed-in user (`CurrentUser`).
+  The assistant gets a tool only by name: a new MCP tool (`api/mcp_tools.py`) goes in
+  `ASSISTANT_TOOLS` or in `LEFT_OUT` with its reason (`agent/tools.py`; a test fails until it is in
+  one), and one that writes also says what it changed (`CHANGES`) and, if it would overwrite, how
+  to see what is there (`ALREADY_THERE`). It only adds, each change in its own transaction; what
+  changed is reported from the saved row, never from the model's words; the client never sends
+  the conversation, only the id of a question (`agent/conversations.py`).
   The `building-pydantic-ai-agents` skill has the patterns; Logfire is already set up for the
   agent (`instrument_agent` in `observability.py`): its traces keep the metadata of a run (model,
   tokens, tools, duration), never what the person said, what a tool received or a file's content.

@@ -564,6 +564,7 @@ async def wipe_user_data(conn: asyncpg.Connection, user_id: int) -> None:
         "DELETE FROM accounts WHERE user_id = $1",
         "DELETE FROM context_notes WHERE user_id = $1",
         "DELETE FROM flat_items WHERE user_id = $1",
+        "DELETE FROM assistant_conversations WHERE user_id = $1",
     ):
         await conn.execute(statement, user_id)
 

@@ -92,7 +92,7 @@ made-up data and prints how to sign in (local database only: its password is pub
 
 The API documentation is at http://127.0.0.1:8000/docs while `make dev` runs. Nothing needs
 credentials locally: Logfire sends nothing without a token, and the database is the local container. The
-agent (`POST /api/agent`) answers 503 until you put a model key in `backend/.env`
+assistant (`POST /api/assistant`) answers 503 until you put a model key in `backend/.env`
 (`PYDANTIC_AI_GATEWAY_API_KEY` for the default model, `ENVER_AI_MODEL` to change it).
 Optional local settings: `backend/.env.example` and `frontend/.env.example`.
 Several git worktrees of the project can run `make setup` and `make check` at the same time: they
@@ -189,7 +189,7 @@ Git integration: run `vercel link` locally and add the repository secrets `DATAB
 **Agent.** The default model goes through the [Pydantic AI Gateway](https://pydantic.dev/ai-gateway):
 activate it in your Logfire organization, create a key with a spending limit, leave "Include
 messages" off in the Gateway's telemetry, and set `PYDANTIC_AI_GATEWAY_API_KEY` on the API's
-platform (or the variable of the provider in `ENVER_AI_MODEL`). Until then `/api/agent` answers
+platform (or the variable of the provider in `ENVER_AI_MODEL`). Until then `/api/assistant` answers
 503. What a person tells the agent goes to that provider. Logfire traces keep only the metadata
 (model, tokens, tools, duration), never the text.
 

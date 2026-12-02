@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     backup_s3_region: str = "us-east-1"
     #: The agent's model (agent/), as Pydantic AI names it: `provider:model`. The default goes
     #: through the Pydantic AI Gateway (`gateway/…`), whose key is PYDANTIC_AI_GATEWAY_API_KEY; a
-    #: provider called directly reads its own variable. Without the key, /api/agent answers 503.
+    #: provider called directly reads its own variable. Without the key, /api/assistant answers 503.
     ai_model: str = "gateway/google-cloud:gemini-3.8-flash"
     #: Whether Logfire traces keep the text of questions and answers. Off: what a person tells
     #: the agent is personal, and only the metadata (model, tokens, tools, duration) is kept.
