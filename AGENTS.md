@@ -215,7 +215,7 @@ it there in the same pull request.
   - `tests/`: pytest; the integration tests use a real PostgreSQL database.
 - `frontend/`: the visor. Vite, React, TypeScript, Tailwind CSS 4 (Vite plugin, theme in `src/index.css`), oxlint (with type-aware rules), oxfmt, Vitest, Playwright.
   - `src/api/client.ts`: the typed API client and its React hooks (`$api`), the query cache and the models' names. `src/api/schema.d.ts` is generated from `backend/openapi.json`: never edit it.
-  - `src/app/`: the frame around the screens (`Shell.tsx`), the areas and their colours (`areas.ts`), the quick-add sheet (`QuickAdd.tsx`), the signed-in user and profile (`session.ts`).
+  - `src/app/`: the frame around the screens (`Shell.tsx`), the areas and their colours (`areas.ts`), the quick-add sheet (`QuickAdd.tsx`) with the assistant's field at its top (`Assistant.tsx`: a sentence to `/api/assistant`, its answer and what it wrote down, worded by `changes.ts`), the signed-in user and profile (`session.ts`).
   - `src/features/<area>/`: one folder per screen: `today`, `agenda`, `training`, `meals`, `finance`, `settings`. `src/ui/`: the shared primitives. `src/lib/`: dates, money.
   - `src/RequireSignIn.tsx`: the sign-in form, shown until `/api/auth/me` answers with a user; then `App`. The session cookie is HttpOnly: the visor never sees a token and never stores one.
   - `src/sw.ts`: the service worker that keeps the app on the device so that it opens without a connection (its header has its rules). It is not part of the bundle: `vite.config.ts` writes it to `/sw.js` when the build is done, with the list of the build's files, and `tsconfig.sw.json` type-checks it. `src/offline/register.ts` registers it, in production builds only.
