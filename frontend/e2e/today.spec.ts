@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { emptyToday, mockApi, profile, TODAY } from './api.ts'
+import { emptyToday, mockApi, NOW, profile, TODAY } from './api.ts'
 
 const event = {
   id: 1,
@@ -236,6 +236,29 @@ test('places the meals at the hours of a working day when there are some', async
     /10:00\s*Ahora.*14:00\s*Comida con el equipo\s*La Bodeguita/s,
     /15:00\s*Lentejas\s*Comida/,
     /Cena\s*Tortilla/,
+  ])
+})
+
+test('keeps now before an appointment still going when a meal inside it is over', async ({
+  page,
+}) => {
+  const routine = { ...profile.day_routine, breakfast: '07:15:00', lunch: '14:30:00' }
+  await mockApi(page, {
+    'GET /api/today': {
+      ...full,
+      events: [{ ...event, start_time: '14:00:00', end_time: '16:00:00' }],
+      meals: [meal(1, 'breakfast', 'Avena'), meal(2, 'lunch', 'Lentejas')],
+    },
+    'GET /api/profile': { ...profile, day_routine: routine },
+  })
+  // 15:00: lunch at 14:30 is over, but the appointment it falls in goes on until 16:00.
+  await page.clock.setFixedTime(new Date(NOW.getTime() + 5 * 3_600_000))
+  await page.goto('/')
+  const line = page.getByRole('list').filter({ hasText: 'Lentejas' })
+  await expect(line.getByRole('listitem')).toHaveText([
+    /07:15\s*Avena\s*Desayuno/,
+    /15:00\s*Ahora.*14:00\s*Comida con el equipo\s*La Bodeguita/s,
+    /14:30\s*Lentejas\s*Comida/,
   ])
 })
 

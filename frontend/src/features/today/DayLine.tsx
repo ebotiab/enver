@@ -8,7 +8,7 @@ import type { Stop } from './stops'
 
 type Props = {
   stops: Stop[]
-  /** How many stops are behind; the "now" marker goes after them. */
+  /** Where the "now" marker goes (`stopsBehind`): the timed stops before it are over. */
   behind: number
   /** The current time, `HH:MM`. */
   now: string
