@@ -238,3 +238,33 @@ test('places the meals at the hours of a working day when there are some', async
     /Cena\s*Tortilla/,
   ])
 })
+
+test('puts the events of external calendars on the line and says which could not be read', async ({
+  page,
+}) => {
+  const external = {
+    ...event,
+    id: null,
+    title: 'Reunión de equipo',
+    start_time: '12:00:00',
+    end_time: '12:30:00',
+    location: '',
+    external: { calendar_id: 4, calendar_name: 'Trabajo', uid: 'standup@x/2026-11-30T12:00' },
+  }
+  await mockApi(page, {
+    'GET /api/today': {
+      ...emptyToday,
+      events: [external, event],
+      unavailable_calendars: [{ id: 5, name: 'Clases' }],
+    },
+  })
+  await page.goto('/')
+  const line = page.getByRole('list').filter({ hasText: 'Reunión de equipo' })
+  await expect(line.getByRole('listitem')).toHaveText([
+    /12:00\s*Reunión de equipo\s*De «Trabajo»/,
+    /14:00\s*Comida con el equipo\s*La Bodeguita/,
+  ])
+  await expect(
+    page.getByText('No se ha podido leer el calendario «Clases»: sus citas no aparecen.'),
+  ).toBeVisible()
+})

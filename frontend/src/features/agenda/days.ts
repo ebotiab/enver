@@ -27,7 +27,13 @@ export function dayLabel(day: string, count: number): string {
 /**
  * What tells events apart in a list: an occurrence of a repeating event carries the series' id,
  * so the day it falls on in the series goes with it (a moved one can share a day with another).
+ * An external calendar's event has no id: its calendar and its own uid tell it apart.
  */
-export function eventKey(event: { id: number; occurs_on?: string | null }): string {
+export function eventKey(event: {
+  id: number | null
+  occurs_on?: string | null
+  external?: { calendar_id: number; uid: string } | null
+}): string {
+  if (event.external) return `external:${event.external.calendar_id}:${event.external.uid}`
   return event.occurs_on ? `${event.id}:${event.occurs_on}` : String(event.id)
 }

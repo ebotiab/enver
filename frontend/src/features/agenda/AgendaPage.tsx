@@ -1,9 +1,9 @@
 // Agenda: the week (events and the tasks due each day), the month, every task, and the habits
 // (HabitsView).
-import { ChevronLeft, ChevronRight, Plus, Repeat } from 'lucide-react'
+import { CalendarSync, ChevronLeft, ChevronRight, Plus, Repeat } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 
-import { $api, type Event, type Task } from '../../api/client'
+import { $api, type AgendaEvent, type Event, type Task } from '../../api/client'
 import { cx } from '../../lib/cx'
 import {
   addDays,
@@ -22,6 +22,8 @@ import { Sheet } from '../../ui/Sheet'
 import { Tabs } from '../../ui/Tabs'
 import { Tick } from '../../ui/Tick'
 import { useView } from '../../ui/useView'
+import { CalendarNotice } from './CalendarNotice'
+import { isOwn } from './calendars'
 import { eventKey, isOn } from './days'
 import { EventForm } from './EventForm'
 import { GoToDate } from './GoToDate'
@@ -105,6 +107,7 @@ function Week({ day: selected, chosen, setDay }: AgendaDay) {
         )}
       </div>
 
+      <CalendarNotice />
       {events.isPending || tasks.isPending ? (
         <Loading />
       ) : events.isError || tasks.isError ? (
@@ -138,17 +141,21 @@ function Week({ day: selected, chosen, setDay }: AgendaDay) {
                 <ul className="grid content-start gap-1.5">
                   {dayEvents.map((event) => (
                     <li key={eventKey(event)}>
-                      <button
-                        type="button"
-                        onClick={() => setEditing({ kind: 'event', event, day })}
-                        className="w-full rounded-lg border-l-[3px] border-accent bg-accent-soft px-3 py-1.5 text-left"
-                      >
-                        <span className="block font-medium">{event.title}</span>
-                        <span className="block text-sm text-ink-soft">
-                          {eventWhen(event)}
-                          {event.location && `, ${event.location}`}
-                        </span>
-                      </button>
+                      {isOwn(event) ? (
+                        <button
+                          type="button"
+                          onClick={() => setEditing({ kind: 'event', event, day })}
+                          className="w-full rounded-lg border-l-[3px] border-accent bg-accent-soft px-3 py-1.5 text-left"
+                        >
+                          <span className="block font-medium">{event.title}</span>
+                          <span className="block text-sm text-ink-soft">
+                            {eventWhen(event)}
+                            {event.location && `, ${event.location}`}
+                          </span>
+                        </button>
+                      ) : (
+                        <ExternalEvent event={event} />
+                      )}
                     </li>
                   ))}
                   {dayTasks.map((task) => (
@@ -201,7 +208,24 @@ function Week({ day: selected, chosen, setDay }: AgendaDay) {
   )
 }
 
-function eventWhen(event: Event): string {
+/** An external calendar's event: read-only, it says which calendar it comes from. */
+function ExternalEvent({ event }: { event: AgendaEvent }) {
+  return (
+    <div className="rounded-lg border border-l-[3px] border-dashed border-accent px-3 py-1.5">
+      <span className="block font-medium">{event.title}</span>
+      <span className="block text-sm text-ink-soft">
+        {eventWhen(event)}
+        {event.location && `, ${event.location}`}
+      </span>
+      <span className="flex items-center gap-1 text-sm text-ink-soft">
+        <CalendarSync className="size-3.5 shrink-0" aria-hidden />
+        <span className="truncate">De «{event.external?.calendar_name}»</span>
+      </span>
+    </div>
+  )
+}
+
+function eventWhen(event: AgendaEvent | Event): string {
   if (!event.start_time) {
     return event.ends_on
       ? `Del ${formatDayMonth(event.starts_on)} al ${formatDayMonth(event.ends_on)}`

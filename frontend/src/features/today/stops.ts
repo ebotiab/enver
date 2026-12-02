@@ -1,6 +1,6 @@
 // The day as a line of stops: the events at their time and the meals at theirs, in the order
 // they happen. Pure code; DayLine.tsx draws it.
-import type { Event, Meal, Profile } from '../../api/client'
+import type { AgendaEvent, Meal, Profile } from '../../api/client'
 import { formatTime, isoWeekday } from '../../lib/dates'
 import { eventKey } from '../agenda/days'
 import { mealName, SLOT_LABELS, type Slot } from '../meals/slots'
@@ -38,7 +38,7 @@ export function routineOn(day: string, routine: DayRoutine | undefined): DayRout
  * the hour on its left and which meal it is under its name; the others keep a rough hour.
  */
 export function dayStops(
-  events: Event[],
+  events: AgendaEvent[],
   meals: Meal[],
   routine: DayRoutine | null = null,
 ): Stop[] {
@@ -52,7 +52,10 @@ export function dayStops(
         until: event.end_time ? formatTime(event.end_time) : null,
         label: time ?? 'Todo el día',
         title: event.title,
-        detail: event.location,
+        // An external calendar's event says which calendar it comes from.
+        detail: [event.location, event.external && `De «${event.external.calendar_name}»`]
+          .filter(Boolean)
+          .join(', '),
       }
     }),
     ...meals.map((meal): Stop => {

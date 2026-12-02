@@ -7,7 +7,8 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
 from ..auth.deps import CurrentUser
-from .agenda import Event, Habit, Task, events_between, habits_on
+from .agenda import AgendaEvent, Habit, Task, agenda_between, habits_on
+from .calendars import CalendarRef
 from .common import fetch_id
 from .deps import ConnectionDep
 from .finance import month_spending
@@ -38,7 +39,10 @@ class TodaySpending(BaseModel):
 class Today(BaseModel):
     date: dt.date
     display_name: str
-    events: list[Event]
+    #: One's own events and those of the external calendars (with `external`), in order.
+    events: list[AgendaEvent]
+    #: External calendars that could not be read: their events are missing from `events`.
+    unavailable_calendars: list[CalendarRef]
     #: Open tasks due today or overdue, oldest first.
     tasks: list[Task]
     #: Every open task, including undated and future ones.
@@ -86,10 +90,12 @@ async def today(
     ]
     planned_ids = {routine.id for routine in planned}
     spending = await month_spending(conn, user.id, f"{day:%Y-%m}")
+    events, unavailable = await agenda_between(conn, user.id, day, day)
     return Today(
         date=day,
         display_name=profile["display_name"],
-        events=await events_between(conn, user.id, day, day),
+        events=events,
+        unavailable_calendars=unavailable,
         tasks=[Task(**dict(row)) for row in tasks],
         open_task_count=open_task_count,
         habits=[habit for habit in await habits_on(conn, user.id, day) if habit.due],

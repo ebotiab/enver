@@ -7,9 +7,11 @@ someone else looks exactly like a row that does not exist: 404, and nothing in a
 from collections.abc import Iterator
 from pathlib import Path
 
+import httpx
 import pytest
 from cryptography.fernet import Fernet
 
+from enver.api import calendars
 from enver.db.pool import connect
 from enver.jobs.tasks import TASKS
 from enver.settings import PREFIX, get_settings
@@ -65,6 +67,11 @@ RESOURCES = {
         "/api/guidelines",
         {"title": "Privada", "starts_on": DAY},
         ["/api/guidelines"],
+    ),
+    "calendars": (
+        "/api/calendars",
+        {"name": "Privado", "url": "https://calendario.example/privado.ics"},
+        ["/api/calendars"],
     ),
 }
 
@@ -267,6 +274,28 @@ async def test_another_user_cannot_see_change_or_delete_a_note(api: Api) -> None
     assert (await api.ada.get("/api/notes/privada")).json()["body"] == "Solo de Ada."
 
 
+async def test_the_events_of_an_external_calendar_reach_only_its_owner(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    feed = (
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//t//ES\r\nBEGIN:VEVENT\r\n"
+        f"UID:privado@enver.test\r\nDTSTAMP:20261001T000000Z\r\nDTSTART;VALUE=DATE:{DAY.replace('-', '')}\r\n"
+        "SUMMARY:Privado\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    ).encode()
+    monkeypatch.setattr(
+        calendars, "transport", httpx.MockTransport(lambda _: httpx.Response(200, content=feed))
+    )
+    body = {"name": "Privado", "url": "https://calendario.example/privado.ics"}
+    assert (await api.ada.post("/api/calendars", json=body)).status_code == 201
+
+    assert (await api.bob.get(f"/api/events?start={DAY}&end={DAY}")).json() == []
+    bob_today = (await api.bob.get(f"/api/today?date={DAY}")).json()
+    assert (bob_today["events"], bob_today["unavailable_calendars"]) == ([], [])
+    # Still there for its owner.
+    ada_events = (await api.ada.get(f"/api/events?start={DAY}&end={DAY}")).json()
+    assert [event["title"] for event in ada_events] == ["Privado"]
+
+
 async def test_the_areas_need_credentials(api: Api) -> None:
     for path in (
         "/api/today",
@@ -275,6 +304,7 @@ async def test_the_areas_need_credentials(api: Api) -> None:
         "/api/recipes",
         "/api/accounts",
         "/api/notes",
+        "/api/calendars",
     ):
         response = await api.ada.get(path, headers={"Authorization": "Bearer nope.nope"})
         assert response.status_code == 401, path
