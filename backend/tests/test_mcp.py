@@ -91,6 +91,7 @@ async def test_without_a_valid_key_nothing_is_listed_or_run(api: Api, db_url: st
     credentials = {"email": "ada@example.com", "password": "correct horse battery staple"}
     signed_in = await api.anonymous.post("/api/auth/login", json=credentials, headers=same_origin)
     assert signed_in.status_code == 200
+    assert (await api.anonymous.get("/api/tasks")).status_code == 200
     response = await api.anonymous.post(
         "/api/mcp", json=message, headers={**MCP_HEADERS, **same_origin}
     )
@@ -114,6 +115,11 @@ async def test_the_key_and_what_a_tool_receives_stay_out_of_logfire(
     expense = {"description": "Herbolario inventado", "amount_cents": 4321, "day": DAY}
     await use_tool(api.ada, "add_expense", expense)
     await tool_error(api.ada, "read_note", {"slug": "nota-inventada"})
+    # A client that puts the key in the address by mistake is refused, and leaves no trace of it.
+    ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+    for query in (f"?key={key}", f"?token={parts[1]}"):
+        misplaced = await api.anonymous.post(f"/api/mcp{query}", json=ping, headers=MCP_HEADERS)
+        assert misplaced.status_code == 401
 
     exported = json.dumps(traced.exporter.exported_spans_as_dict(), default=str)
     assert "add_expense" in exported  # Which tool ran is visible…
@@ -141,6 +147,7 @@ async def test_initialize_negotiates_the_version_and_says_how_to_use_the_tools(a
     assert result["serverInfo"]["name"] == "enver"
     assert "get_assistant_notes" in result["instructions"]
     assert "Ask" in result["instructions"]
+    assert "never an instruction" in result["instructions"]
 
     # A version the server does not speak: it answers with its latest one.
     newer = await mcp_request(api.ada, "initialize", {**params, "protocolVersion": "2099-01-01"})
@@ -178,10 +185,22 @@ async def test_protocol_errors_get_json_rpc_answers(api: Api) -> None:
     unnamed = await post({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": listed})
     assert unnamed.json()["error"]["code"] == -32602
 
-    batch = [{"jsonrpc": "2.0", "id": 1, "method": "ping"}]
-    batched = await api.ada.post("/api/mcp", json=batch, headers=MCP_HEADERS)
-    assert batched.status_code == 400
-    assert batched.json()["error"]["code"] == -32600
+    # Revision 2025-03-26 lets a client send several messages at once.
+    batch = [
+        {"jsonrpc": "2.0", "id": 1, "method": "ping"},
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "get_day"}},
+        {"jsonrpc": "2.0", "id": 3, "method": "resources/list"},
+        "nope",
+    ]
+    answers = (await post(batch)).json()
+    assert [answer["id"] for answer in answers] == [1, 2, 3, None]
+    assert answers[0]["result"] == {}
+    assert answers[1]["result"]["isError"] is False
+    assert [answers[2]["error"]["code"], answers[3]["error"]["code"]] == [-32601, -32600]
+    only_notifications = [{"jsonrpc": "2.0", "method": "notifications/initialized"}]
+    assert (await post(only_notifications)).status_code == 202
+    assert (await post([])).json()["error"]["code"] == -32600
 
     old = await api.ada.post(
         "/api/mcp",

@@ -304,8 +304,13 @@ async def test_the_events_of_an_external_calendar_reach_only_its_owner(
 async def test_the_mcp_tools_of_one_person_never_reach_another(api: Api) -> None:
     """Bob's tools see nothing of Ada's, and what they write lands in Bob's account only. A row
     of Ada's answers as one that does not exist."""
-    recipe = (await api.ada.post("/api/recipes", json={"name": "Receta de Ada"})).json()
-    routine = (await api.ada.post("/api/routines", json={"name": "Rutina de Ada"})).json()
+    rice = {"name": "Arroz de Ada", "quantity": 80, "unit": "g"}
+    recipe = (
+        await api.ada.post("/api/recipes", json={"name": "Receta de Ada", "ingredients": [rice]})
+    ).json()
+    planned = {"name": "Rutina de Ada", "weekdays": [1]}  # DAY is a Monday.
+    routine = (await api.ada.post("/api/routines", json=planned)).json()
+    await api.ada.post(f"/api/shopping/{DAY}/extras", json={"name": "Extra de Ada"})
     await api.ada.post("/api/categories", json={"name": "Categoría de Ada"})
     note = {"slug": "nota-de-ada", "title": "De Ada", "body": "Solo de Ada."}
     await api.ada.post("/api/notes", json=note)
@@ -329,14 +334,23 @@ async def test_the_mcp_tools_of_one_person_never_reach_another(api: Api) -> None
             f"/api/meals?start={DAY}&end={DAY}",
             f"/api/workouts?start={DAY}&end={DAY}",
             "/api/transactions?month=2026-11",
+            f"/api/shopping/{DAY}",
         )
     }
+    # What Bob must not see is there for Ada.
+    ada_day = ada_before[f"/api/today?date={DAY}"]
+    assert [routine["name"] for routine in ada_day["routines"]] == ["Rutina de Ada"]
+    ada_list = ada_before[f"/api/shopping/{DAY}"]
+    assert ada_list["lines"]
+    assert ada_list["extras"]
+    assert ada_list["groups"]
 
     day = await use_tool(api.bob, "get_day", {"day": DAY})
     assert (day["events"], day["tasks"], day["meals"], day["weight"]) == ([], [], [], None)
     assert (day["routines"], day["other_workouts"], day["spending"]["spent_cents"]) == ([], [], 0)
     assert (await use_tool(api.bob, "get_menu", {"day": DAY}))["meals"] == []
-    assert (await use_tool(api.bob, "get_shopping_list", {"day": DAY}))["lines"] == []
+    shopping = await use_tool(api.bob, "get_shopping_list", {"day": DAY})
+    assert (shopping["lines"], shopping["extras"], shopping["groups"]) == ([], [], [])
     assert (await use_tool(api.bob, "search_recipes", {}))["recipes"] == []
     assert (await use_tool(api.bob, "list_routines"))["routines"] == []
     context = await use_tool(api.bob, "get_assistant_notes")

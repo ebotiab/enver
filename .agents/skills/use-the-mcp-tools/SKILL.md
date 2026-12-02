@@ -21,8 +21,9 @@ each client; read the rules at its end once. This is the procedure.
 2. **Add the server** as `docs/agents-api.md` says for the client: Claude Code with
    `claude mcp add --transport http … --header 'Authorization: Bearer ${ENVER_API_KEY}'`,
    Claude Desktop through `mcp-remote`, Codex with `--bearer-token-env-var ENVER_API_KEY`.
-3. **Check it.** `claude mcp list` says `Connected` (`codex mcp list` shows it enabled). A 401
-   means the key is missing or revoked: say so and stop.
+3. **Check it.** `claude mcp list` says `Connected` (`codex mcp list` shows it enabled). If it
+   does not connect (Claude Code may say it needs authentication), the key is missing, wrong or
+   revoked: without a valid one the server answers 401. Say so and stop.
 
 A server added during a session only reaches the next one. **In a cloud session**, use
 `use-the-api` instead: the proxy already signs the requests to `ENVER_URL`.

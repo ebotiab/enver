@@ -157,7 +157,8 @@ the address of the installation (`http://127.0.0.1:8000/api/mcp` locally, with `
   codex mcp add enver --url https://your-enver.example/api/mcp --bearer-token-env-var ENVER_API_KEY
   ```
 
-A 401 means that the key is missing or revoked. To try it locally: `make demo`, `make dev`, and
+If a client does not connect (Claude Code may say that it needs authentication), the key is
+missing, mistyped or revoked: without a valid one the server answers 401. To try it locally: `make demo`, `make dev`, and
 a key for the demo account (`uv run enver api-keys create --email demo@example.com --name mcp`
 in `backend/`). `backend/src/enver/api/mcp.py` and `mcp_tools.py` are the server and its tools.
 

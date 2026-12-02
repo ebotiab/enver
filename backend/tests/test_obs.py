@@ -4,16 +4,18 @@ import datetime as dt
 import json
 import sqlite3
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import httpx
 from fastapi import FastAPI
 from logfire.testing import CaptureLogfire
+from opentelemetry.trace import Span
 from pydantic import BaseModel
 
 from enver import obs
 from enver.observability import (
     deployed_commit,
+    drop_query,
     instrument_api,
 )
 from enver.settings import PREFIX
@@ -164,3 +166,31 @@ async def test_requests_are_traced_without_their_arguments(capfire: CaptureLogfi
     assert "fastapi.arguments.errors" in traced
     assert "ada@example.com" not in traced
     assert "ABCD-EFGH" not in traced
+
+
+class RecordedSpan:
+    """The part of a span `drop_query` uses: its attributes, and setting one."""
+
+    def __init__(self, attributes: dict[str, str]) -> None:
+        self.attributes = dict(attributes)
+
+    def set_attribute(self, key: str, value: str) -> None:
+        self.attributes[key] = value
+
+
+def test_an_address_that_carries_nothing_leaves_its_query_out_of_the_trace() -> None:
+    attributes = {
+        "http.url": "https://enver.example/api/mcp?key=a.b",
+        "url.full": "https://enver.example/api/mcp?key=a.b",
+        "http.target": "/api/mcp?key=a.b",
+        "url.query": "key=a.b",
+    }
+    mcp = RecordedSpan(attributes)
+    drop_query(cast(Span, mcp), {"path": "/api/mcp", "query_string": b"key=a.b"})
+    assert "a.b" not in json.dumps(mcp.attributes)
+    assert mcp.attributes["http.url"] == "https://enver.example/api/mcp"
+
+    # Other routes keep theirs: their queries are days and months.
+    today = RecordedSpan({"http.url": "https://enver.example/api/today?date=2026-12-02"})
+    drop_query(cast(Span, today), {"path": "/api/today", "query_string": b"date=2026-12-02"})
+    assert today.attributes["http.url"].endswith("?date=2026-12-02")
