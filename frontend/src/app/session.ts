@@ -40,8 +40,12 @@ export function useSaveProfile() {
       { body },
       {
         onSuccess: options.onSuccess,
-        // Not saved: show the profile as the API has it again.
-        onError: () => void queryClient.invalidateQueries({ queryKey: PROFILE }),
+        // Not saved: show the profile as it was, and ask the API for it again. Without a
+        // connection the question fails, and the unsaved change must not stay as if it were.
+        onError: () => {
+          queryClient.setQueryData(PROFILE, current)
+          void queryClient.invalidateQueries({ queryKey: PROFILE })
+        },
       },
     )
   }

@@ -32,7 +32,7 @@ export function ExternalCalendars() {
       </p>
       {calendars.isPending ? (
         <Loading />
-      ) : calendars.isError ? (
+      ) : calendars.isLoadingError ? (
         <LoadError retry={() => void calendars.refetch()} />
       ) : calendars.data.length === 0 ? (
         <Empty>Aún no hay calendarios: el del trabajo, el de las clases…</Empty>

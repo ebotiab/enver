@@ -53,7 +53,7 @@ export function MonthView({ day, chosen, setDay, goToDay }: AgendaDay) {
       <CalendarNotice />
       {events.isPending ? (
         <Loading />
-      ) : events.isError ? (
+      ) : events.isLoadingError ? (
         <LoadError retry={() => void events.refetch()} />
       ) : (
         <Panel className="p-1 sm:p-2">

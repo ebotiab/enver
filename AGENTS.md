@@ -213,6 +213,7 @@ it there in the same pull request.
   - `src/features/<area>/`: one folder per screen: `today`, `agenda`, `training`, `meals`, `finance`, `settings`. `src/ui/`: the shared primitives. `src/lib/`: dates, money.
   - `src/RequireSignIn.tsx`: the sign-in form, shown until `/api/auth/me` answers with a user; then `App`. The session cookie is HttpOnly: the visor never sees a token and never stores one.
   - `src/sw.ts`: the service worker that keeps the app on the device so that it opens without a connection (its header has its rules). It is not part of the bundle: `vite.config.ts` writes it to `/sw.js` when the build is done, with the list of the build's files, and `tsconfig.sw.json` type-checks it. `src/offline/register.ts` registers it, in production builds only.
+  - `src/offline/`: what the visor does without a connection. `register.ts` registers the service worker. `copy.ts` has the rules of the copy of a person's data kept on their device (whose it is, how long it is trusted, what is never kept), pure code; `device.ts` reads and writes it (`store.ts`: IndexedDB) and moves it to and from the query cache; `warmup.ts` asks ahead for the day, the tasks and the week's menu and shopping list. `src/RequireSignIn.tsx` decides when the copy is used and erased; `src/app/OfflineNotice.tsx` says that there is no connection; `src/app/ErrorBoundary.tsx` erases a copy the app can no longer read.
   - `src/**/*.test.ts`: unit tests (Vitest). `e2e/`: browser tests (Playwright); they answer `/api` themselves through `e2e/api.ts` (`mockApi`). They run against the development server, except `e2e/offline.spec.ts`: the Playwright project `installed` runs it against the build (`vite preview`), where the service worker exists.
   - `public/`: what a phone needs to install the visor as an app: the manifest, the mark (`icon.svg`) and the PNG icons and iPhone start-up images drawn from it by `scripts/icons.mjs` (`make icons`). `scripts/splash.json` lists the iPhone screens; `vite.config.ts` writes their `<link>` tags into `index.html`. Never edit the PNGs by hand.
 - `docs/`: `design.md` (goals, decisions and the rules the code keeps), `backups.md` (automatic copies and Neon's recovery), `agents-api.md` (using the API from a script or an agent, and connecting agents to the MCP server), `cloud-sessions.md` (working from a cloud session), `tour.md` and `screenshots/` (the app with made-up data).
@@ -292,6 +293,8 @@ Single checks while working: `cd backend && uv run pytest tests/test_api.py -k h
     successful change refetches what is on screen and a failed one shows a toast: both happen in
     `client.ts`, so a form only calls `mutate(…, { onSuccess: onDone })`. Every screen handles
     loading, failure and "nothing yet" with `Loading`, `LoadError` and `Empty` (`src/ui/Page.tsx`).
+    Show `LoadError` on `query.isLoadingError`, never on `query.isError`: a refresh that fails
+    (no connection) must leave what was on screen, not replace it with an error.
   - *Look.* The theme is in `src/index.css` (read its header): each area has a colour that always
     means that area, exposed as `--accent`; set it with `style={accent('meals')}`
     (`src/app/areas.ts`) and use `bg-accent`, `text-accent`, `border-accent`, `bg-accent-soft`.
@@ -313,6 +316,13 @@ Single checks while working: `cd backend && uv run pytest tests/test_api.py -k h
     and to look at it by hand, `npx vite build && npx vite preview` (which sends `/api` to the
     local API). A file the app needs to run must be under `assets/` in the build (anything
     imported from `src/`) to be kept on the device; `public/` is not, except the mark.
+    The data a person last saw is kept by the app itself (`src/offline/`): every query answered
+    through `$api.useQuery` is kept on the device and shown again without a connection, so a
+    new screen needs nothing to work read-only. A route whose data only the settings read, or
+    that must not stay on a device, goes in `NOT_KEPT` (`src/offline/copy.ts`). Changes are not
+    queued: without a connection a save fails and says so. In a test, `api.offline(true)`
+    (`e2e/api.ts`) takes the connection away; opening the app again without one needs the
+    worker, so that goes in `e2e/offline.spec.ts`.
   - *Libraries.* React Router, TanStack Query and lucide-react (icons) are in. Add another only
     when the visor needs it, in its own pull request; charts are plain SVG (`LineChart`).
 - **SQL, no ORM.** Queries are plain SQL run with asyncpg, with `$1` parameters (never string

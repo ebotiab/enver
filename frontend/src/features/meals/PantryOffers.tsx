@@ -93,7 +93,7 @@ export function PantryUseOffer({ mealIds, onDone }: { mealIds: number[]; onDone:
   const use = $api.useMutation('post', '/api/pantry/use')
 
   if (offer.isPending) return <Loading />
-  if (offer.isError) return <LoadError retry={() => void offer.refetch()} />
+  if (offer.isLoadingError) return <LoadError retry={() => void offer.refetch()} />
 
   const used = offer.data.uses.filter((line) => line.status === 'used')
   const untouched = offer.data.uses.filter((line) => line.status !== 'used')

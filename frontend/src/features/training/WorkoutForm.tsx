@@ -204,7 +204,7 @@ export function WorkoutForm({
           <Button
             variant="outline"
             // Without the last session, the plan could offer more than what was done.
-            disabled={progress.isLoading || progress.isError}
+            disabled={progress.isLoading || progress.isLoadingError}
             onClick={() => setSets(startingExercises(exercises, progress.data ?? []))}
           >
             Anotar series

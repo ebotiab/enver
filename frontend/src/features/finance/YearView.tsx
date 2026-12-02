@@ -58,7 +58,7 @@ export function YearView() {
 
       {summary.isPending ? (
         <Loading />
-      ) : summary.isError ? (
+      ) : summary.isLoadingError ? (
         <LoadError retry={() => void summary.refetch()} />
       ) : (
         <>

@@ -22,7 +22,7 @@ export function RoutinesView({ onStart }: Props) {
   const [editing, setEditing] = useState<Routine | 'new' | null>(null)
 
   if (routines.isPending) return <Loading />
-  if (routines.isError) return <LoadError retry={() => void routines.refetch()} />
+  if (routines.isLoadingError) return <LoadError retry={() => void routines.refetch()} />
 
   return (
     <>

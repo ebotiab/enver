@@ -31,7 +31,7 @@ export function PlannedIncomes() {
       </p>
       {incomes.isPending ? (
         <Loading />
-      ) : incomes.isError ? (
+      ) : incomes.isLoadingError ? (
         <LoadError retry={() => void incomes.refetch()} />
       ) : incomes.data.length === 0 ? (
         <Empty action={addButton}>Todavía no tienes ingresos previstos.</Empty>

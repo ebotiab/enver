@@ -18,7 +18,7 @@ export function PantryTab() {
   const [reviewing, setReviewing] = useState(false)
 
   if (pantry.isPending) return <Loading />
-  if (pantry.isError) return <LoadError retry={() => void pantry.refetch()} />
+  if (pantry.isLoadingError) return <LoadError retry={() => void pantry.refetch()} />
 
   return (
     <>

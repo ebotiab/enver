@@ -283,6 +283,6 @@ function WholeSeries({ id, onDone }: { id: number; onDone: () => void }) {
     params: { path: { event_id: id } },
   })
   if (series.isPending) return <Loading />
-  if (series.isError) return <LoadError retry={() => void series.refetch()} />
+  if (series.isLoadingError) return <LoadError retry={() => void series.refetch()} />
   return <SeriesForm event={series.data} onDone={onDone} />
 }

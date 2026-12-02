@@ -142,7 +142,7 @@ export function CopyFromWeek({
   const source = $api.useQuery('get', '/api/meals', weekQuery(from))
   const copy = $api.useMutation('post', '/api/meals/copy')
 
-  if (source.isError) return <LoadError retry={() => void source.refetch()} />
+  if (source.isLoadingError) return <LoadError retry={() => void source.refetch()} />
   return (
     <CopyForm
       // Another origin is another copy: a question asked about the last one does not hold.
@@ -191,7 +191,7 @@ export function CopyToNextWeek({
   const target = $api.useQuery('get', '/api/meals', weekQuery(next))
   const copy = $api.useMutation('post', '/api/meals/copy')
 
-  if (target.isError) return <LoadError retry={() => void target.refetch()} />
+  if (target.isLoadingError) return <LoadError retry={() => void target.refetch()} />
   return (
     <CopyForm
       source={meals && placed(meals)}

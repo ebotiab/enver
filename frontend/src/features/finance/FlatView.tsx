@@ -36,7 +36,7 @@ export function FlatView() {
       <Section title="Lista del piso" action={addButton}>
         {items.isPending ? (
           <Loading />
-        ) : items.isError ? (
+        ) : items.isLoadingError ? (
           <LoadError retry={() => void items.refetch()} />
         ) : items.data.length === 0 ? (
           <Empty>

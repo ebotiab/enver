@@ -25,7 +25,7 @@ export function SharedExpenses({ month, currency }: Props) {
     <Section title="Compartido">
       {shared.isPending ? (
         <Loading />
-      ) : shared.isError ? (
+      ) : shared.isLoadingError ? (
         <LoadError retry={() => void shared.refetch()} />
       ) : shared.data.transactions.length === 0 ? (
         <Empty>

@@ -1,5 +1,6 @@
 // The frame around every screen: a side rail on wide screens, a bottom bar on phones, and the
 // "Añadir" button that is always one tap away. The frame takes the colour of the current area.
+import { onlineManager } from '@tanstack/react-query'
 import { Plus, Settings } from 'lucide-react'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
@@ -8,7 +9,9 @@ import { $api } from '../api/client'
 import { cx } from '../lib/cx'
 import { Button } from '../ui/Button'
 import { Toaster } from '../ui/Toaster'
+import { warmUp } from '../offline/warmup'
 import { AREAS, areaOfPath } from './areas'
+import { OfflineNotice } from './OfflineNotice'
 import { QuickAdd } from './QuickAdd'
 import { useProfile } from './session'
 import { Wordmark } from './Wordmark'
@@ -24,11 +27,22 @@ function useTimezoneSync() {
   }, [profile, mutate])
 }
 
+/** Asks ahead for what is needed without a connection, on entering and when it comes back. */
+function useWarmUp() {
+  useEffect(() => {
+    warmUp()
+    return onlineManager.subscribe((online) => {
+      if (online) warmUp()
+    })
+  }, [])
+}
+
 export function Shell() {
   const { pathname } = useLocation()
   const [adding, setAdding] = useState(false)
   const current = areaOfPath(pathname)
   useTimezoneSync()
+  useWarmUp()
 
   return (
     <div className="min-h-dvh lg:pl-60" style={{ '--accent': current.color } as CSSProperties}>
@@ -86,6 +100,7 @@ export function Shell() {
         </Link>
       </div>
 
+      <OfflineNotice />
       <main className="mx-auto max-w-5xl px-4 pt-4 pb-28 sm:px-6 lg:px-10 lg:pt-10 lg:pb-16">
         <Outlet />
       </main>

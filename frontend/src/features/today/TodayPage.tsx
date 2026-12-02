@@ -53,7 +53,7 @@ export function TodayPage() {
   const routine = useProfile().data?.day_routine
 
   if (query.isPending) return <Loading />
-  if (query.isError) return <LoadError retry={() => void query.refetch()} />
+  if (query.isLoadingError) return <LoadError retry={() => void query.refetch()} />
   const data = query.data
   const stops = dayStops(data.events, data.meals, routineOn(data.date, routine))
   const notice = unavailableNotice(data.unavailable_calendars)

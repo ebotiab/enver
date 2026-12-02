@@ -22,7 +22,7 @@ export function GuidelinesView() {
   const [editing, setEditing] = useState<Guideline | 'new' | null>(null)
 
   if (guidelines.isPending) return <Loading />
-  if (guidelines.isError) return <LoadError retry={() => void guidelines.refetch()} />
+  if (guidelines.isLoadingError) return <LoadError retry={() => void guidelines.refetch()} />
 
   const add = (
     <Button onClick={() => setEditing('new')}>

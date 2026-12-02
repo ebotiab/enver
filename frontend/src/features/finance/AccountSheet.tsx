@@ -121,7 +121,7 @@ function Valuations({ account }: { account: Account }) {
   const [showAll, setShowAll] = useState(false)
 
   if (values.isPending) return <p className="text-ink-faint">Cargando…</p>
-  if (values.isError) return <LoadError retry={() => void values.refetch()} />
+  if (values.isLoadingError) return <LoadError retry={() => void values.refetch()} />
   if (values.data.length === 0) {
     return <p className="text-ink-soft">Todavía no tiene ningún valor anotado.</p>
   }

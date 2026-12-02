@@ -134,6 +134,21 @@ a manual to be used.
   first and uses the stored page only when the network does not answer, so a new deploy always
   reaches a phone that is online, whatever version of the worker it has; and whatever goes
   wrong inside the worker ends in the network, never in a blank page.
+- Without a connection the app shows what the device last saw and saves nothing
+  (`frontend/src/offline/`). The copy on the device belongs to one account: it is erased when
+  the person signs out, when the server says the session is over (a 401 to any request) and
+  when another account signs in, and it is not used after the API changed shape. The app opens
+  from it without asking the server only while the server confirmed the session less than a
+  week ago, which is how long an idle session lasts. What only the settings read (context
+  notes, backups, the export, the suggested serving with the body data behind it) is never
+  kept. An erase that fails is finished at the next start, and until then nothing kept is
+  read. Signing out is what the server says: without a connection, or if the server refuses,
+  the person stays signed in and is told.
+- Whether there is a connection is what the requests find: an answer means there is one, a
+  request without an answer means there is not. What the device claims is only a hint, which
+  the next request confirms or corrects. A change that cannot be sent is not held back to be
+  sent later behind the person's back: it fails at once and says "Sin conexión: no se ha
+  guardado."
 
 ### Interface
 

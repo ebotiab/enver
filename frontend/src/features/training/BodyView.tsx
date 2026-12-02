@@ -20,7 +20,7 @@ export function BodyView() {
   const [editing, setEditing] = useState<Measurement | 'new' | null>(null)
 
   if (measurements.isPending) return <Loading />
-  if (measurements.isError) return <LoadError retry={() => void measurements.refetch()} />
+  if (measurements.isLoadingError) return <LoadError retry={() => void measurements.refetch()} />
   const series = weights(measurements.data)
   const latest = series.at(-1)
   const change = weightChange(series)

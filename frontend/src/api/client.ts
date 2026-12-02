@@ -1,17 +1,57 @@
 // Typed client for the API. `schema.d.ts` is generated from backend/openapi.json (`make types`):
 // never edit it by hand, and regenerate it whenever an API route or model changes.
-import { MutationCache, QueryClient } from '@tanstack/react-query'
-import createFetchClient from 'openapi-fetch'
+import { MutationCache, onlineManager, QueryClient } from '@tanstack/react-query'
+import createFetchClient, { type Middleware } from 'openapi-fetch'
 import createQueryClient from 'openapi-react-query'
 
 import { toast } from '../ui/toast'
-import { statusInErrors, statusOf } from './errors'
+import { statusInErrors, statusOf, unanswered } from './errors'
 import type { components, paths } from './schema'
+
+/**
+ * Whether there is a connection is what the requests find, not what the device claims: a phone
+ * with one bar of coverage says it is online while nothing gets an answer. An answer, whatever
+ * it says, means there is one; a request that fails without an answer means there is not. The
+ * query library's own `onlineManager` holds it (and listens to the browser too), so coming back
+ * asks again for what is on screen, and `OfflineNotice` shows it.
+ */
+const connection: Middleware = {
+  onResponse() {
+    onlineManager.setOnline(true)
+    return undefined
+  },
+  onError({ request }) {
+    // Leaving a screen cancels its requests: that is not the network's doing.
+    if (!request.signal.aborted) onlineManager.setOnline(false)
+  },
+}
+
+let whenUnauthorized = () => {}
+
+/** Registers what to do when the server says nobody is signed in (the sign-in gate does). */
+export function onUnauthorized(listener: () => void): () => void {
+  whenUnauthorized = listener
+  return () => {
+    whenUnauthorized = () => {}
+  }
+}
+
+/**
+ * A 401 means the session is over, whichever request finds out: without this, the screens would
+ * keep showing what they had with nothing to say why it no longer updates. The sign-in form's
+ * own 401 is a wrong password, not a session.
+ */
+const session: Middleware = {
+  onResponse({ response, schemaPath }) {
+    if (response.status === 401 && schemaPath !== '/api/auth/login') whenUnauthorized()
+    return undefined
+  },
+}
 
 // Same origin everywhere: in development Vite proxies /api to the local API, and in production
 // Vercel routes /api to the API (vercel.json). No CORS, no API URL in the bundle.
 export const api = createFetchClient<paths>()
-api.use(statusInErrors)
+api.use(statusInErrors, connection, session)
 
 /**
  * The same client as React hooks (TanStack Query), typed from the schema:
@@ -22,19 +62,41 @@ api.use(statusInErrors)
  */
 export const $api = createQueryClient(api)
 
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
+
 /**
  * One cache for the app. Every successful change refetches what is on screen: the areas feed
  * each other (a meal changes the shopping list, a workout changes today), and the data is small,
  * so "refetch everything visible" is simpler and safer than tracking who depends on whom.
  * A failed change says so once, here, instead of in every form; a conflict (409: a repeated name)
  * is the exception, because the form that caused it words it better (`statusOf`, api/errors.ts).
+ *
+ * Without a connection the app is read-only (src/offline/): requests are always tried and fail
+ * at once (`networkMode: 'always'`), never held back to be sent later behind the person's back,
+ * and what was seen stays in memory for a week so that the copy on the device keeps it.
  */
 export const queryClient: QueryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 15_000, retry: 1 } },
+  defaultOptions: {
+    queries: {
+      staleTime: 15_000,
+      retry: 1,
+      gcTime: WEEK_MS,
+      networkMode: 'always',
+      refetchOnReconnect: true,
+    },
+    mutations: { networkMode: 'always' },
+  },
   mutationCache: new MutationCache({
     onSuccess: () => queryClient.invalidateQueries(),
     onError: (error) => {
-      if (statusOf(error) !== 409) toast('No se ha podido guardar. Inténtalo de nuevo.')
+      const status = statusOf(error)
+      // A conflict is the form's to word; an ended session shows the sign-in form.
+      if (status === 409 || status === 401) return
+      toast(
+        unanswered(error)
+          ? 'Sin conexión: no se ha guardado.'
+          : 'No se ha podido guardar. Inténtalo de nuevo.',
+      )
     },
   }),
 })

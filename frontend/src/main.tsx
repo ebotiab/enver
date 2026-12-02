@@ -8,6 +8,7 @@ import { BrowserRouter } from 'react-router'
 
 import { queryClient } from './api/client'
 import { App } from './App'
+import { ErrorBoundary } from './app/ErrorBoundary'
 import './index.css'
 import { registerServiceWorker } from './offline/register'
 import { RequireSignIn } from './RequireSignIn'
@@ -24,9 +25,11 @@ createRoot(root).render(
     <QueryClientProvider client={queryClient}>
       {/* Sign-in until someone is signed in, then the app (src/RequireSignIn.tsx). */}
       <RequireSignIn>
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
+        <ErrorBoundary>
+          <BrowserRouter>
+            <App />
+          </BrowserRouter>
+        </ErrorBoundary>
       </RequireSignIn>
     </QueryClientProvider>
     {/* Vercel Web Analytics: no cookies; it only counts on Vercel and does nothing locally. */}

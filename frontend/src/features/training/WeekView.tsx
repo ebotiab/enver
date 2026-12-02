@@ -81,7 +81,7 @@ export function WeekView({ onPlan, onStart }: Props) {
 
       {routines.isPending || workouts.isPending ? (
         <Loading />
-      ) : routines.isError || workouts.isError ? (
+      ) : routines.isLoadingError || workouts.isLoadingError ? (
         <LoadError
           retry={() => {
             void routines.refetch()

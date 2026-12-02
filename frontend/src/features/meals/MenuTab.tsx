@@ -76,7 +76,7 @@ export function MenuTab({ week }: { week: Week }) {
       </div>
       {meals.isPending ? (
         <Loading />
-      ) : meals.isError ? (
+      ) : meals.isLoadingError ? (
         <LoadError retry={() => void meals.refetch()} />
       ) : (
         <Panel className="divide-y divide-line">

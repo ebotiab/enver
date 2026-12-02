@@ -35,7 +35,7 @@ export function ContextNotes() {
       </p>
       {notes.isPending ? (
         <Loading />
-      ) : notes.isError ? (
+      ) : notes.isLoadingError ? (
         <LoadError retry={() => void notes.refetch()} />
       ) : notes.data.length === 0 ? (
         <Empty>Aún no hay notas: cómo trabajas, tu situación, un plan…</Empty>
@@ -76,7 +76,7 @@ export function ContextNotes() {
 function LoadedNote({ slug, onDone }: { slug: string; onDone: () => void }) {
   const note = $api.useQuery('get', '/api/notes/{slug}', { params: { path: { slug } } })
   if (note.isPending) return <Loading />
-  if (note.isError) return <LoadError retry={() => void note.refetch()} />
+  if (note.isLoadingError) return <LoadError retry={() => void note.refetch()} />
   return <NoteForm note={note.data} onDone={onDone} />
 }
 

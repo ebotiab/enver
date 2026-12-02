@@ -107,6 +107,14 @@ export default defineConfig({
   define: {
     'import.meta.env.VITE_ENVIRONMENT': JSON.stringify(process.env.VERCEL_ENV ?? ''),
     'import.meta.env.VITE_COMMIT': JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA ?? ''),
+    // The shape of the API the visor was built with: a copy of the data kept on a device with
+    // another shape is not used (src/offline/device.ts).
+    'import.meta.env.VITE_SCHEMA': JSON.stringify(
+      createHash('sha256')
+        .update(readFileSync(new URL('./src/api/schema.d.ts', import.meta.url)))
+        .digest('hex')
+        .slice(0, 12),
+    ),
   },
   // Unit tests (Vitest): plain logic next to the code, `*.test.ts`. Browser tests live in e2e/.
   test: { include: ['src/**/*.test.{ts,tsx}'], environment: 'node' },
