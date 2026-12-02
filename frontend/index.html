@@ -9,8 +9,15 @@
     <meta name="robots" content="noindex" />
     <meta name="theme-color" content="#f3f4f8" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0f1122" media="(prefers-color-scheme: dark)" />
+    <!-- Installed on a phone's home screen it opens as an app, without the browser's bars. The
+         icons are drawn by `make icons`; the iPhone start-up images (one per screen size, which
+         is the only way an iPhone takes them) are added here by vite.config.ts. -->
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Enver" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <!-- prettier-ignore -->
     <title>Enver</title>
