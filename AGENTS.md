@@ -208,14 +208,14 @@ it there in the same pull request.
   - `src/enver/auth/`: sign-in. Accounts, sessions and API keys in PostgreSQL (`0002_auth.sql`), the `CurrentUser`/`AdminUser` dependencies (`deps.py`) and `/api/auth/*` (`routes.py`). The package docstring lists its invariants.
   - `src/enver/settings.py`: configuration from environment variables prefixed `ENVER_`; defaults work locally.
   - `src/enver/jobs/`: background jobs in PostgreSQL (`0004_jobs.sql`). Your tasks and the periodic schedule in `tasks.py`; the queue (`enqueue`, `run_soon`, `run_due`) in `queue.py`; `/api/jobs/tick` in `routes.py`.
-  - `src/enver/agent/`: the assistant, an LLM agent built with Pydantic AI that writes down what a sentence says. Its instructions, its two ways of ending (`done`, `ask`) and the limits of one run in `assistant.py`; its tools, which are the MCP tools called in process, in `tools.py`; the question it is waiting an answer to in `conversations.py`; the model from `ENVER_AI_MODEL` in `model.py`; `/api/assistant` in `routes.py`. Each docstring lists the rules it keeps.
+  - `src/enver/agent/`: the assistant, an LLM agent built with Pydantic AI that writes down what a sentence says. Its instructions, its two ways of ending (`done`, `ask`) and the limits of one run in `assistant.py`; its tools, which are the MCP tools called in process, in `tools.py`; the question it is waiting an answer to in `conversations.py`; its microphone in `voice.py` (a recording is transcribed by a model that reads audio, then handled as text, and kept nowhere); the models from `ENVER_AI_MODEL` and `ENVER_ASSISTANT_VOICE_MODEL` in `model.py`; `/api/assistant` in `routes.py`. Each docstring lists the rules it keeps.
   - `src/enver/observability.py`: Logfire set-up and the deployed commit. `obs.py`: production status from traces.
   - `src/enver/cli.py`: the `enver` command (`migrate`, `users`, `api-keys`, `data export|import|demo`, `jobs run|work|failed|retry`, `openapi`, `obs status`).
   - `openapi.json`: the API contract, generated (`make types`). Committed.
   - `tests/`: pytest; the integration tests use a real PostgreSQL database.
 - `frontend/`: the visor. Vite, React, TypeScript, Tailwind CSS 4 (Vite plugin, theme in `src/index.css`), oxlint (with type-aware rules), oxfmt, Vitest, Playwright.
   - `src/api/client.ts`: the typed API client and its React hooks (`$api`), the query cache and the models' names. `src/api/schema.d.ts` is generated from `backend/openapi.json`: never edit it.
-  - `src/app/`: the frame around the screens (`Shell.tsx`), the areas and their colours (`areas.ts`), the quick-add sheet (`QuickAdd.tsx`) with the assistant's field at its top (`Assistant.tsx`: a sentence to `/api/assistant`, its answer and what it wrote down, worded by `changes.ts`), the signed-in user and profile (`session.ts`).
+  - `src/app/`: the frame around the screens (`Shell.tsx`), the areas and their colours (`areas.ts`), the quick-add sheet (`QuickAdd.tsx`) with the assistant's field at its top (`Assistant.tsx`: a sentence to `/api/assistant`, typed or said, its answer and what it wrote down, worded by `changes.ts`; `recorder.ts` records with the browser's own recorder), the signed-in user and profile (`session.ts`).
   - `src/features/<area>/`: one folder per screen: `today`, `agenda`, `training`, `meals`, `finance`, `settings`. `src/ui/`: the shared primitives. `src/lib/`: dates, money.
   - `src/RequireSignIn.tsx`: the sign-in form, shown until `/api/auth/me` answers with a user; then `App`. The session cookie is HttpOnly: the visor never sees a token and never stores one.
   - `src/sw.ts`: the service worker that keeps the app on the device so that it opens without a connection (its header has its rules). It is not part of the bundle: `vite.config.ts` writes it to `/sw.js` when the build is done, with the list of the build's files, and `tsconfig.sw.json` type-checks it. `src/offline/register.ts` registers it, in production builds only.
@@ -385,7 +385,9 @@ Single checks while working: `cd backend && uv run pytest tests/test_api.py -k h
   one), and one that writes also says what it changed (`CHANGES`) and, if it would overwrite, how
   to see what is there (`ALREADY_THERE`). It only adds, each change in its own transaction; what
   changed is reported from the saved row, never from the model's words; the client never sends
-  the conversation, only the id of a question (`agent/conversations.py`).
+  the conversation, only the id of a question (`agent/conversations.py`). A recording
+  (`agent/voice.py`) is transcribed first and never stored, traced or kept in a conversation;
+  its tests script the model that listens with the `listen` fixture (`tests/test_voice.py`).
   The `building-pydantic-ai-agents` skill has the patterns; Logfire is already set up for the
   agent (`instrument_agent` in `observability.py`): its traces keep the metadata of a run (model,
   tokens, tools, duration), never what the person said, what a tool received or a file's content.

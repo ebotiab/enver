@@ -110,6 +110,7 @@ async def test_a_sentence_becomes_an_expense_and_the_answer_says_what_was_writte
             }
         ],
         "conversation": None,
+        "heard": None,
     }
     (saved,) = await expenses(api.ada)
     assert (saved["description"], saved["amount_cents"], saved["day"]) == (
@@ -717,7 +718,7 @@ def test_resolve_model_reads_the_key_from_dotenv(no_model_key: Path) -> None:
 async def test_without_a_model_key_the_assistant_says_it_is_not_there(
     api: Api, no_model_key: Path
 ) -> None:
-    assert (await api.ada.get("/api/assistant")).json() == {"enabled": False}
+    assert (await api.ada.get("/api/assistant")).json()["enabled"] is False
     response = await tell(api.ada, "12 euros en la frutería")
     assert response.status_code == 503
     assert "PYDANTIC_AI_GATEWAY_API_KEY" in response.json()["detail"]
@@ -727,7 +728,7 @@ async def test_with_a_model_key_the_assistant_is_there(
     api: Api, no_model_key: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("PYDANTIC_AI_GATEWAY_API_KEY", GATEWAY_KEY)
-    assert (await api.ada.get("/api/assistant")).json() == {"enabled": True}
+    assert (await api.ada.get("/api/assistant")).json()["enabled"] is True
 
 
 async def test_a_provider_that_is_not_installed_is_not_configured(
@@ -735,7 +736,7 @@ async def test_a_provider_that_is_not_installed_is_not_configured(
 ) -> None:
     monkeypatch.setenv(f"{PREFIX}AI_MODEL", "groq:llama-3.3-70b-versatile")
     get_settings.cache_clear()
-    assert (await api.ada.get("/api/assistant")).json() == {"enabled": False}
+    assert (await api.ada.get("/api/assistant")).json()["enabled"] is False
     response = await tell(api.ada, "Hola")
     assert response.status_code == 503
     assert "pydantic-ai-slim[groq]" in response.json()["detail"]

@@ -1,4 +1,4 @@
-"""/api/assistant: one sentence for the assistant, what it wrote down back.
+"""/api/assistant: one sentence for the assistant, typed or said, and what it wrote down back.
 
 A sentence is answered within the limits of one run (`assistant.LIMITS`, `assistant.TIMEOUT`)
 and of one person (`SENTENCES_AN_HOUR`). The answer carries what the assistant says and, apart
@@ -13,7 +13,8 @@ from typing import Annotated
 
 import logfire
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic_ai import BinaryContent
 from pydantic_ai.exceptions import (
     ModelAPIError,
     OutputTokenLimitExceeded,
@@ -30,8 +31,8 @@ from ..api.mcp_tools import Caller
 from ..auth import limits
 from ..auth.deps import CurrentUser
 from ..settings import get_settings
-from . import assistant, conversations
-from .model import resolve_model
+from . import assistant, conversations, voice
+from .model import resolve_model, resolve_voice_model
 from .tools import Change, Deps
 
 router = APIRouter(tags=["assistant"])
@@ -45,21 +46,52 @@ MAX_SENTENCE = 500
 #: What the person reads when a run stopped after saving something. In Spanish, like everything
 #: the assistant says.
 UNFINISHED = "No he podido terminar, pero esto sí ha quedado apuntado."
+#: What they read when a recording had no words to understand.
+NOT_HEARD = "No he entendido la grabación. Dilo otra vez, o escríbelo."
 
 
 class AssistantStatus(BaseModel):
     #: Whether the assistant can be used: it has a model, and the model has its key.
     enabled: bool
+    #: Whether it also listens: a sentence can be sent as a recording.
+    voice: bool
+
+
+class Recording(BaseModel):
+    # Base64 is a third longer than what it holds.
+    data: str = Field(
+        max_length=voice.MAX_BYTES * 4 // 3 + 4, description="The recording, in base64."
+    )
+    media_type: str = Field(
+        max_length=100,
+        description="Its type, as the recorder names it: audio/mp4, audio/webm;codecs=opus…",
+    )
 
 
 class Sentence(BaseModel):
-    text: Annotated[
-        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_SENTENCE)
-    ] = Field(description="What to write down, as the person would say it.")
+    """What to write down: typed (`text`) or said (`audio`), one of the two."""
+
+    text: (
+        Annotated[
+            str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_SENTENCE)
+        ]
+        | None
+    ) = Field(default=None, description="What to write down, as the person would say it.")
+    audio: Recording | None = Field(
+        default=None,
+        description="The same, said: a recording of up to half a minute. It is transcribed, "
+        "answered in `heard`, and kept nowhere.",
+    )
     conversation: uuid.UUID | None = Field(
         default=None,
         description="The `conversation` of the answer this replies to, when the assistant asked.",
     )
+
+    @model_validator(mode="after")
+    def _one_of_the_two(self) -> Sentence:
+        if (self.text is None) == (self.audio is None):
+            raise ValueError("Send either text or audio.")
+        return self
 
 
 class Answer(BaseModel):
@@ -69,6 +101,9 @@ class Answer(BaseModel):
     changes: list[Change]
     #: Set when `reply` is a question: send the person's answer with it. It lasts a few minutes.
     conversation: uuid.UUID | None
+    #: What was understood of a recording; null for a typed sentence. Empty when it had no words:
+    #: then nothing ran, and a question that was waiting still is.
+    heard: str | None = None
 
 
 def get_model() -> Model:
@@ -90,14 +125,51 @@ def get_model() -> Model:
 ModelDep = Annotated[Model, Depends(get_model)]
 
 
+def listens() -> bool:
+    try:
+        resolve_voice_model(get_settings())
+    except UserError, ImportError:
+        return False
+    return True
+
+
 @router.get("/assistant")
 async def get_status(user: CurrentUser) -> AssistantStatus:
-    """Whether the assistant is there to be used, so that a client shows it or not."""
+    """Whether the assistant is there to be used, and whether it listens, so that a client
+    shows it, and its microphone, or not."""
     try:
         resolve_model(get_settings())
     except UserError, ImportError:
-        return AssistantStatus(enabled=False)
-    return AssistantStatus(enabled=True)
+        return AssistantStatus(enabled=False, voice=False)
+    return AssistantStatus(enabled=True, voice=listens())
+
+
+def recorded(recording: Recording) -> BinaryContent:
+    """The recording a client sent, checked. 422 when it is not one."""
+    try:
+        return voice.recording(recording.data, recording.media_type)
+    except voice.NotARecording as refused:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(refused)) from None
+
+
+async def hear(audio: BinaryContent) -> str:
+    """What a recording says. 503 when the assistant does not listen."""
+    try:
+        model = resolve_voice_model(get_settings())
+    except (UserError, ImportError) as error:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, f"The assistant does not listen: {error}"
+        ) from None
+    try:
+        return await voice.transcribe(audio, model)
+    except (
+        UsageLimitExceeded,
+        OutputTokenLimitExceeded,
+        RunTimedOut,
+        ModelAPIError,
+        UnexpectedModelBehavior,
+    ) as error:
+        raise failure(error) from None
 
 
 def failure(error: Exception) -> HTTPException:
@@ -119,12 +191,15 @@ def failure(error: Exception) -> HTTPException:
 async def tell(
     sentence: Sentence, user: CurrentUser, conn: ConnectionDep, model: ModelDep
 ) -> Answer:
-    """Write down what a sentence says, as the signed-in person, and answer what was saved.
+    """Write down what a sentence says, typed or said, as the signed-in person, and answer what
+    was saved. A recording is transcribed first (`heard`) and kept nowhere.
 
     When the sentence lacks something, nothing is invented: `reply` is a question and
     `conversation` an id to send with the person's answer. 409 when that id is no longer
     waiting (answered, expired, or not the caller's).
     """
+    # What is not a recording is refused before it counts as one of the hour's sentences.
+    audio = None if sentence.audio is None else recorded(sentence.audio)
     if not await limits.take(
         conn, f"assistant:{user.id}", float(SENTENCES_AN_HOUR), 3600.0 / SENTENCES_AN_HOUR
     ):
@@ -133,6 +208,13 @@ async def tell(
             "Too many sentences for now: try again in a few minutes.",
             headers={"Retry-After": str(3600 // SENTENCES_AN_HOUR)},
         )
+    heard = None
+    if audio is not None:
+        heard = await hear(audio)
+        if not heard:
+            # Nothing to act on: a question that was waiting is left waiting.
+            return Answer(reply=NOT_HEARD, changes=[], conversation=sentence.conversation, heard="")
+    said = heard or sentence.text or ""
     waiting = None
     if sentence.conversation is not None:
         waiting = await conversations.take(conn, user.id, sentence.conversation)
@@ -147,7 +229,7 @@ async def tell(
         # One connection serves the run: its tools go one after another.
         with assistant.agent.parallel_tool_call_execution_mode("sequential"):
             result = await assistant.agent.run(
-                sentence.text,
+                said,
                 model=model,
                 deps=deps,
                 conversation=waiting,
@@ -156,8 +238,12 @@ async def tell(
             )
         if isinstance(result.output, assistant.Ask):
             kept = await conversations.keep(conn, user.id, result.conversation)
-            return Answer(reply=result.output.question, changes=deps.changes, conversation=kept)
-        return Answer(reply=result.output.text, changes=deps.changes, conversation=None)
+            return Answer(
+                reply=result.output.question, changes=deps.changes, conversation=kept, heard=heard
+            )
+        return Answer(
+            reply=result.output.text, changes=deps.changes, conversation=None, heard=heard
+        )
     except (
         UsageLimitExceeded,
         OutputTokenLimitExceeded,
@@ -174,4 +260,4 @@ async def tell(
         logfire.exception(
             "The assistant failed after saving {saved} change(s)", saved=len(deps.changes)
         )
-    return Answer(reply=UNFINISHED, changes=deps.changes, conversation=None)
+    return Answer(reply=UNFINISHED, changes=deps.changes, conversation=None, heard=heard)

@@ -33,13 +33,15 @@ export interface paths {
         };
         /**
          * Get Status
-         * @description Whether the assistant is there to be used, so that a client shows it or not.
+         * @description Whether the assistant is there to be used, and whether it listens, so that a client
+         *     shows it, and its microphone, or not.
          */
         get: operations["get_status_api_assistant_get"];
         put?: never;
         /**
          * Tell
-         * @description Write down what a sentence says, as the signed-in person, and answer what was saved.
+         * @description Write down what a sentence says, typed or said, as the signed-in person, and answer what
+         *     was saved. A recording is transcribed first (`heard`) and kept nowhere.
          *
          *     When the sentence lacks something, nothing is invented: `reply` is a question and
          *     `conversation` an id to send with the person's answer. 409 when that id is no longer
@@ -1860,6 +1862,8 @@ export interface components {
             changes: components["schemas"]["Change"][];
             /** Conversation */
             conversation: string | null;
+            /** Heard */
+            heard?: string | null;
         };
         /** Assignment */
         Assignment: {
@@ -1872,6 +1876,8 @@ export interface components {
         AssistantStatus: {
             /** Enabled */
             enabled: boolean;
+            /** Voice */
+            voice: boolean;
         };
         /** AutomaticBackups */
         AutomaticBackups: {
@@ -3220,6 +3226,19 @@ export interface components {
             /** Stretch */
             stretch?: components["schemas"]["Ingredient"][];
         };
+        /** Recording */
+        Recording: {
+            /**
+             * Data
+             * @description The recording, in base64.
+             */
+            data: string;
+            /**
+             * Media Type
+             * @description Its type, as the recorder names it: audio/mp4, audio/webm;codecs=opus…
+             */
+            media_type: string;
+        };
         /** @enum {string} */
         Repeat: "weekly" | "monthly" | "yearly";
         /** Routine */
@@ -3339,13 +3358,18 @@ export interface components {
             /** Ids */
             ids: number[];
         };
-        /** Sentence */
+        /**
+         * Sentence
+         * @description What to write down: typed (`text`) or said (`audio`), one of the two.
+         */
         Sentence: {
             /**
              * Text
              * @description What to write down, as the person would say it.
              */
-            text: string;
+            text?: string | null;
+            /** @description The same, said: a recording of up to half a minute. It is transcribed, answered in `heard`, and kept nowhere. */
+            audio?: components["schemas"]["Recording"] | null;
             /**
              * Conversation
              * @description The `conversation` of the answer this replies to, when the assistant asked.
