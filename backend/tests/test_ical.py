@@ -155,3 +155,55 @@ def test_long_texts_are_cut_to_what_an_event_holds() -> None:
         )
     )
     assert titles == ["Sin título", "a" * 200]
+
+
+def calendar_with(*events: str, header: str = "") -> bytes:
+    body = "".join(
+        f"BEGIN:VEVENT\r\nDTSTAMP:20261001T000000Z\r\n{event}\r\nEND:VEVENT\r\n" for event in events
+    )
+    return (
+        f"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//t//ES\r\n{header}{body}END:VCALENDAR\r\n"
+    ).encode()
+
+
+GOOD = "UID:good@enver.test\r\nDTSTART;VALUE=DATE:20261014\r\nSUMMARY:Bien"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "UID:no-start@enver.test\r\nSUMMARY:Sin inicio",
+        "UID:bad-rule@enver.test\r\nDTSTART;VALUE=DATE:20200101\r\nRRULE:FREQ=FOO\r\nSUMMARY:Mal",
+        "UID:bad-start@enver.test\r\nDTSTART:no-es-una-fecha\r\nSUMMARY:Mal",
+        "UID:bad-exdate@enver.test\r\nDTSTART;VALUE=DATE:20200101\r\nRRULE:FREQ=YEARLY\r\n"
+        "EXDATE:roto\r\nSUMMARY:Mal",
+    ],
+    ids=["no-start", "bad-rule", "bad-start", "bad-exdate"],
+)
+def test_a_malformed_event_is_skipped_not_the_whole_calendar(bad: str) -> None:
+    try:
+        calendar = parse(calendar_with(bad, GOOD))
+    except NotACalendar:
+        return  # Refused whole: the calendar is reported as unreadable, never a crash.
+    try:
+        found = occurrences_between(calendar, dt.date(2026, 10, 1), dt.date(2026, 10, 31), MADRID)
+    except NotACalendar:
+        return
+    assert [o.title for o in found] == ["Bien"]
+
+
+def test_an_unknown_calendar_time_zone_is_refused_as_not_a_calendar() -> None:
+    with pytest.raises(NotACalendar):
+        parse(calendar_with(GOOD, header="X-WR-TIMEZONE:Not/AZone\r\n"))
+
+
+def test_a_repeated_title_takes_the_first_and_a_repeated_uid_keeps_keys_apart() -> None:
+    other_day = "UID:good@enver.test\r\nDTSTART:20261014T090000Z\r\nSUMMARY:Otra"
+    found = occurrences_between(
+        parse(calendar_with(GOOD + "\r\nSUMMARY:Segundo", other_day)),
+        dt.date(2026, 10, 14),
+        dt.date(2026, 10, 14),
+        MADRID,
+    )
+    assert "Bien" in [o.title for o in found]
+    assert len({o.uid for o in found}) == len(found)

@@ -497,6 +497,7 @@ dependencies = [
     { name = "recurring-ical-events" },
     { name = "typer" },
     { name = "uvicorn", extra = ["standard"] },
+    { name = "x-wr-timezone" },
 ]
 
 [package.dev-dependencies]
@@ -524,6 +525,7 @@ requires-dist = [
     { name = "recurring-ical-events", specifier = ">=3" },
     { name = "typer", specifier = ">=0.29.1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
+    { name = "x-wr-timezone", specifier = ">=2.0.1" },
 ]
 
 [package.metadata.requires-dev]

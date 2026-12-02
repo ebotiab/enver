@@ -31,8 +31,12 @@ class Server:
         self.routes[url] = lambda: httpx.Response(200, content=body)
 
     def handle(self, request: httpx.Request) -> httpx.Response:
-        self.requests.append(str(request.url))
-        answer = self.routes.get(str(request.url))
+        # The request goes to the address that was checked, naming its host in `Host`.
+        assert request.url.host == "93.184.215.14"
+        assert request.extensions["sni_hostname"] == request.headers["host"].split(":")[0]
+        url = str(request.url.copy_with(host=request.headers["host"]))
+        self.requests.append(url)
+        answer = self.routes.get(url)
         return answer() if answer else httpx.Response(404)
 
 
@@ -123,6 +127,10 @@ async def test_a_webcal_address_is_read_over_https(api: Api, server: Server) -> 
         "https://[::1]/basic.ics",
         "https://servidor/basic.ics",
         "https://calendario.example/" + "a" * 2000,
+        "https://calendario.example:99999/basic.ics",
+        "https://" + "a" * 64 + ".example/basic.ics",
+        "https://calendario.example/a\u0001b.ics",
+        "https://calendario.example/a b.ics",
     ],
 )
 async def test_only_https_addresses_of_public_hosts_are_saved(api: Api, url: str) -> None:
@@ -340,3 +348,39 @@ async def test_a_failing_calendar_is_tried_again_after_a_minute(
     assert [event["title"] for event in today["events"]] == ["Día de mudanza"]
     assert today["unavailable_calendars"] == []
     assert len(server.requests) == 2
+
+
+async def test_a_feed_that_breaks_the_reader_is_unavailable_not_an_error(
+    api: Api, server: Server
+) -> None:
+    bad = (
+        b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//t//ES\r\n"
+        b"X-WR-TIMEZONE:Not/AZone\r\nEND:VCALENDAR\r\n"
+    )
+    server.routes[ADDRESS] = lambda: httpx.Response(200, content=bad)
+    created = await add(api, "Roto")
+    assert created["available"] is False
+    today = await api.ada.get("/api/today?date=2026-10-14")
+    assert today.status_code == 200
+    assert today.json()["unavailable_calendars"] == [{"id": created["id"], "name": "Roto"}]
+    assert (await api.ada.get("/api/calendars")).status_code == 200
+
+
+async def test_whatever_goes_wrong_reading_a_calendar_leaves_it_unavailable(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(request: httpx.Request) -> httpx.Response:
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr(calendars, "transport", httpx.MockTransport(broken))
+    created = await add(api, "Roto")
+    assert created["available"] is False
+    events = await api.ada.get("/api/events?start=2026-10-14&end=2026-10-14")
+    assert (events.status_code, events.json()) == (200, [])
+
+
+async def test_a_redirect_to_an_impossible_port_fails(api: Api, server: Server) -> None:
+    server.routes[ADDRESS] = lambda: httpx.Response(
+        302, headers={"Location": "https://otro.example:99999/feed.ics"}
+    )
+    assert (await add(api))["available"] is False

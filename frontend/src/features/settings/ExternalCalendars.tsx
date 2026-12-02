@@ -121,7 +121,7 @@ function CalendarForm({ calendar, onDone }: { calendar?: ExternalCalendar; onDon
         spellCheck={false}
         required={!calendar}
         maxLength={2000}
-        pattern="(https|webcal)://.+"
+        pattern="([Hh][Tt][Tt][Pp][Ss]|[Ww][Ee][Bb][Cc][Aa][Ll])://.+"
         placeholder={calendar ? `Guardada (${calendar.host})` : 'https://…/basic.ics'}
         value={url}
         onChange={(event) => setUrl(event.target.value)}

@@ -13,7 +13,8 @@ time zones, with their clock changes, defined in the feed or by name. What this 
 """
 
 import datetime as dt
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import NamedTuple
 
 import icalendar
 import recurring_ical_events
@@ -47,79 +48,125 @@ class Occurrence:
     end_time: dt.time | None
 
 
+class _Days(NamedTuple):
+    starts_on: dt.date
+    ends_on: dt.date | None
+    start_time: dt.time | None
+    end_time: dt.time | None
+
+
 def parse(data: bytes) -> icalendar.Calendar:
     """The calendar in `data`, with Google's `X-WR-TIMEZONE` applied, or `NotACalendar`."""
     try:
         calendar = icalendar.Calendar.from_ical(data)
-    except Exception as error:  # icalendar raises ValueError, but also KeyError and others
+        if not isinstance(calendar, icalendar.Calendar) or calendar.name != "VCALENDAR":
+            raise NotACalendar("Not an iCal calendar.")
+        # An unknown X-WR-TIMEZONE fails here, with the rest of what makes it unreadable.
+        return x_wr_timezone.to_standard(calendar)
+    except NotACalendar:
+        raise
+    except Exception as error:  # icalendar raises ValueError, KeyError and others
         raise NotACalendar("Not an iCal calendar.") from error
-    if not isinstance(calendar, icalendar.Calendar) or calendar.name != "VCALENDAR":
-        raise NotACalendar("Not an iCal calendar.")
-    return x_wr_timezone.to_standard(calendar)
 
 
 def occurrences_between(
     calendar: icalendar.Calendar, start: dt.date, end: dt.date, zone: dt.tzinfo
 ) -> list[Occurrence]:
     """The occurrences with at least one day in [start, end] (days in `zone`), in the order
-    they start. A malformed event is skipped, not the whole calendar."""
-    # A day around the range: a timed event's local day may differ from its day in the feed.
-    components = recurring_ical_events.of(calendar).between(
-        start - dt.timedelta(days=1), end + dt.timedelta(days=2)
-    )
+    they start. A malformed event is skipped, not the whole calendar, where the expansion can
+    tell it apart; when it cannot, the calendar is `NotACalendar`, never a crash."""
+    try:
+        # A day around the range: a timed event's local day may differ from its day in the feed.
+        components = recurring_ical_events.of(calendar, skip_bad_series=True).between(
+            start - dt.timedelta(days=1), end + dt.timedelta(days=2)
+        )
+    except Exception as error:  # whatever a third party's feed makes it raise
+        raise NotACalendar("The calendar's events cannot be read.") from error
     found = []
+    seen: set[str] = set()
     for component in components:
         if str(component.get("STATUS", "")).upper() == "CANCELLED":
             continue
-        try:
-            occurrence = _occurrence(component, zone)
-        except KeyError, TypeError, ValueError, AttributeError:
+        occurrence = _occurrence_or_none(component, zone)
+        if occurrence is None:
             continue
         if occurrence.starts_on <= end and (occurrence.ends_on or occurrence.starts_on) >= start:
-            found.append(occurrence)
+            # A feed may repeat a UID: each occurrence still has a key of its own.
+            uid, copy = occurrence.uid, 1
+            while uid in seen:
+                copy += 1
+                uid = f"{occurrence.uid}#{copy}"
+            seen.add(uid)
+            found.append(replace(occurrence, uid=uid))
     return sorted(
         found,
         key=lambda o: (o.starts_on, o.start_time is not None, o.start_time or dt.time(), o.uid),
     )
 
 
-def _occurrence(event: icalendar.Event, zone: dt.tzinfo) -> Occurrence:
-    start = event["DTSTART"].dt
-    end = event["DTEND"].dt if "DTEND" in event else None
-    duration = event["DURATION"].dt if "DURATION" in event else None
+def _occurrence_or_none(event: icalendar.Component, zone: dt.tzinfo) -> Occurrence | None:
+    """The occurrence, or `None` for a malformed event, which is left out."""
+    try:
+        return _occurrence(event, zone)
+    except Exception:  # whatever a third party's malformed event raises
+        return None
+
+
+def _value(event: icalendar.Component, key: str) -> object:
+    """A property's value (`.dt`), or `None` without it."""
+    found = event.get(key)
+    return getattr(found, "dt", None) if found is not None else None
+
+
+def _moment(event: icalendar.Component, key: str) -> dt.date | None:
+    """A date or date-time property, or `None` without it (or with another kind of value)."""
+    value = _value(event, key)
+    return value if isinstance(value, dt.date) else None
+
+
+def _occurrence(event: icalendar.Component, zone: dt.tzinfo) -> Occurrence:
+    start = _moment(event, "DTSTART")
+    if start is None:
+        raise ValueError("An event without a start.")
+    end = _moment(event, "DTEND")
+    found = _value(event, "DURATION")
+    duration = found if isinstance(found, dt.timedelta) else None
     if isinstance(start, dt.datetime):
         when = _timed(start, end, duration, zone)
     else:
         when = _all_day(start, end, duration)
-    recurrence = event["RECURRENCE-ID"].dt if "RECURRENCE-ID" in event else start
+    recurrence = _moment(event, "RECURRENCE-ID") or start
     return Occurrence(
         uid=f"{event.get('UID', '')}/{recurrence.isoformat()}",
         title=_text(event, "SUMMARY", TITLE_LENGTH) or UNTITLED,
         location=_text(event, "LOCATION", LOCATION_LENGTH),
         notes=_text(event, "DESCRIPTION", NOTES_LENGTH),
-        **when,
+        **when._asdict(),
     )
 
 
-def _text(event: icalendar.Event, key: str, length: int) -> str:
-    return str(event.get(key, "")).strip()[:length]
+def _text(event: icalendar.Component, key: str, length: int) -> str:
+    value = event.get(key, "")
+    if isinstance(value, list):  # the property is repeated: the first one counts
+        value = value[0] if value else ""
+    return str(value).strip()[:length]
 
 
 def _all_day(
     start: dt.date, end: dt.date | dt.datetime | None, duration: dt.timedelta | None
-) -> dict[str, object]:
+) -> _Days:
     if isinstance(end, dt.datetime):
         end = end.date()
     if end is None:
         end = start + (duration if duration is not None else dt.timedelta(days=1))
     # The end date is exclusive: the event's last day is the one before.
     last = end - dt.timedelta(days=1)
-    return {
-        "starts_on": start,
-        "ends_on": last if last > start else None,
-        "start_time": None,
-        "end_time": None,
-    }
+    return _Days(
+        starts_on=start,
+        ends_on=last if last > start else None,
+        start_time=None,
+        end_time=None,
+    )
 
 
 def _timed(
@@ -127,7 +174,7 @@ def _timed(
     end: dt.date | dt.datetime | None,
     duration: dt.timedelta | None,
     zone: dt.tzinfo,
-) -> dict[str, object]:
+) -> _Days:
     begins = _local(start, zone)
     if isinstance(end, dt.datetime):
         ends: dt.datetime | None = _local(end, zone)
@@ -137,22 +184,22 @@ def _timed(
     else:
         ends = None
     if ends is None or ends <= begins:
-        return {
-            "starts_on": begins.date(),
-            "ends_on": None,
-            "start_time": _clock(begins),
-            "end_time": None,
-        }
+        return _Days(
+            starts_on=begins.date(),
+            ends_on=None,
+            start_time=_clock(begins),
+            end_time=None,
+        )
     last = ends.date()
     if ends.time() == dt.time() and last > begins.date():
         # Ending at midnight, its last day is the one before.
         last -= dt.timedelta(days=1)
-    return {
-        "starts_on": begins.date(),
-        "ends_on": last if last > begins.date() else None,
-        "start_time": _clock(begins),
-        "end_time": _clock(ends),
-    }
+    return _Days(
+        starts_on=begins.date(),
+        ends_on=last if last > begins.date() else None,
+        start_time=_clock(begins),
+        end_time=_clock(ends),
+    )
 
 
 def _local(moment: dt.datetime, zone: dt.tzinfo) -> dt.datetime:

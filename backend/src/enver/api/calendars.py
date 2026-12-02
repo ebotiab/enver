@@ -46,8 +46,9 @@ router = APIRouter(tags=["calendars"])
 FRESH_FOR = 300.0
 #: How long a calendar that failed is left alone before trying again, in seconds.
 RETRY_AFTER = 60.0
-#: The longest a read may take, all of it, in seconds.
-READ_TIMEOUT = 10.0
+#: The longest a read may take, all of it, in seconds. Short: the request that reads holds a
+#: database connection meanwhile (the signed-in user's), and the pool is small.
+READ_TIMEOUT = 6.0
 MAX_BYTES = 10 * 1024 * 1024
 MAX_REDIRECTS = 3
 URL_LENGTH = 2000
@@ -64,9 +65,16 @@ def _address(value: str) -> str:
     url = value.strip()
     if url[:9].lower() == "webcal://":
         url = "https://" + url[9:]
+    if any(ord(char) <= 0x20 or ord(char) == 0x7F for char in url):
+        raise ValueError("The address cannot have spaces or control characters.")
     parts = urlsplit(url)
     if parts.scheme.lower() != "https" or not parts.hostname:
         raise ValueError("The address must start with https:// or webcal://.")
+    try:
+        _ = parts.port  # out of range raises
+        parts.hostname.encode("idna")  # a label too long raises
+    except ValueError as error:
+        raise ValueError("The address's host or port is not valid.") from error
     if not _public_name(parts.hostname):
         raise ValueError("The address must be on a public host.")
     if len(url) > URL_LENGTH:
@@ -127,7 +135,7 @@ class ExternalCalendar(CalendarRef):
 # Reading -------------------------------------------------------------------------------------
 
 
-class Unavailable(Exception):  # noqa: N818: it is a state, not a mistake of ours
+class Unavailable(Exception):  # it is a state, not a mistake of ours
     """The calendar could not be read; the message says why, without the address."""
 
 
@@ -169,7 +177,7 @@ async def read(url: str) -> icalendar.Calendar | None:
                 async with asyncio.timeout(READ_TIMEOUT):
                     data = await _download(url)
                 calendar = await asyncio.to_thread(parse, data)
-            except (Unavailable, NotACalendar, httpx.HTTPError, TimeoutError, OSError) as error:
+            except Exception as error:  # a calendar that fails never fails the page
                 reason = _reason(error)
                 span.set_attribute("reason", reason)
                 logfire.warn("External calendar unavailable: {reason}", reason=reason, host=host)
@@ -179,6 +187,8 @@ async def read(url: str) -> icalendar.Calendar | None:
         now = time.monotonic()
         for stale in [k for k, v in _reads.items() if not v.still_good(now)]:
             del _reads[stale]
+            if stale in _locks and not _locks[stale].locked():
+                del _locks[stale]
         _reads[key] = _Read(calendar, now)
         return calendar
 
@@ -190,17 +200,24 @@ def _reason(error: Exception) -> str:
             return str(error)
         case TimeoutError() | httpx.TimeoutException():
             return "It took too long to answer."
-        case _:
+        case httpx.HTTPError() | OSError():
             return f"Could not connect ({type(error).__name__})."
+        case _:
+            return f"Could not be read ({type(error).__name__})."
 
 
 async def _download(url: str) -> bytes:
     headers = {"Accept": "text/calendar, */*;q=0.5", "User-Agent": "Enver calendar reader"}
-    timeout = httpx.Timeout(READ_TIMEOUT, connect=5.0)
-    async with httpx.AsyncClient(transport=transport, timeout=timeout, headers=headers) as client:
+    timeout = httpx.Timeout(READ_TIMEOUT, connect=3.0)
+    # No proxies or .netrc from the environment for an address someone typed.
+    async with httpx.AsyncClient(
+        transport=transport, timeout=timeout, headers=headers, trust_env=False
+    ) as client:
         for _ in range(MAX_REDIRECTS + 1):
-            await _check_host(url)
-            async with client.stream("GET", url) as response:
+            target, host_header, host = await _pinned(url)
+            async with client.stream(
+                "GET", target, headers={"Host": host_header}, extensions={"sni_hostname": host}
+            ) as response:
                 if response.is_redirect and "location" in response.headers:
                     try:
                         url = _address(urljoin(url, response.headers["location"]))
@@ -219,16 +236,25 @@ async def _download(url: str) -> bytes:
     raise Unavailable("It redirects too many times.")
 
 
-async def _check_host(url: str) -> None:
-    """Refuse a host that resolves to a private, local or reserved address."""
+async def _pinned(url: str) -> tuple[str, str, str]:
+    """`url` pointed at the address its host resolves to, checked to be public, and the `Host`
+    header to send, and the host's name. Connecting to the address that was checked, instead of resolving the name
+    again, leaves no room for the name to change in between (DNS rebinding); TLS still checks
+    the certificate against the host's name (`sni_hostname`)."""
     parts = urlsplit(url)
     host = parts.hostname or ""
+    port = parts.port or 443
     try:
-        addresses = await resolve(host, parts.port or 443)
+        addresses = await resolve(host, port)
     except OSError as error:
         raise Unavailable("Its host could not be found.") from error
     if not addresses or not all(ipaddress.ip_address(a).is_global for a in addresses):
         raise Unavailable("Its host is not a public one.")
+    address = ipaddress.ip_address(addresses[0])
+    shown = f"[{address}]" if address.version == 6 else str(address)
+    userinfo, _, hostport = parts.netloc.rpartition("@")
+    netloc = f"{userinfo}@{shown}:{port}" if userinfo else f"{shown}:{port}"
+    return parts._replace(netloc=netloc).geturl(), hostport.lower(), host
 
 
 async def resolve(host: str, port: int) -> list[str]:
