@@ -9,6 +9,7 @@ from fastapi import FastAPI, Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from .. import __version__
+from ..agent import routes as agent_routes
 from ..auth import routes as auth_routes
 from ..db.migrate import migrate
 from ..db.pool import Database, connect
@@ -91,6 +92,7 @@ def create_app() -> FastAPI:
     instrument_api(app)
     app.add_middleware(BaseHTTPMiddleware, dispatch=no_store_by_default)
     app.include_router(routes.router, prefix="/api")
+    app.include_router(agent_routes.router, prefix="/api")
     app.include_router(auth_routes.router, prefix="/api")
     app.include_router(jobs_routes.router, prefix="/api")
     # One module per area of the app; each route takes `user: CurrentUser` and filters by it.

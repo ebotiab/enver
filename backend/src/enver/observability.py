@@ -86,7 +86,16 @@ def configure_logfire(settings: Settings) -> None:
         ),
     )
     logfire.instrument_asyncpg()
+    instrument_agent(settings)
     _configured = True
+
+
+def instrument_agent(settings: Settings) -> None:
+    """Agent runs, model requests and tool calls as spans; their text only if the setting allows,
+    and what a file holds (a recording) never."""
+    logfire.instrument_pydantic_ai(
+        include_content=settings.agent_trace_content, include_binary_content=False
+    )
 
 
 def request_attributes(

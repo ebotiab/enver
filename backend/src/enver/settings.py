@@ -56,6 +56,13 @@ class Settings(BaseSettings):
     backup_s3_secret_access_key: SecretStr = SecretStr("")
     backup_s3_endpoint: str = ""
     backup_s3_region: str = "us-east-1"
+    #: The agent's model (agent/), as Pydantic AI names it: `provider:model`. The default goes
+    #: through the Pydantic AI Gateway (`gateway/…`), whose key is PYDANTIC_AI_GATEWAY_API_KEY; a
+    #: provider called directly reads its own variable. Without the key, /api/agent answers 503.
+    ai_model: str = "gateway/google-cloud:gemini-3.8-flash"
+    #: Whether Logfire traces keep the text of questions and answers. Off: what a person tells
+    #: the agent is personal, and only the metadata (model, tokens, tools, duration) is kept.
+    agent_trace_content: bool = False
     #: The visor's origins, comma-separated (`https://my-app.vercel.app`). Only browsers that do not
     #: send `Sec-Fetch-Site` (from before 2023) need them: see `auth/deps.py`, `check_same_origin`.
     auth_public_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)

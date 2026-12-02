@@ -208,6 +208,7 @@ it there in the same pull request.
   - `src/enver/auth/`: sign-in. Accounts, sessions and API keys in PostgreSQL (`0002_auth.sql`), the `CurrentUser`/`AdminUser` dependencies (`deps.py`) and `/api/auth/*` (`routes.py`). The package docstring lists its invariants.
   - `src/enver/settings.py`: configuration from environment variables prefixed `ENVER_`; defaults work locally.
   - `src/enver/jobs/`: background jobs in PostgreSQL (`0004_jobs.sql`). Your tasks and the periodic schedule in `tasks.py`; the queue (`enqueue`, `run_soon`, `run_due`) in `queue.py`; `/api/jobs/tick` in `routes.py`.
+  - `src/enver/agent/`: an LLM agent built with Pydantic AI. The agent, its tools and the limits of one run in `assistant.py`; the model from `ENVER_AI_MODEL` in `model.py`; `POST /api/agent` in `routes.py`.
   - `src/enver/observability.py`: Logfire set-up and the deployed commit. `obs.py`: production status from traces.
   - `src/enver/cli.py`: the `enver` command (`migrate`, `users`, `api-keys`, `data export|import|demo`, `jobs run|work|failed|retry`, `openapi`, `obs status`).
   - `openapi.json`: the API contract, generated (`make types`). Committed.
@@ -230,7 +231,8 @@ it there in the same pull request.
 - `vercel.json`: one Vercel project with two services, the visor and the API (Python functions) under `/api`. `.github/workflows/deploy.yml`: migrates, then deploys production, and tells the owner on the pull request. `.github/workflows/blocked.yml`: tells the owner when something gets the label `bloqueada`.
 - `.agents/skills/`: skills for agents (`.claude/skills` links here). The project's own procedures
   (`change-the-api`, `add-a-screen`, `ship-a-change`, `use-the-api`, `use-the-mcp-tools`,
-  `look-at-production`) are directories; `fastapi`, `typer` and
+  `look-at-production`) are directories; `fastapi`, `typer`, `building-pydantic-ai-agents`,
+  `logfire-evals`, `logfire-gateway` and
   `logfire-instrumentation` are links to the skills those libraries ship in `backend/.venv`, so they
   follow the installed version (`make setup` creates their targets, `make check` checks them). Never
   edit a linked skill. `.vscode/`: editor settings that match the checks.
@@ -371,6 +373,17 @@ Single checks while working: `cd backend && uv run pytest tests/test_api.py -k h
   (`Every(minutes=…)`, `Daily(at=…)`, UTC). Delivery is at least once: tasks must be safe to
   repeat and short (a lease of 5 minutes); failures retry 5 times, then `jobs failed` lists them.
   The API process runs them while awake; `.github/workflows/jobs-tick.yml` calls `/api/jobs/tick` every 10 minutes.
+- **The agent.** Agent code lives in `agent/`: instructions and tools in `assistant.py` (more
+  agents next to it), the model only from `ENVER_AI_MODEL` and the provider's own key variable, never
+  a key in code. The agent is built without a model, so the API starts without a key and
+  `/api/agent` answers 503 until one is set. Every run passes `assistant.LIMITS`. Tests never call
+  a real model (`tests/conftest.py` blocks it): use Pydantic AI's `TestModel` or `FunctionModel`,
+  as `tests/test_agent.py` does. The route needs a signed-in user (`CurrentUser`).
+  The `building-pydantic-ai-agents` skill has the patterns; Logfire is already set up for the
+  agent (`instrument_agent` in `observability.py`): its traces keep the metadata of a run (model,
+  tokens, tools, duration), never what the person said, what a tool received or a file's content.
+  The default model goes through the Pydantic AI Gateway (`gateway/…`, the `logfire-gateway`
+  skill); only Google's provider is installed.
 - **Configuration.** New settings go in `settings.py` with a local default and the `ENVER_` prefix,
   and in `backend/.env.example`. Secrets never enter the repository; everything runs locally without credentials.
 - **Library skills are generic; this file wins.** Where a linked library skill and this file or
@@ -385,6 +398,12 @@ Single checks while working: `cd backend && uv run pytest tests/test_api.py -k h
   steps, signing in (`whoami`, `auth`, `projects`) and checking that data reached Logfire: work on
   the code without signing in, verify with pytest (tests never send) and, after a deploy, with
   `obs status`. Logfire accounts, projects and tokens are for the user.
+  `building-pydantic-ai-agents`, `logfire-evals` and `logfire-gateway` start with a model in
+  `Agent(...)`, `logfire.configure()` next to the agent and Logfire or Gateway sign-in
+  (`logfire-cli auth`, `whoami`, keys), and say not to use `send_to_logfire='if-token-present'`:
+  here the agent has no model of its own (`ENVER_AI_MODEL`), Logfire is configured once in
+  `observability.py` with `if-token-present` on purpose (nothing is sent without a token), and
+  keys are for the user.
 - **No repeated work.** Read what the task needs, not every file. Run long commands (`make check`,
   Playwright) once at the end, in the background if your tool allows it, and do not spend turns
   saying they are still running.
@@ -438,7 +457,7 @@ pass `--data commit_style=plain` on that update to retain the previous plain sty
 ## Deploy
 
 Visor and API are one Vercel project and one domain (`vercel.json`); the API runs as Python functions. The database is Neon through its pooler (small pool per instance, no statement cache);
-`deploy.yml` migrates with the direct connection string and then deploys. Logfire receives the traces when `LOGFIRE_TOKEN` is set. The first administrator is created with the CLI against the production database (README, "Accounts").
+`deploy.yml` migrates with the direct connection string and then deploys. Logfire receives the traces when `LOGFIRE_TOKEN` is set. The agent needs its model's key on the platform (`PYDANTIC_AI_GATEWAY_API_KEY` for the default model, which goes through the Pydantic AI Gateway). The first administrator is created with the CLI against the production database (README, "Accounts").
 The one-time manual steps (accounts, secrets, variables) are in the README, "Deploy". Never create
 or change cloud services without the user's explicit go-ahead.
 

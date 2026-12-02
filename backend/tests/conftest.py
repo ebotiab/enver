@@ -10,9 +10,14 @@ import asyncpg
 import httpx
 import pytest
 from asgi_lifespan import LifespanManager
+from pydantic_ai import models
 
 from enver.db.pool import connect
 from enver.settings import PREFIX, get_settings
+
+#: No test reaches a real model: a request to one raises instead of spending. Tests use
+#: Pydantic AI's TestModel or FunctionModel (pydantic_ai.models.test, .function) instead.
+models.ALLOW_MODEL_REQUESTS = False
 
 #: Integration tests run against a real PostgreSQL database: `make test` and the CI set this
 #: variable to a database marked as disposable by db-up or CI. Without it they are skipped.
