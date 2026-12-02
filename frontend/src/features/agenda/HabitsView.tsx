@@ -8,6 +8,8 @@ import { cx } from '../../lib/cx'
 import { today } from '../../lib/dates'
 import { moved } from '../../lib/list'
 import { WEEKDAYS, weekdaysLabel } from '../../lib/weekdays'
+import { usePending } from '../../offline/outbox'
+import { overlayChecks } from '../../offline/overlay'
 import { Button, IconButton } from '../../ui/Button'
 import { Empty, LoadError, Loading, Panel, Section } from '../../ui/Page'
 import { Sheet } from '../../ui/Sheet'
@@ -32,13 +34,15 @@ export function HabitsView() {
   })
   const order = $api.useMutation('put', '/api/habits/order')
   const [editing, setEditing] = useState<Habit | 'new' | null>(null)
+  const pending = usePending()
 
   if (habits.isPending) return <Loading />
   if (habits.isLoadingError) return <LoadError retry={() => void habits.refetch()} />
 
   const list = habits.data
   // Until the ticks arrive, no grid: drawing it empty would show every due day as missed.
-  const ticks = checks.data ? ticksByHabit(checks.data) : null
+  // With the ticks made in Hoy that wait to be sent.
+  const ticks = checks.data ? ticksByHabit(overlayChecks(checks.data, pending)) : null
 
   function move(index: number, by: number) {
     order.mutate({ body: { ids: moved(list, index, by).map((habit) => habit.id) } })

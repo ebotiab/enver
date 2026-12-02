@@ -83,6 +83,11 @@ once; `docs/cloud-sessions.md` explains what it does. What changes for you there
 - **Production, through Logfire.** If the owner has given this environment access, the Logfire
   MCP tools work here too (`look-at-production`). After merging, use them to confirm that the
   new commit is live and clean; without them, `$ENVER_URL/api/healthz` says which commit is up.
+- **Every request to `$ENVER_URL` is the owner's.** The session's network adds their
+  credentials to anything sent to that host, whether or not you add a key: a `curl` there acts
+  on their real account. Look with `GET` only (`/api/healthz`, a static file); never send a
+  request that changes state to see whether a route exists or works. That is what the tests
+  and the demo account are for.
 - What you read from the owner's account stays in the conversation: never in the repository, a
   commit, a pull request or an issue. You have no private notes of the owner; before planning
   something personal (meals, training), read their preferences (`assistant_notes` in
@@ -213,7 +218,7 @@ it there in the same pull request.
   - `src/features/<area>/`: one folder per screen: `today`, `agenda`, `training`, `meals`, `finance`, `settings`. `src/ui/`: the shared primitives. `src/lib/`: dates, money.
   - `src/RequireSignIn.tsx`: the sign-in form, shown until `/api/auth/me` answers with a user; then `App`. The session cookie is HttpOnly: the visor never sees a token and never stores one.
   - `src/sw.ts`: the service worker that keeps the app on the device so that it opens without a connection (its header has its rules). It is not part of the bundle: `vite.config.ts` writes it to `/sw.js` when the build is done, with the list of the build's files, and `tsconfig.sw.json` type-checks it. `src/offline/register.ts` registers it, in production builds only.
-  - `src/offline/`: what the visor does without a connection. `register.ts` registers the service worker. `copy.ts` has the rules of the copy of a person's data kept on their device (whose it is, how long it is trusted, what is never kept), pure code; `device.ts` reads and writes it (`store.ts`: IndexedDB) and moves it to and from the query cache; `warmup.ts` asks ahead for the day, the tasks and the week's menu and shopping list. `src/RequireSignIn.tsx` decides when the copy is used and erased; `src/app/OfflineNotice.tsx` says that there is no connection; `src/app/ErrorBoundary.tsx` erases a copy the app can no longer read.
+  - `src/offline/`: what the visor does without a connection. `register.ts` registers the service worker. `copy.ts` has the rules of the copy of a person's data kept on their device (whose it is, how long it is trusted, what is never kept), pure code; `device.ts` reads and writes it (`store.ts`: IndexedDB) and moves it to and from the query cache; `warmup.ts` asks ahead for the day, the tasks and the week's menu and shopping list. `queue.ts` has the rules of the ticks that wait to be sent (what may wait, whose they are, what an answer means), pure code; `outbox.ts` keeps them on the device and sends them; `overlay.ts` lays them over the server's data for the screens, pure code. `src/RequireSignIn.tsx` decides when the copy and the queue are used and erased; `src/app/OfflineNotice.tsx` says that there is no connection, what waits and what the server refused; `src/app/ErrorBoundary.tsx` erases a copy the app can no longer read.
   - `src/**/*.test.ts`: unit tests (Vitest). `e2e/`: browser tests (Playwright); they answer `/api` themselves through `e2e/api.ts` (`mockApi`). They run against the development server, except `e2e/offline.spec.ts`: the Playwright project `installed` runs it against the build (`vite preview`), where the service worker exists.
   - `public/`: what a phone needs to install the visor as an app: the manifest, the mark (`icon.svg`) and the PNG icons and iPhone start-up images drawn from it by `scripts/icons.mjs` (`make icons`). `scripts/splash.json` lists the iPhone screens; `vite.config.ts` writes their `<link>` tags into `index.html`. Never edit the PNGs by hand.
 - `docs/`: `design.md` (goals, decisions and the rules the code keeps), `backups.md` (automatic copies and Neon's recovery), `agents-api.md` (using the API from a script or an agent, and connecting agents to the MCP server), `cloud-sessions.md` (working from a cloud session), `tour.md` and `screenshots/` (the app with made-up data).
@@ -319,10 +324,19 @@ Single checks while working: `cd backend && uv run pytest tests/test_api.py -k h
     The data a person last saw is kept by the app itself (`src/offline/`): every query answered
     through `$api.useQuery` is kept on the device and shown again without a connection, so a
     new screen needs nothing to work read-only. A route whose data only the settings read, or
-    that must not stay on a device, goes in `NOT_KEPT` (`src/offline/copy.ts`). Changes are not
-    queued: without a connection a save fails and says so. In a test, `api.offline(true)`
-    (`e2e/api.ts`) takes the connection away; opening the app again without one needs the
-    worker, so that goes in `e2e/offline.spec.ts`.
+    that must not stay on a device, goes in `NOT_KEPT` (`src/offline/copy.ts`). Without a
+    connection a save fails and says so, except a tick (a task, a habit, a line of the shopping
+    list): those go through `send` (`src/offline/outbox.ts`), with or without a connection,
+    and wait on the device until they are sent. To let another action wait, it must set one
+    thing to one state and be harmless when repeated, on a route that says only that (never
+    one that adds or creates): add its kind to `Change`, `target` and `KINDS` in `queue.ts`,
+    its request and its line in `confirm` in `outbox.ts` (what writes a tick the server took
+    into the data in memory, or it flickers), and how it shows while it waits in `overlay.ts`,
+    laid over the data where the screen reads it (`usePending`). The queue is stored on
+    devices: never change the shape of a kind that exists, add another. In a test,
+    `api.offline(true)` (`e2e/api.ts`) takes the
+    connection away; opening the app again without one needs the worker, so that goes in
+    `e2e/offline.spec.ts`.
   - *Libraries.* React Router, TanStack Query and lucide-react (icons) are in. Add another only
     when the visor needs it, in its own pull request; charts are plain SVG (`LineChart`).
 - **SQL, no ORM.** Queries are plain SQL run with asyncpg, with `$1` parameters (never string

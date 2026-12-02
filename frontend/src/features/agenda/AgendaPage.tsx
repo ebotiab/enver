@@ -16,6 +16,8 @@ import {
   today,
   weekDays,
 } from '../../lib/dates'
+import { send, usePending } from '../../offline/outbox'
+import { overlayTasks } from '../../offline/overlay'
 import { Button, IconButton } from '../../ui/Button'
 import { Empty, LoadError, Loading, PageHeader, Panel, Section } from '../../ui/Page'
 import { Sheet } from '../../ui/Sheet'
@@ -62,13 +64,12 @@ export function AgendaPage() {
 }
 
 /**
- * Tick a task done or not. Only that is sent, never the rest of the task: a tick must not undo
- * what was edited since this screen last read it.
+ * Tick a task done or not. Only that is said, never the rest of the task: a tick must not undo
+ * what was edited since this screen last read it. It goes through the outbox, so it shows at
+ * once and, without a connection, waits to be sent.
  */
-function useToggleTask() {
-  const mark = $api.useMutation('put', '/api/tasks/{task_id}/done')
-  return (task: Task, done: boolean) =>
-    mark.mutate({ params: { path: { task_id: task.id } }, body: { done } })
+function toggle(task: Task, done: boolean) {
+  void send({ kind: 'task', taskId: task.id, done }, task.title)
 }
 
 // Week ----------------------------------------------------------------------------------------
@@ -89,7 +90,9 @@ function Week({ day: selected, chosen, setDay }: AgendaDay) {
     params: { query: { start: monday, end: sunday } },
   })
   const tasks = $api.useQuery('get', '/api/tasks')
-  const toggle = useToggleTask()
+  // With the ticks that wait to be sent on top.
+  const pending = usePending()
+  const weekTasks = tasks.data ? overlayTasks(tasks.data, pending) : []
 
   return (
     <>
@@ -119,7 +122,7 @@ function Week({ day: selected, chosen, setDay }: AgendaDay) {
         <Panel className="divide-y divide-line">
           {weekDays(monday).map((day) => {
             const dayEvents = events.data.filter((event) => isOn(event, day))
-            const dayTasks = tasks.data.filter((task) => task.due_on === day)
+            const dayTasks = weekTasks.filter((task) => task.due_on === day)
             const isToday = day === date
             const isMarked = chosen && day === selected
             return (
@@ -251,14 +254,18 @@ function Tasks() {
     { enabled: showDone },
   )
   const [editing, setEditing] = useState<Task | null>(null)
+  const pending = usePending()
 
   if (open.isPending) return <Loading />
   if (open.isLoadingError) return <LoadError retry={() => void open.refetch()} />
+  // With the ticks that wait to be sent on top.
+  const tasks = overlayTasks(open.data, pending)
+  const finished = done.data && overlayTasks(done.data, pending)
   const groups = [
-    { title: 'Atrasadas', tasks: open.data.filter((task) => task.due_on && task.due_on < date) },
-    { title: 'Hoy', tasks: open.data.filter((task) => task.due_on === date) },
-    { title: 'Próximas', tasks: open.data.filter((task) => task.due_on && task.due_on > date) },
-    { title: 'Sin fecha', tasks: open.data.filter((task) => !task.due_on) },
+    { title: 'Atrasadas', tasks: tasks.filter((task) => task.due_on && task.due_on < date) },
+    { title: 'Hoy', tasks: tasks.filter((task) => task.due_on === date) },
+    { title: 'Próximas', tasks: tasks.filter((task) => task.due_on && task.due_on > date) },
+    { title: 'Sin fecha', tasks: tasks.filter((task) => !task.due_on) },
   ].filter((group) => group.tasks.length > 0)
 
   return (
@@ -273,8 +280,8 @@ function Tasks() {
       <div className="mt-8">
         {showDone ? (
           <Section title="Hechas">
-            {done.data && done.data.length > 0 ? (
-              <TaskList tasks={done.data} onEdit={setEditing} />
+            {finished && finished.length > 0 ? (
+              <TaskList tasks={finished} onEdit={setEditing} />
             ) : (
               <p className="text-ink-soft">{done.isPending ? 'Cargando…' : 'Todavía ninguna.'}</p>
             )}
@@ -324,7 +331,6 @@ function NewTask() {
 }
 
 function TaskList({ tasks, onEdit }: { tasks: Task[]; onEdit: (task: Task) => void }) {
-  const toggle = useToggleTask()
   const date = today()
   return (
     <Panel className="divide-y divide-line">

@@ -8,8 +8,10 @@
 //   with what the device has and asks the server behind: that is what lets it open without a
 //   connection. The server still decides: its answer replaces what was assumed.
 // - When the server says nobody is signed in (401), to this file or to any request, the form
-//   comes back and everything kept on the device is erased. The same when another account
-//   signs in.
+//   comes back and the copy of the data kept on the device is erased. The same when another
+//   account signs in. The ticks that wait to be sent (offline/outbox.ts) are the exception:
+//   after a 401 they stay on the device, with the names of what was ticked, for the same
+//   person to sign in again; another account, or signing out, drops them.
 // - Signing out needs the server: without a connection the session would stay alive there, so
 //   it is refused and said.
 import {
@@ -26,6 +28,7 @@ import { api, onUnauthorized, queryClient, type User } from './api/client'
 import { SessionContext } from './app/session'
 import { Wordmark } from './app/Wordmark'
 import { forget, keep, remembered, restore, welcome } from './offline/device'
+import * as outbox from './offline/outbox'
 import { Button } from './ui/Button'
 import { TextField } from './ui/Field'
 import { toast } from './ui/toast'
@@ -120,8 +123,18 @@ export function RequireSignIn({ children }: { children: ReactNode }) {
   // The server may say that the session is over in its answer to any request.
   useEffect(() => onUnauthorized(leave), [leave])
 
-  // While someone is signed in, what they see is kept on the device.
-  useEffect(() => (user ? keep(queryClient, user) : undefined), [user])
+  // While someone is signed in, what they see is kept on the device, and the ticks they make
+  // without a connection are theirs to send. When the session only ended, those wait on the
+  // device for them to sign in again; another account drops them (outbox.ts).
+  useEffect(() => {
+    if (!user) return
+    const stop = keep(queryClient, user)
+    outbox.open(user.id)
+    return () => {
+      stop()
+      outbox.close()
+    }
+  }, [user])
 
   // Ask again when the connection or the app comes back: an installed app has no reload button,
   // and a phone brings it back from the background as it was. Without an answer yet, at once;
@@ -151,11 +164,24 @@ export function RequireSignIn({ children }: { children: ReactNode }) {
       signOut: () => {
         // Signed out is what the server says. If it could not be asked, or refused, the session
         // is still alive there and the device would only seem signed out: better not to pretend.
-        api
-          .POST('/api/auth/logout')
-          .then(({ response }) => {
-            if (response.ok || response.status === 401) leave()
-            else toast('No se ha podido cerrar la sesión. Inténtalo de nuevo.')
+        // And what waits to be sent goes first: signing out would lose it without a word.
+        void outbox
+          .flush()
+          .then(() => {
+            // The session ended while they were being sent: the form is already there, and
+            // what waits stays for when this person signs in again.
+            if (!outbox.isOpenFor(user.id)) return undefined
+            if (outbox.waiting() > 0) {
+              toast('Quedan cambios por enviar: no se puede cerrar la sesión todavía.')
+              return undefined
+            }
+            return api.POST('/api/auth/logout').then(({ response }) => {
+              if (response.ok) {
+                outbox.clear()
+                leave()
+              } else if (response.status === 401) leave()
+              else toast('No se ha podido cerrar la sesión. Inténtalo de nuevo.')
+            })
           })
           .catch(() => toast('Sin conexión: no se puede cerrar la sesión ahora.'))
       },

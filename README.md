@@ -28,7 +28,9 @@ more, screen by screen, in [docs/tour.md](docs/tour.md).
 
 It installs on a phone like an app: on an iPhone, open your installation in Safari, then Share
 and "Add to Home Screen"; on Android, Chrome's menu and "Install app". It then opens full
-screen from its own icon.
+screen from its own icon, and without a connection too: it shows what it last showed, and what
+you tick there (a task, a habit, the shopping list in the supermarket) is sent when the
+connection is back.
 
 ## One person, one private installation
 
