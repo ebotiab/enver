@@ -12,7 +12,7 @@ import { toast } from '../../ui/toast'
 import { AutomaticBackups } from './AutomaticBackups'
 import { ContextNotes } from './ContextNotes'
 import { ExternalCalendars } from './ExternalCalendars'
-import { Portion } from './Portion'
+import { Portion } from './PortionPanel'
 import { ACTIVITY_LABELS, SEX_LABELS } from './portion'
 
 export function SettingsPage() {
