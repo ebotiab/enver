@@ -12,13 +12,19 @@ import { TextField } from './ui/Field'
 type State =
   | { status: 'loading' }
   | { status: 'error' }
+  | { status: 'offline' }
   | { status: 'signed-out' }
   | { status: 'signed-in'; user: User }
 
 const UNAVAILABLE = 'El servidor no responde. Inténtalo más tarde.'
+// The request never got an answer: the installed app opens without a connection, but nobody
+// can be told apart without the server.
+const OFFLINE = 'Sin conexión. Abre Enver con conexión para poder entrar.'
 
 export function RequireSignIn({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ status: 'loading' })
+  // Counts the times the server is asked who is signed in: each change asks again.
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let active = true
@@ -30,12 +36,28 @@ export function RequireSignIn({ children }: { children: ReactNode }) {
         else setState(response.status === 401 ? { status: 'signed-out' } : { status: 'error' })
       })
       .catch(() => {
-        if (active) setState({ status: 'error' })
+        if (active) setState({ status: 'offline' })
       })
     return () => {
       active = false
     }
-  }, [])
+  }, [attempt])
+
+  // Without an answer, ask again when the connection or the app comes back: an installed app has
+  // no reload button, and a phone brings it back from the background as it was.
+  const unanswered = state.status === 'offline' || state.status === 'error'
+  useEffect(() => {
+    if (!unanswered) return
+    const again = () => {
+      if (document.visibilityState === 'visible') setAttempt((count) => count + 1)
+    }
+    window.addEventListener('online', again)
+    document.addEventListener('visibilitychange', again)
+    return () => {
+      window.removeEventListener('online', again)
+      document.removeEventListener('visibilitychange', again)
+    }
+  }, [unanswered])
 
   const user = state.status === 'signed-in' ? state.user : null
   const session = useMemo(() => {
@@ -62,6 +84,7 @@ export function RequireSignIn({ children }: { children: ReactNode }) {
       <p className="mb-8 text-ink-soft">Tu día, tu deporte, tu comida y tu dinero.</p>
       {state.status === 'loading' && <p className="text-ink-faint">Cargando…</p>}
       {state.status === 'error' && <p role="alert">{UNAVAILABLE}</p>}
+      {state.status === 'offline' && <p role="alert">{OFFLINE}</p>}
       {state.status === 'signed-out' && (
         <SignInForm onSignedIn={(signedIn) => setState({ status: 'signed-in', user: signedIn })} />
       )}

@@ -211,7 +211,8 @@ it there in the same pull request.
   - `src/app/`: the frame around the screens (`Shell.tsx`), the areas and their colours (`areas.ts`), the quick-add sheet (`QuickAdd.tsx`), the signed-in user and profile (`session.ts`).
   - `src/features/<area>/`: one folder per screen: `today`, `agenda`, `training`, `meals`, `finance`, `settings`. `src/ui/`: the shared primitives. `src/lib/`: dates, money.
   - `src/RequireSignIn.tsx`: the sign-in form, shown until `/api/auth/me` answers with a user; then `App`. The session cookie is HttpOnly: the visor never sees a token and never stores one.
-  - `src/**/*.test.ts`: unit tests (Vitest). `e2e/`: browser tests (Playwright); they answer `/api` themselves through `e2e/api.ts` (`mockApi`).
+  - `src/sw.ts`: the service worker that keeps the app on the device so that it opens without a connection (its header has its rules). It is not part of the bundle: `vite.config.ts` writes it to `/sw.js` when the build is done, with the list of the build's files, and `tsconfig.sw.json` type-checks it. `src/offline/register.ts` registers it, in production builds only.
+  - `src/**/*.test.ts`: unit tests (Vitest). `e2e/`: browser tests (Playwright); they answer `/api` themselves through `e2e/api.ts` (`mockApi`). They run against the development server, except `e2e/offline.spec.ts`: the Playwright project `installed` runs it against the build (`vite preview`), where the service worker exists.
   - `public/`: what a phone needs to install the visor as an app: the manifest, the mark (`icon.svg`) and the PNG icons and iPhone start-up images drawn from it by `scripts/icons.mjs` (`make icons`). `scripts/splash.json` lists the iPhone screens; `vite.config.ts` writes their `<link>` tags into `index.html`. Never edit the PNGs by hand.
 - `docs/`: `design.md` (goals, decisions and the rules the code keeps), `backups.md` (automatic copies and Neon's recovery), `agents-api.md` (using the API from a script or an agent), `cloud-sessions.md` (working from a cloud session), `tour.md` and `screenshots/` (the app with made-up data).
 - `.claude/settings.json`: the `SessionStart` hook that prepares a cloud session (`scripts/cloud-setup.sh`); it does nothing on a laptop.
@@ -305,6 +306,12 @@ Single checks while working: `cd backend && uv run pytest tests/test_api.py -k h
     that differ only in case: macOS cannot tell them apart). Every visible behaviour gets a
     Playwright test in `e2e/<area>.spec.ts` that starts from `mockApi` (`e2e/api.ts`) and finds
     things the way a person does (`getByRole`, `getByLabel`), on desktop and phone.
+  - *Without a connection.* The service worker (`src/sw.ts`) keeps the app, never data: do not
+    make it answer or store `/api`, and keep it one script with no imports. It only exists in a
+    build, so `make dev` never has it: its tests are `npx playwright test --project=installed`,
+    and to look at it by hand, `npx vite build && npx vite preview` (which sends `/api` to the
+    local API). A file the app needs to run must be under `assets/` in the build (anything
+    imported from `src/`) to be kept on the device; `public/` is not, except the mark.
   - *Libraries.* React Router, TanStack Query and lucide-react (icons) are in. Add another only
     when the visor needs it, in its own pull request; charts are plain SVG (`LineChart`).
 - **SQL, no ORM.** Queries are plain SQL run with asyncpg, with `$1` parameters (never string

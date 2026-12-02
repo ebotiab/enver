@@ -116,6 +116,12 @@ a manual to be used.
 - Copying a menu (from a week or a template) keeps each meal in its slot, arrives unprepared,
   and never replaces a planned meal without asking: the API refuses with a 409 unless the
   request says `replace`. Meals in slots the copy leaves empty stay.
+- The installed app opens without a connection because a service worker keeps it on the device
+  (`frontend/src/sw.ts`). It keeps the app, never data: it does not answer or store a request
+  to `/api`, one that is not a GET, or one for another origin. Opening the app asks the network
+  first and uses the stored page only when the network does not answer, so a new deploy always
+  reaches a phone that is online, whatever version of the worker it has; and whatever goes
+  wrong inside the worker ends in the network, never in a blank page.
 
 ### Interface
 
