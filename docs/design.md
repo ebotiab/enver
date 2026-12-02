@@ -201,9 +201,38 @@ PostgreSQL, one `make check` that the CI also runs. On top of the template:
   serverless functions want. *Considered:* the official MCP SDK: a dependency with its own
   session manager and transports, for features (streams, resources, prompts) the tools do not
   use.
+- The assistant (`agent/`, `POST /api/assistant`) turns a sentence into changes: a Pydantic AI
+  agent whose tools are those same MCP tools, called in process, so it keeps the API's rules
+  and acts only as the signed-in person. It is the one place where a person's words leave the
+  installation: the sentence, and what the tools answer, go to the model's provider (through
+  the Pydantic AI Gateway by default), which the deployment chooses and pays for; without a
+  key the assistant is off and nothing leaves. What it must keep:
+  - It asks instead of inventing. A sentence that lacks an amount, a quantity, a day or a
+    time, or that could mean two things, writes nothing and gets a question back; the answer
+    continues it. What was said waits in its owner's row for a few minutes and is deleted
+    when answered or expired; a client sends only the id of the question, never the
+    conversation.
+  - It only adds: it does not edit or delete, and does not replace the meal or the weight a
+    day already has. Each change is its own transaction. None of its tools moves money,
+    changes an account's value, a guideline or a routine's pause.
+  - It gets fewer tools than an MCP client: not the context notes, the notes for assistants
+    or the shopping list, and not the events of external calendars, which are other
+    people's words and never reach the model.
+  - What it reports as changed is what the API saved, read from the saved rows, whatever the
+    model says; and when a run fails after saving something, the answer still says so.
+  - A run has a ceiling (requests, tool calls, tokens, an estimated cost, seconds) and a
+    person a number of sentences an hour.
+  - Logfire keeps a run's metadata (model, tokens, which tools, how long), never the
+    sentence, what a tool received or answered, or the reply; a recording never, and the text
+    only where a deployment asks for it (`ENVER_AGENT_TRACE_CONTENT`, for a local look).
+  *Considered:* letting the model's tool calls wait for the person's approval (deferred
+  tools): a sentence should be enough, and a question when something is missing is simpler
+  to answer than a list of calls to approve. *Considered:* streaming the reply (AG-UI, the
+  Vercel AI protocol): the client would hold and send the conversation, for an answer of two
+  lines.
 
 ## Roadmap
 
 The issues of the repository are the roadmap. The larger ones: importing bank movements from CSV,
-a guided workout with timers, an assistant that turns a
-sentence into changes, and languages other than Spanish.
+a guided workout with timers, a field and a microphone in the visor for the assistant that
+turns a sentence into changes, and languages other than Spanish.

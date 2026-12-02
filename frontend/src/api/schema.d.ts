@@ -24,20 +24,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/agent": {
+    "/api/assistant": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get Status
+         * @description Whether the assistant is there to be used, so that a client shows it or not.
+         */
+        get: operations["get_status_api_assistant_get"];
         put?: never;
         /**
-         * Ask
-         * @description The agent's answer to one question from a signed-in user, within the limits of one run.
+         * Tell
+         * @description Write down what a sentence says, as the signed-in person, and answer what was saved.
+         *
+         *     When the sentence lacks something, nothing is invented: `reply` is a question and
+         *     `conversation` an id to send with the person's answer. 409 when that id is no longer
+         *     waiting (answered, expired, or not the caller's).
          */
-        post: operations["ask_api_agent_post"];
+        post: operations["tell_api_assistant_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1844,18 +1852,14 @@ export interface components {
             occurs_on?: string | null;
             external?: components["schemas"]["ExternalSource"] | null;
         };
-        /**
-         * AgentAnswer
-         * @description What the agent returns, validated by Pydantic.
-         */
-        AgentAnswer: {
-            /** Answer */
-            answer: string;
-        };
-        /** AgentQuestion */
-        AgentQuestion: {
-            /** Question */
-            question: string;
+        /** Answer */
+        Answer: {
+            /** Reply */
+            reply: string;
+            /** Changes */
+            changes: components["schemas"]["Change"][];
+            /** Conversation */
+            conversation: string | null;
         };
         /** Assignment */
         Assignment: {
@@ -1863,6 +1867,11 @@ export interface components {
             name: string;
             /** Section Id */
             section_id: number | null;
+        };
+        /** AssistantStatus */
+        AssistantStatus: {
+            /** Enabled */
+            enabled: boolean;
         };
         /** AutomaticBackups */
         AutomaticBackups: {
@@ -1997,6 +2006,31 @@ export interface components {
             spent_cents: number;
             /** Budget Cents */
             budget_cents: number | null;
+        };
+        /**
+         * Change
+         * @description One thing the assistant wrote down, as the API saved it.
+         */
+        Change: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "expense" | "task" | "event" | "meal" | "workout" | "weight";
+            /** Title */
+            title: string;
+            /** Day */
+            day?: string | null;
+            /** Time */
+            time?: string | null;
+            /** Amount Cents */
+            amount_cents?: number | null;
+            /** Slot */
+            slot?: ("breakfast" | "lunch" | "dinner" | "snack") | null;
+            /** Minutes */
+            minutes?: number | null;
+            /** Weight Kg */
+            weight_kg?: number | null;
         };
         /** CopyResult */
         CopyResult: {
@@ -3305,6 +3339,19 @@ export interface components {
             /** Ids */
             ids: number[];
         };
+        /** Sentence */
+        Sentence: {
+            /**
+             * Text
+             * @description What to write down, as the person would say it.
+             */
+            text: string;
+            /**
+             * Conversation
+             * @description The `conversation` of the answer this replies to, when the assistant asked.
+             */
+            conversation?: string | null;
+        };
         /** SetSummary */
         SetSummary: {
             /** Reps */
@@ -3961,7 +4008,27 @@ export interface operations {
             };
         };
     };
-    ask_api_agent_post: {
+    get_status_api_assistant_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantStatus"];
+                };
+            };
+        };
+    };
+    tell_api_assistant_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3970,7 +4037,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AgentQuestion"];
+                "application/json": components["schemas"]["Sentence"];
             };
         };
         responses: {
@@ -3980,7 +4047,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AgentAnswer"];
+                    "application/json": components["schemas"]["Answer"];
                 };
             };
             /** @description Validation Error */

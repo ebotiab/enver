@@ -2,7 +2,7 @@
 
 import json
 import os
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
@@ -11,6 +11,16 @@ import httpx
 import pytest
 from asgi_lifespan import LifespanManager
 from pydantic_ai import models
+from pydantic_ai.messages import (
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    ModelResponsePart,
+    ToolCallPart,
+    ToolReturnPart,
+    UserPromptPart,
+)
+from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from enver.db.pool import connect
 from enver.settings import PREFIX, get_settings
@@ -187,3 +197,73 @@ def no_calendar_network(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     calendars.forget_reads()
     yield
     calendars.forget_reads()
+
+
+# The assistant ---------------------------------------------------------------------------------
+
+
+def call(tool: str, **arguments: Any) -> ToolCallPart:
+    """What a model answers to use a tool."""
+    return ToolCallPart(tool, arguments)
+
+
+def done(text: str) -> ToolCallPart:
+    """What a model answers to finish, saying what it recorded."""
+    return ToolCallPart("done", {"text": text})
+
+
+def ask(question: str) -> ToolCallPart:
+    """What a model answers to ask the person something."""
+    return ToolCallPart("ask", {"question": question})
+
+
+class Script:
+    """A model that says what a test wrote for it, turn by turn, and keeps what it was sent: the
+    tests of the assistant decide what "the model" does, and check what the app did with it."""
+
+    def __init__(self, turns: list[list[ModelResponsePart]]) -> None:
+        self.turns = turns
+        #: What each request to the model carried: the conversation so far, and its tools.
+        self.requests: list[tuple[list[ModelMessage], AgentInfo]] = []
+
+    def __call__(self, messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        self.requests.append((list(messages), info))
+        return ModelResponse(parts=self.turns.pop(0))
+
+    def _request_parts(self) -> list[Any]:
+        messages = self.requests[-1][0] if self.requests else []
+        return [part for m in messages if isinstance(m, ModelRequest) for part in m.parts]
+
+    def said(self) -> list[str]:
+        """What the person said, as the model last read it."""
+        return [str(p.content) for p in self._request_parts() if isinstance(p, UserPromptPart)]
+
+    def returned(self, tool: str) -> list[Any]:
+        """What the tool answered to the model, call by call."""
+        return [
+            part.content
+            for part in self._request_parts()
+            if isinstance(part, ToolReturnPart)
+            and (part.tool_name, part.outcome) == (tool, "success")
+        ]
+
+    def refused(self) -> list[str]:
+        """What the model was told about the calls that did nothing."""
+        return [
+            str(part.content)
+            for part in self._request_parts()
+            if isinstance(part, ToolReturnPart) and part.outcome != "success"
+        ]
+
+
+@pytest.fixture
+def model(monkeypatch: pytest.MonkeyPatch) -> Callable[..., Script]:
+    """Put a scripted model in place of the one `AI_MODEL` names: `model([call(...)], [done(...)])`."""
+    from enver.agent import routes
+
+    def use(*turns: list[ModelResponsePart]) -> Script:
+        script = Script(list(turns))
+        monkeypatch.setattr(routes, "resolve_model", lambda settings: FunctionModel(script))
+        return script
+
+    return use

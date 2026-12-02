@@ -11,6 +11,7 @@ from typing import Any
 import asyncpg
 
 from .. import backups
+from ..agent import conversations
 from ..auth import limits, sessions
 from .schedule import Daily, Every, Periodic
 
@@ -23,9 +24,11 @@ async def prune_failed_jobs(conn: asyncpg.Connection, payload: dict[str, Any]) -
 
 
 async def delete_expired_sign_in_data(conn: asyncpg.Connection, payload: dict[str, Any]) -> None:
-    """Remove what has expired: sessions, attempt buckets."""
+    """Remove what has expired: sessions, attempt buckets, the assistant's unanswered
+    questions."""
     await sessions.delete_expired(conn)
     await limits.forget_full_buckets(conn)
+    await conversations.delete_expired(conn)
 
 
 async def back_up_accounts(conn: asyncpg.Connection, payload: dict[str, Any]) -> None:

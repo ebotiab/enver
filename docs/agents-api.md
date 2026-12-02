@@ -164,6 +164,37 @@ missing, mistyped or revoked: without a valid one the server answers 401. To try
 a key for the demo account (`uv run enver api-keys create --email demo@example.com --name mcp`
 in `backend/`). `backend/src/enver/api/mcp.py` and `mcp_tools.py` are the server and its tools.
 
+## One sentence: the assistant
+
+A script that has a sentence rather than a field for each thing can hand it to Enver's own
+assistant, which writes it down with the same tools (an expense, a task, an appointment, a meal,
+a workout, a weight) and answers what it saved:
+
+```bash
+curl -sS -X POST https://your-enver.example/api/assistant \
+  -H "Authorization: Bearer $ENVER_API_KEY" -H "Content-Type: application/json" \
+  -d '{"text": "12 euros en la frutería"}'
+```
+
+```json
+{
+  "reply": "Apuntado: 12 € en la frutería, hoy.",
+  "changes": [{"kind": "expense", "title": "Frutería", "day": "2026-12-02", "amount_cents": 1200}],
+  "conversation": null
+}
+```
+
+- `changes` is what was saved, as the API saved it; `reply` is the assistant's own words. Show
+  both, and trust `changes`: it is empty when nothing was written.
+- When the sentence lacks something (an amount, a day), nothing is written: `reply` is a
+  question and `conversation` an id. Send the person's answer with it
+  (`{"text": "12 euros", "conversation": "…"}`) within a few minutes; an id that is no longer
+  waiting answers 409, and the sentence is said again whole.
+- It only adds: to change or delete something, use the routes above.
+- The sentence goes to the model the installation uses, so it needs one configured (README,
+  "Deploy"): `GET /api/assistant` says whether it is (`{"enabled": true}`), and without it the
+  route answers 503. A person has a number of sentences an hour (429 beyond it).
+
 ## What an agent should keep in mind
 
 - **Read the person's notes first.** Before planning or writing down something personal (a

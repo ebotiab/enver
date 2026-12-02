@@ -171,9 +171,9 @@ class WorkoutSet(BaseModel):
     #: Null: not counted (a hold, a set by time).
     reps: int | None = Field(default=None, ge=0, le=1000)
     #: Null: no load (body weight, a band). Kept with two decimals, as it is stored.
-    load_kg: Annotated[float, AfterValidator(lambda kg: round(kg, 2))] | None = Field(
-        default=None, ge=0, le=9999.99
-    )
+    load_kg: (
+        Annotated[float, Field(ge=0, le=9999.99), AfterValidator(lambda kg: round(kg, 2))] | None
+    ) = None
 
 
 #: Done as planned, adapted (done differently, e.g. lighter) or skipped.

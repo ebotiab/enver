@@ -16,7 +16,7 @@ from starlette.requests import Request
 from starlette.types import Message
 
 from enver import observability
-from enver.api import mcp
+from enver.api import mcp, mcp_tools
 from enver.api.common import fetch_id
 from enver.auth import api_keys, tokens
 from enver.auth.users import User
@@ -127,6 +127,57 @@ async def test_the_key_and_what_a_tool_receives_stay_out_of_logfire(
     assert parts[1] not in exported
     assert "Herbolario inventado" not in exported  # …nor what the tool was given.
     assert "nota-inventada" not in exported
+
+
+#: The words of JSON Schema the tools' input schemas may use. A model provider reads these
+#: schemas too (the assistant, `agent/tools.py`), and refuses one with a word it does not know.
+SCHEMA_WORDS = {
+    "type",
+    "properties",
+    "required",
+    "additionalProperties",
+    "items",
+    "anyOf",
+    "enum",
+    "const",
+    "default",
+    "description",
+    "format",
+    "pattern",
+    "minimum",
+    "maximum",
+    "exclusiveMinimum",
+    "exclusiveMaximum",
+    "minLength",
+    "maxLength",
+    "minItems",
+    "maxItems",
+}
+
+
+def schema_words(node: Any) -> set[str]:
+    """Every keyword a schema uses, at any depth (the names of its properties are not keywords)."""
+    if isinstance(node, list):
+        return set().union(*(schema_words(item) for item in cast(list[Any], node)))
+    if not isinstance(node, dict):
+        return set()
+    words: set[str] = set()
+    for key, value in cast(dict[str, Any], node).items():
+        words.add(key)
+        if key == "properties":
+            words |= set().union(*(schema_words(field) for field in value.values()))
+        elif key not in ("default", "enum", "const"):
+            words |= schema_words(value)
+    return words
+
+
+def test_the_input_schemas_use_only_words_of_json_schema() -> None:
+    for name, tool in mcp_tools.TOOLS.items():
+        assert schema_words(tool.input_schema()) <= SCHEMA_WORDS, name
+    # A set's load says its range in those words, as its reps do.
+    sets = mcp_tools.TOOLS["log_workout"].input_schema()["properties"]["sets"]
+    (load, _) = sets["items"]["properties"]["load_kg"]["anyOf"]
+    assert (load["minimum"], load["maximum"]) == (0, 9999.99)
 
 
 # The protocol --------------------------------------------------------------------------------

@@ -34,9 +34,10 @@ COMMIT_FILE = Path(__file__).resolve().parents[2] / "DEPLOYED_COMMIT"
 EXCLUDED_URLS = r"/api/healthz$"
 
 #: Routes whose address never carries anything (the MCP server reads its messages from the body
-#: and its key from a header): a query string there is a mistake, an API key put in the address,
-#: and is kept out of the trace. Logfire does not scrub addresses.
-NO_QUERY_PATHS = frozenset({"/api/mcp"})
+#: and its key from a header, the assistant its sentence from the body): a query string there is
+#: a mistake, an API key or a sentence put in the address, and is kept out of the trace. Logfire
+#: does not scrub addresses.
+NO_QUERY_PATHS = frozenset({"/api/mcp", "/api/assistant"})
 
 _configured = False
 

@@ -28,19 +28,47 @@
         }
       }
     },
-    "/api/agent": {
+    "/api/assistant": {
+      "get": {
+        "tags": [
+          "assistant"
+        ],
+        "summary": "Get Status",
+        "description": "Whether the assistant is there to be used, so that a client shows it or not.",
+        "operationId": "get_status_api_assistant_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      },
       "post": {
         "tags": [
-          "agent"
+          "assistant"
         ],
-        "summary": "Ask",
-        "description": "The agent's answer to one question from a signed-in user, within the limits of one run.",
-        "operationId": "ask_api_agent_post",
+        "summary": "Tell",
+        "description": "Write down what a sentence says, as the signed-in person, and answer what was saved.\n\nWhen the sentence lacks something, nothing is invented: `reply` is a question and\n`conversation` an id to send with the person's answer. 409 when that id is no longer\nwaiting (answered, expired, or not the caller's).",
+        "operationId": "tell_api_assistant_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AgentQuestion"
+                "$ref": "#/components/schemas/Sentence"
               }
             }
           },
@@ -52,7 +80,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AgentAnswer"
+                  "$ref": "#/components/schemas/Answer"
                 }
               }
             }
@@ -6704,34 +6732,39 @@
         "title": "AgendaEvent",
         "description": "An event in a list of days: one's own (an `Event`, with its `id` and `occurs_on`) or\none of an external calendar, with `external` and no `id`: it is read-only, and only\nchanges in the calendar it comes from."
       },
-      "AgentAnswer": {
+      "Answer": {
         "properties": {
-          "answer": {
+          "reply": {
             "type": "string",
-            "title": "Answer"
+            "title": "Reply"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "conversation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation"
           }
         },
         "type": "object",
         "required": [
-          "answer"
+          "reply",
+          "changes",
+          "conversation"
         ],
-        "title": "AgentAnswer",
-        "description": "What the agent returns, validated by Pydantic."
-      },
-      "AgentQuestion": {
-        "properties": {
-          "question": {
-            "type": "string",
-            "maxLength": 2000,
-            "minLength": 1,
-            "title": "Question"
-          }
-        },
-        "type": "object",
-        "required": [
-          "question"
-        ],
-        "title": "AgentQuestion"
+        "title": "Answer"
       },
       "Assignment": {
         "properties": {
@@ -6759,6 +6792,19 @@
           "section_id"
         ],
         "title": "Assignment"
+      },
+      "AssistantStatus": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "AssistantStatus"
       },
       "AutomaticBackups": {
         "properties": {
@@ -7155,6 +7201,107 @@
           "budget_cents"
         ],
         "title": "CategorySpending"
+      },
+      "Change": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "expense",
+              "task",
+              "event",
+              "meal",
+              "workout",
+              "weight"
+            ],
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          },
+          "amount_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Cents"
+          },
+          "slot": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "breakfast",
+                  "lunch",
+                  "dinner",
+                  "snack"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes"
+          },
+          "weight_kg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight Kg"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "title"
+        ],
+        "title": "Change",
+        "description": "One thing the assistant wrote down, as the API saved it."
       },
       "CopyResult": {
         "properties": {
@@ -10653,6 +10800,35 @@
         ],
         "title": "SectionOrder"
       },
+      "Sentence": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text",
+            "description": "What to write down, as the person would say it."
+          },
+          "conversation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation",
+            "description": "The `conversation` of the answer this replies to, when the assistant asked."
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "Sentence"
+      },
       "SetSummary": {
         "properties": {
           "reps": {
@@ -12258,8 +12434,8 @@
             "anyOf": [
               {
                 "type": "number",
-                "ge": 0,
-                "le": 9999.99
+                "maximum": 9999.99,
+                "minimum": 0.0
               },
               {
                 "type": "null"
