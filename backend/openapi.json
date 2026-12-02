@@ -28,6 +28,56 @@
         }
       }
     },
+    "/api/agent": {
+      "post": {
+        "tags": [
+          "agent"
+        ],
+        "summary": "Ask",
+        "description": "The agent's answer to one question from a signed-in user, within the limits of one run.",
+        "operationId": "ask_api_agent_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentQuestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
     "/api/auth/login": {
       "post": {
         "tags": [
@@ -6653,6 +6703,35 @@
         ],
         "title": "AgendaEvent",
         "description": "An event in a list of days: one's own (an `Event`, with its `id` and `occurs_on`) or\none of an external calendar, with `external` and no `id`: it is read-only, and only\nchanges in the calendar it comes from."
+      },
+      "AgentAnswer": {
+        "properties": {
+          "answer": {
+            "type": "string",
+            "title": "Answer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "title": "AgentAnswer",
+        "description": "What the agent returns, validated by Pydantic."
+      },
+      "AgentQuestion": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Question"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "AgentQuestion"
       },
       "Assignment": {
         "properties": {

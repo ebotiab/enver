@@ -91,7 +91,9 @@ To look around with something on every screen, `make demo` creates a local accou
 made-up data and prints how to sign in (local database only: its password is public).
 
 The API documentation is at http://127.0.0.1:8000/docs while `make dev` runs. Nothing needs
-credentials locally: Logfire sends nothing without a token, and the database is the local container.
+credentials locally: Logfire sends nothing without a token, and the database is the local container. The
+agent (`POST /api/agent`) answers 503 until you put a model key in `backend/.env`
+(`PYDANTIC_AI_GATEWAY_API_KEY` for the default model, `ENVER_AI_MODEL` to change it).
 Optional local settings: `backend/.env.example` and `frontend/.env.example`.
 Several git worktrees of the project can run `make setup` and `make check` at the same time: they
 share one local PostgreSQL. Run `bash scripts/db-name.sh` to see this checkout's development
@@ -184,6 +186,13 @@ Production deploys come from `.github/workflows/deploy.yml` (migrate, then deplo
 Git integration: run `vercel link` locally and add the repository secrets `DATABASE_URL` (Neon,
 **direct**), `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` (the last two are in `.vercel/project.json`).
 
+**Agent.** The default model goes through the [Pydantic AI Gateway](https://pydantic.dev/ai-gateway):
+activate it in your Logfire organization, create a key with a spending limit, leave "Include
+messages" off in the Gateway's telemetry, and set `PYDANTIC_AI_GATEWAY_API_KEY` on the API's
+platform (or the variable of the provider in `ENVER_AI_MODEL`). Until then `/api/agent` answers
+503. What a person tells the agent goes to that provider. Logfire traces keep only the metadata
+(model, tokens, tools, duration), never the text.
+
 **GitHub.** Protect `main`: require pull requests and the checks `Backend` and `Frontend`, and
 allow auto-merge (Settings → General → "Allow auto-merge").
 
@@ -203,7 +212,7 @@ has the details.
 ## Skills for coding agents
 
 `.agents/skills/` (also `.claude/skills/`) gives agents the project's own procedures and links to
-the skills that FastAPI, Typer and Logfire ship in their packages, so the guidance matches the
+the skills that FastAPI, Typer, Pydantic AI and Logfire ship in their packages, so the guidance matches the
 installed versions. More skills that fit this project live in other repositories; add the ones you
 want with [`npx skills`](https://github.com/vercel-labs/skills) (it needs Node), which records the
 commit of each in `skills-lock.json` (commit it). `--min-release-age=7` runs a release of the tool

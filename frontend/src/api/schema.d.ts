@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask
+         * @description The agent's answer to one question from a signed-in user, within the limits of one run.
+         */
+        post: operations["ask_api_agent_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -1823,6 +1843,19 @@ export interface components {
             /** Occurs On */
             occurs_on?: string | null;
             external?: components["schemas"]["ExternalSource"] | null;
+        };
+        /**
+         * AgentAnswer
+         * @description What the agent returns, validated by Pydantic.
+         */
+        AgentAnswer: {
+            /** Answer */
+            answer: string;
+        };
+        /** AgentQuestion */
+        AgentQuestion: {
+            /** Question */
+            question: string;
         };
         /** Assignment */
         Assignment: {
@@ -3924,6 +3957,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    ask_api_agent_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentQuestion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentAnswer"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
