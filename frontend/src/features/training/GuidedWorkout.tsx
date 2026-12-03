@@ -33,6 +33,7 @@ import {
   skipRest,
   startSession,
   tickSet,
+  withDetails,
   type GuidedSession,
 } from './guided'
 import { GuidedFinish } from './GuidedFinish'
@@ -141,8 +142,9 @@ export function GuidedWorkout({ routine, onClose }: Props) {
           <div className="min-w-0">
             <p className="font-medium">{routine.name}</p>
             <p className="text-base text-ink-soft">
-              {session.endedAt === null && `Ejercicio ${index + 1} de ${exercises.length}, `}
-              {sets.done} de {sets.total} series
+              {/* The summary shows the sets itself. */}
+              {session.endedAt === null &&
+                `Ejercicio ${index + 1} de ${exercises.length}, ${sets.done} de ${sets.total} series`}
             </p>
           </div>
           <IconButton label="Salir" onClick={onClose} className="-mr-2">
@@ -157,6 +159,7 @@ export function GuidedWorkout({ routine, onClose }: Props) {
             sets={doneSets(session, exercises, defaults)}
             done={sets.done}
             total={sets.total}
+            onDetails={(details) => setSession(withDetails(session, details))}
             onBack={() => change({ ...session, endedAt: null })}
             onDone={() => {
               clearSession(deviceStorage(), user.id, routine.id)

@@ -1,18 +1,27 @@
 // The end of a guided workout: what was done, read at a glance (big numbers and icons), and one
-// button that saves it. Everything has a value already, so saving without touching anything is
-// right; effort, pain, the result and a note are there only for whoever wants them, folded away.
-// If saving fails the workout stays on the device, and the same button tries again.
+// button that saves it, always in reach at the bottom. Everything has a value already, so saving
+// without touching anything is right; effort, pain, the result and a note are there only for
+// whoever wants them, folded away, and kept in the workout on the device like the rest. If saving
+// fails the workout stays on the device, and the same button tries again without saving it twice.
 import { ChevronDown, Clock, Dumbbell, ListChecks, Timer, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 
-import { $api, type Routine, type Workout } from '../../api/client'
+import { $api, api, queryClient, type Routine, type Workout } from '../../api/client'
 import { useProfile } from '../../app/session'
 import { cx } from '../../lib/cx'
 import { formatSpan } from '../../lib/dates'
 import { Button } from '../../ui/Button'
 import { TextAreaField } from '../../ui/Field'
 import { Panel } from '../../ui/Page'
-import { loggedSets, movedKg, workedMinutes, type GuidedSession } from './guided'
+import { toast } from '../../ui/toast'
+import {
+  loggedSets,
+  movedKg,
+  underAMinute,
+  workedMinutes,
+  type FinishDetails,
+  type GuidedSession,
+} from './guided'
 import { STATUS_LABELS } from './labels'
 import { formatKg, type ExerciseSets } from './progress'
 
@@ -25,26 +34,73 @@ type Props = {
   sets: ExerciseSets[]
   done: number
   total: number
+  /** A detail chosen: it goes into the workout kept on the device. */
+  onDetails: (change: FinishDetails) => void
   onBack: () => void
   /** Saved or discarded: the workout is over. */
   onDone: () => void
 }
 
-export function GuidedFinish({ routine, session, sets, done, total, onBack, onDone }: Props) {
+export function GuidedFinish({
+  routine,
+  session,
+  sets,
+  done,
+  total,
+  onDetails,
+  onBack,
+  onDone,
+}: Props) {
   const timeZone = useProfile().data?.timezone
   const create = $api.useMutation('post', '/api/workouts')
-  const [details, setDetails] = useState(false)
-  const [status, setStatus] = useState<Status>(done === total ? 'done' : 'adapted')
-  const [effort, setEffort] = useState<number | null>(null)
-  const [pain, setPain] = useState<number | null>(null)
-  const [notes, setNotes] = useState('')
+  const [checking, setChecking] = useState(false)
+  const details = session.details ?? {}
+  const status: Status = details.status ?? (done === total ? 'done' : 'adapted')
+  // Open from the start when something was already chosen (a failed save, back from the workout).
+  const [open, setOpen] = useState(
+    details.effort != null || details.pain != null || Boolean(details.notes) || !!details.status,
+  )
   const [discarding, setDiscarding] = useState(false)
   const ended = session.endedAt ?? session.startedAt
   const minutes = workedMinutes(session)
   const logged = loggedSets(sets)
-  const kilos = movedKg(logged)
+  const kilos = Math.round(movedKg(logged))
+  const busy = create.isPending || checking
+  const startedAt = new Date(session.startedAt).toISOString()
 
-  function save() {
+  function saved() {
+    toast('Entreno guardado')
+    onDone()
+  }
+
+  /** Whether the server already has this workout: a save whose answer was lost got there. */
+  async function alreadySaved(): Promise<boolean> {
+    try {
+      const { data } = await api.GET('/api/workouts', {
+        params: { query: { start: session.day, end: session.day } },
+      })
+      return (data ?? []).some(
+        (workout) =>
+          workout.routine_id === routine.id &&
+          workout.started_at != null &&
+          Date.parse(workout.started_at) === session.startedAt,
+      )
+    } catch {
+      // No answer either: saving again will say so.
+      return false
+    }
+  }
+
+  async function save() {
+    if (create.isError) {
+      setChecking(true)
+      const there = await alreadySaved()
+      setChecking(false)
+      if (there) {
+        void queryClient.invalidateQueries()
+        return saved()
+      }
+    }
     create.mutate(
       {
         body: {
@@ -53,107 +109,144 @@ export function GuidedFinish({ routine, session, sets, done, total, onBack, onDo
           day: session.day,
           status,
           minutes,
-          started_at: new Date(session.startedAt).toISOString(),
+          started_at: startedAt,
           ended_at: new Date(ended).toISOString(),
-          effort,
-          pain,
-          notes: notes.trim(),
+          effort: details.effort ?? null,
+          pain: details.pain ?? null,
+          notes: (details.notes ?? '').trim(),
           sets: logged,
         },
       },
-      { onSuccess: onDone },
+      { onSuccess: saved },
     )
   }
 
+  // With nothing ticked, saving is a second choice: the big button goes back to the workout.
+  const empty = done === 0
+  const saveButton = (
+    <Button
+      variant={empty ? 'outline' : 'primary'}
+      className={cx(!empty && 'min-h-14 text-xl')}
+      disabled={busy}
+      onClick={() => void save()}
+    >
+      {create.isError ? 'Reintentar' : 'Guardar entreno'}
+    </Button>
+  )
+  const backButton = (
+    <Button
+      variant={empty ? 'primary' : 'outline'}
+      className={cx(empty && 'min-h-14 text-xl')}
+      onClick={onBack}
+    >
+      Volver al entreno
+    </Button>
+  )
+
   return (
-    <section className="grid content-start gap-4" aria-label="Resumen del entreno">
-      <h2 className="font-display text-2xl font-semibold tracking-tight">Entreno terminado</h2>
-      <dl className="grid grid-cols-2 gap-3">
-        <Figure icon={Timer} label="Duración" value={`${minutes} min`} />
-        <Figure
-          icon={Clock}
-          label="Horario"
-          value={formatSpan(session.startedAt, ended, timeZone)}
-          small
-        />
-        <Figure icon={ListChecks} label="Series" value={`${done}/${total}`} />
-        {kilos > 0 && <Figure icon={Dumbbell} label="Kilos movidos" value={formatKg(kilos)} />}
-      </dl>
-
-      {create.isError && (
-        <p role="alert" className="font-medium text-danger">
-          No se ha guardado. Sigue en este móvil.
-        </p>
-      )}
-      <Button className="min-h-14 text-xl" disabled={create.isPending} onClick={save}>
-        {create.isError ? 'Reintentar' : 'Guardar entreno'}
-      </Button>
-
-      <Button
-        variant="quiet"
-        aria-expanded={details}
-        onClick={() => setDetails((open) => !open)}
-        className="justify-self-start"
-      >
-        Añadir detalles
-        <ChevronDown className={cx('size-4 transition-transform', details && 'rotate-180')} />
-      </Button>
-      {details && (
-        <div className="grid gap-4 text-base">
-          <Choice label="Resultado">
-            {Object.entries(STATUS_LABELS).map(([value, label]) => (
-              <Option
-                key={value}
-                name="Resultado"
-                checked={status === value}
-                onClick={() => setStatus(value as Status)}
-              >
-                {label}
-              </Option>
-            ))}
-          </Choice>
-          <Scale label="Esfuerzo" from={1} to={10} value={effort} onChange={setEffort} />
-          <Scale label="Dolor" from={0} to={10} value={pain} onChange={setPain} />
-          <TextAreaField
-            label="Nota"
-            rows={2}
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
+    <>
+      <section className="grid content-start gap-4" aria-label="Resumen del entreno">
+        <h2 className="font-display text-2xl font-semibold tracking-tight">Entreno terminado</h2>
+        {/* An odd last figure takes the whole row: no gap is left. */}
+        <dl className="grid grid-cols-2 gap-3 [&>*:last-child:nth-child(odd)]:col-span-2">
+          <Figure
+            icon={Timer}
+            label="Duración"
+            value={underAMinute(session) ? '<1 min' : `${minutes} min`}
           />
-        </div>
-      )}
+          <Figure
+            icon={Clock}
+            label="Horario"
+            value={formatSpan(session.startedAt, ended, timeZone)}
+          />
+          <Figure icon={ListChecks} label="Series" value={`${done}/${total}`} />
+          {kilos > 0 && <Figure icon={Dumbbell} label="Kilos movidos" value={formatKg(kilos)} />}
+        </dl>
 
-      <div className="grid grid-cols-2 gap-3 border-t border-line pt-4 text-base">
-        <Button variant="outline" onClick={onBack}>
-          Volver al entreno
-        </Button>
         <Button
-          variant="danger"
-          onClick={() => {
-            if (!discarding) return setDiscarding(true)
-            onDone()
-          }}
+          variant="quiet"
+          aria-expanded={open}
+          onClick={() => setOpen((shown) => !shown)}
+          className="justify-self-start"
         >
-          {discarding ? 'Sí, descartar' : 'Descartar'}
+          Añadir detalles
+          <ChevronDown className={cx('size-4 transition-transform', open && 'rotate-180')} />
         </Button>
-      </div>
-    </section>
+        {open && (
+          <div className="grid gap-4 pb-2 text-base">
+            <Scale
+              label="Esfuerzo"
+              from={1}
+              to={10}
+              value={details.effort ?? null}
+              onChange={(effort) => onDetails({ effort })}
+            />
+            <Scale
+              label="Dolor"
+              from={0}
+              to={10}
+              value={details.pain ?? null}
+              onChange={(pain) => onDetails({ pain })}
+            />
+            <Choice label="Resultado">
+              {Object.entries(STATUS_LABELS).map(([value, label]) => (
+                <Option
+                  key={value}
+                  name="Resultado"
+                  checked={status === value}
+                  onClick={() => onDetails({ status: value as Status })}
+                >
+                  {label}
+                </Option>
+              ))}
+            </Choice>
+            <TextAreaField
+              label="Nota"
+              rows={2}
+              value={details.notes ?? ''}
+              onChange={(event) => onDetails({ notes: event.target.value })}
+            />
+          </div>
+        )}
+      </section>
+
+      {/* Always in sight, at the bottom, like the workout's own buttons. */}
+      <fieldset
+        aria-label="Acciones"
+        className="sticky bottom-0 -mx-4 grid gap-3 border-t border-line bg-paper px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
+      >
+        {create.isError && (
+          <p role="alert" className="text-base font-medium text-danger">
+            No se ha guardado. Sigue en este dispositivo.
+          </p>
+        )}
+        {empty ? backButton : saveButton}
+        <div className="grid grid-cols-2 gap-3 text-base">
+          {empty ? saveButton : backButton}
+          <Button
+            variant="danger"
+            onClick={() => {
+              if (!discarding) return setDiscarding(true)
+              onDone()
+            }}
+          >
+            {discarding ? 'Sí, descartar' : 'Descartar'}
+          </Button>
+        </div>
+      </fieldset>
+    </>
   )
 }
 
+/** The type size that fits a value in half a phone's width: longer values, smaller numbers. */
+function sizeFor(value: string): string {
+  if (value.length <= 7) return 'text-3xl'
+  if (value.length <= 9) return 'text-2xl'
+  return 'text-xl leading-9'
+}
+
 /** One number of the summary: an icon, the number in big and a word under it. */
-function Figure({
-  icon: Icon,
-  label,
-  value,
-  small = false,
-}: {
-  icon: LucideIcon
-  label: string
-  value: string
-  /** For a longer value (a span of hours), so that it fits its half of a phone. */
-  small?: boolean
-}) {
+function Figure({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
   return (
     <Panel className="grid gap-1 px-3 py-3">
       <Icon className="order-1 size-6 text-accent" aria-hidden />
@@ -161,7 +254,7 @@ function Figure({
       <dd
         className={cx(
           'order-2 font-display font-semibold tracking-tight tabular-nums whitespace-nowrap',
-          small ? 'text-xl leading-9' : 'text-3xl',
+          sizeFor(value),
         )}
       >
         {value}
