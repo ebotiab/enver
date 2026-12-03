@@ -4,8 +4,9 @@
 // or finishing one routine never touches another.
 //
 // Each set shows its reps and load, filled in with what was done last time (progress.ts,
-// `lastTimeSets`). The session keeps only what is not that default: what was corrected, and what a
-// set showed when it was ticked, so a set done keeps its numbers even if the default changes.
+// `lastTimeSets`). The session keeps only what is not that default: each field corrected (only that
+// field, so a default that arrives later still fills the other), and what a set showed when it was
+// ticked, so a set done keeps its numbers even if the default changes.
 import type { Exercise } from '../../api/client'
 import { secondsLeft } from '../../lib/countdown'
 import type { ExerciseSets, SetDraft } from './progress'
@@ -31,13 +32,16 @@ export type GuidedSession = {
   /** When the running rest ends; null when there is none. */
   restEndsAt: number | null
   /**
-   * The reps and load kept for each set, by exercise and set; null (or missing) shows the default.
-   * Missing in a workout saved before sets had numbers.
+   * The reps and load kept for each set, by exercise and set; a field missing (or a null set)
+   * shows the default. Missing in a workout saved before sets had numbers.
    */
-  entries: ((SetDraft | null)[] | null)[]
+  entries: (KeptSet[] | null)[]
   /** Sets added beyond the plan, by exercise. Missing in a workout saved before they existed. */
   extra: number[]
 }
+
+/** What is kept of one set: the fields that are not the default. */
+type KeptSet = Partial<SetDraft> | null
 
 const NO_SET: SetDraft = { reps: '', load: '' }
 
@@ -96,7 +100,8 @@ export function shownSets(
   const kept = session.entries[index] ?? []
   const shown: SetDraft[] = []
   for (let place = 0; place < setsIn(session, exercises, index); place++) {
-    shown.push(kept[place] ?? defaults[place] ?? shown.at(-1) ?? NO_SET)
+    const base = defaults[place] ?? shown.at(-1) ?? NO_SET
+    shown.push({ ...base, ...kept[place] })
   }
   return shown
 }
@@ -104,7 +109,7 @@ export function shownSets(
 function withEntries(
   session: GuidedSession,
   index: number,
-  change: (kept: (SetDraft | null)[]) => (SetDraft | null)[],
+  change: (kept: KeptSet[]) => KeptSet[],
 ): GuidedSession {
   const entries = Array.from(
     { length: Math.max(session.entries.length, index + 1) },
@@ -138,7 +143,9 @@ export function tickSet(
   const kept =
     ticking && shown
       ? withEntries(session, index, (entries) => {
-          for (let place = 0; place < count; place++) entries[place] ??= shown[place] ?? NO_SET
+          for (let place = 0; place < count; place++) {
+            entries[place] = { ...shown[place], ...entries[place] }
+          }
           return entries
         })
       : session
@@ -165,10 +172,10 @@ export function editSet(
   const done = doneIn(session, index)
   return withEntries(session, index, (entries) => {
     const at = number - 1
-    entries[at] = { ...(shown[at] ?? NO_SET), ...change }
+    entries[at] = { ...entries[at], ...change }
     if (change.load !== undefined) {
       for (let place = Math.max(number, done); place < shown.length; place++) {
-        entries[place] = { ...(entries[place] ?? shown[place] ?? NO_SET), load: change.load }
+        entries[place] = { ...entries[place], load: change.load }
       }
     }
     return entries
@@ -252,11 +259,12 @@ export function deviceStorage(): Storage | null {
   }
 }
 
-function isDraft(value: unknown): value is SetDraft | null {
+function isKeptSet(value: unknown): value is KeptSet {
   if (value === null) return true
   if (typeof value !== 'object') return false
   const draft = value as Record<string, unknown>
-  return typeof draft.reps === 'string' && typeof draft.load === 'string'
+  const field = (field: unknown) => field === undefined || typeof field === 'string'
+  return field(draft.reps) && field(draft.load)
 }
 
 /** What is kept on the device, in its shape of today or of before sets had numbers. */
@@ -270,7 +278,9 @@ function isSession(value: unknown): value is Kept {
   return (
     (entries === undefined ||
       (Array.isArray(entries) &&
-        entries.every((sets) => sets === null || (Array.isArray(sets) && sets.every(isDraft))))) &&
+        entries.every(
+          (sets) => sets === null || (Array.isArray(sets) && sets.every(isKeptSet)),
+        ))) &&
     (extra === undefined ||
       (Array.isArray(extra) && extra.every((count) => typeof count === 'number'))) &&
     typeof session.routineId === 'number' &&

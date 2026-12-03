@@ -246,6 +246,33 @@ describe('the numbers of each set', () => {
     expect(shown(session, 0).map((set) => set.load)).toEqual(['45', '45', '45'])
   })
 
+  it('keeps only what was corrected, so a default that arrives later still shows', () => {
+    // Before the last session is known, loads show empty.
+    const blank = defaults.map((sets) => sets.map((set) => ({ ...set, load: '' })))
+    let session = startSession(1, '2026-11-30', T0)
+    const before = shownSets(session, exercises, 0, blank[0] ?? [])
+    session = editSet(session, exercises, 0, 2, { reps: '11' }, before)
+    // Then the defaults arrive: the reps corrected stay, the load comes from the defaults.
+    expect(shown(session, 0)).toEqual([
+      { reps: '10', load: '40' },
+      { reps: '11', load: '40' },
+      { reps: '8', load: '37,5' },
+    ])
+  })
+
+  it('opens the numbers kept by the first version of this screen', () => {
+    const storage = memory()
+    const first = {
+      ...startSession(1, '2026-11-30', T0),
+      done: [1],
+      entries: [[{ reps: '7', load: '40' }]],
+      extra: [1],
+    }
+    storage.setItem('enver:entreno:7:1', JSON.stringify(first))
+    const session = loadSession(storage, 7, 1, T0)
+    expect(session && shown(session, 0)[0]).toEqual({ reps: '7', load: '40' })
+  })
+
   it('leaves a ticked set alone when an earlier one changes its load', () => {
     let session = startSession(1, '2026-11-30', T0)
     session = tickSet(session, exercises, 0, 2, T0, shown(session, 0))

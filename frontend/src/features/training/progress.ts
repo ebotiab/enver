@@ -82,11 +82,36 @@ export function lastTimeSets(
   })
 }
 
-/** A field moved by one tap of − or +: never below zero; from empty, + starts at the step. */
+/**
+ * A field moved by one tap of − or +: from empty, + starts at the step; brought down to zero or
+ * below, it is empty again, which is saved as nothing, never as zero.
+ */
 export function stepped(text: string, by: number): string {
   const value = readNumber(text)
-  if (value === null) return by > 0 ? editable(by) : text
-  return editable(Math.max(0, Math.round((value + by) * 100) / 100))
+  if (value === null) return by > 0 ? editable(by) : ''
+  const next = Math.round((value + by) * 100) / 100
+  return next > 0 ? editable(next) : ''
+}
+
+/** What a reps field keeps of what is typed: a whole number of up to four digits. */
+export function cleanReps(text: string): string {
+  return text.replace(/\D/g, '').slice(0, 4)
+}
+
+/**
+ * What a kilos field keeps of what is typed: up to four digits, one decimal separator (the first
+ * one typed, comma or point) and up to two decimals. Never something that is not a number.
+ */
+export function cleanKg(text: string): string {
+  const kept = text.replace(/[^\d.,]/g, '')
+  const at = kept.search(/[.,]/)
+  if (at === -1) return kept.slice(0, 4)
+  const whole = kept.slice(0, at).slice(0, 4) || '0'
+  const decimals = kept
+    .slice(at + 1)
+    .replace(/[.,]/g, '')
+    .slice(0, 2)
+  return `${whole}${kept[at]}${decimals}`
 }
 
 /** The heaviest load in an exercise's history, or null without one. */
@@ -169,6 +194,13 @@ export function setsSummary(sets: readonly SetDone[]): string {
 /** "Última vez, 27 nov: 4 × 10 reps con 40 kg". */
 export function lastSessionLabel(last: LastSession, reference?: string): string {
   return `Última vez, ${formatDayMonth(last.day, reference)}: ${setsSummary(last.sets)}`
+}
+
+/** "27 nov · 40 kg": the day of the last session and its heaviest load, in a few words. */
+export function lastSessionShort(last: LastSession, reference?: string): string {
+  const loads = last.sets.flatMap((set) => (set.load_kg == null ? [] : [set.load_kg]))
+  const day = formatDayMonth(last.day, reference)
+  return loads.length ? `${day} · ${formatKg(Math.max(...loads))}` : day
 }
 
 /** The points of the load chart, oldest first. */

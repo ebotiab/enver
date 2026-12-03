@@ -1,10 +1,12 @@
 // The sets of the exercise on screen in the guided workout: each one with its reps and load already
-// filled in, ticked with one tap, and corrected only if needed with − and + or by typing.
-import { Check, Minus, Plus } from 'lucide-react'
+// filled in, ticked with one tap, and corrected only if needed with − and + or by typing. A set with
+// nothing to count (a hold of 40 s, no load) is only ticked, unless the person asks for the boxes.
+import { Check, Minus, Plus, Trophy } from 'lucide-react'
+import { useState } from 'react'
 
 import { cx } from '../../lib/cx'
 import { Button, IconButton } from '../../ui/Button'
-import { isBest, stepped, type SetDraft } from './progress'
+import { cleanKg, cleanReps, isBest, stepped, type SetDraft } from './progress'
 
 /** One tap of − or +. */
 const REPS_STEP = 1
@@ -12,6 +14,8 @@ const KG_STEP = 2.5
 
 type Props = {
   sets: SetDraft[]
+  /** What the plan says for each set, shown when there is nothing to count ("40 s"). */
+  planned: string
   done: number
   /** The heaviest load in the exercise's history: a set above it is a new best. */
   best: number | null
@@ -20,31 +24,38 @@ type Props = {
   onAdd: () => void
 }
 
-export function GuidedSets({ sets, done, best, onTick, onEdit, onAdd }: Props) {
+// The two boxes of a set stand a little apart, so that the + of one is not taken for the − of the
+// other.
+const ROW = 'grid grid-cols-[3rem_1fr_1fr] items-center gap-x-4'
+
+export function GuidedSets({ sets, planned, done, best, onTick, onEdit, onAdd }: Props) {
+  const nothingToCount = sets.every((set) => set.reps === '' && set.load === '')
+  const [counting, setCounting] = useState(!nothingToCount)
+  const boxes = counting || !nothingToCount
+
   return (
     <div className="grid gap-2">
-      <div
-        aria-hidden
-        className="grid grid-cols-[3.5rem_1fr_1fr] gap-2 text-sm font-medium text-ink-soft"
-      >
-        <span />
-        <span className="text-center">Reps</span>
-        <span className="text-center">Kg</span>
-      </div>
+      {boxes && (
+        <div aria-hidden className={cx(ROW, 'text-sm font-medium text-ink-soft')}>
+          <span />
+          <span className="text-center">Reps</span>
+          <span className="text-center">Kg</span>
+        </div>
+      )}
       <ol aria-label="Series" className="grid gap-2">
         {sets.map((set, place) => {
           const number = place + 1
           const ticked = number <= done
           const name = `serie ${number}`
           return (
-            <li key={number} className="grid grid-cols-[3.5rem_1fr_1fr] items-center gap-2">
+            <li key={number} className={ROW}>
               <button
                 type="button"
                 aria-label={`Serie ${number}`}
                 aria-pressed={ticked}
                 onClick={() => onTick(number)}
                 className={cx(
-                  'flex size-14 items-center justify-center rounded-full border-2 text-xl font-semibold tabular-nums transition-colors',
+                  'flex size-12 items-center justify-center rounded-full border-2 text-xl font-semibold tabular-nums transition-colors',
                   ticked
                     ? 'border-accent bg-accent text-on-accent'
                     : 'border-line hover:border-accent',
@@ -52,40 +63,48 @@ export function GuidedSets({ sets, done, best, onTick, onEdit, onAdd }: Props) {
               >
                 {ticked ? <Check className="size-6" strokeWidth={3} aria-hidden /> : number}
               </button>
-              <Stepper
-                label={`Repeticiones, ${name}`}
-                less={`Restar una repetición, ${name}`}
-                more={`Sumar una repetición, ${name}`}
-                value={set.reps}
-                step={REPS_STEP}
-                inputMode="numeric"
-                // Whole numbers only: a rep is not split.
-                clean={(text) => text.replace(/\D/g, '')}
-                onChange={(reps) => onEdit(number, { reps })}
-              />
-              <Stepper
-                label={`Kg, ${name}`}
-                less={`Restar 2,5 kg, ${name}`}
-                more={`Sumar 2,5 kg, ${name}`}
-                value={set.load}
-                step={KG_STEP}
-                inputMode="decimal"
-                clean={(text) => text.replace(/[^\d.,]/g, '')}
-                onChange={(load) => onEdit(number, { load })}
-              />
-              {isBest(set.load, best) && (
-                <p className="col-span-2 col-start-2 text-sm font-medium text-accent">
-                  Mejor marca
-                </p>
+              {!boxes ? (
+                <span className="col-span-2 text-ink-soft">{planned}</span>
+              ) : (
+                <>
+                  <Stepper
+                    label={`Repeticiones, ${name}`}
+                    less={`Restar una repetición, ${name}`}
+                    more={`Sumar una repetición, ${name}`}
+                    value={set.reps}
+                    step={REPS_STEP}
+                    inputMode="numeric"
+                    clean={cleanReps}
+                    onChange={(reps) => onEdit(number, { reps })}
+                  />
+                  <Stepper
+                    label={`Kg, ${name}`}
+                    less={`Restar 2,5 kg, ${name}`}
+                    more={`Sumar 2,5 kg, ${name}`}
+                    value={set.load}
+                    step={KG_STEP}
+                    inputMode="decimal"
+                    clean={cleanKg}
+                    onChange={(load) => onEdit(number, { load })}
+                    best={isBest(set.load, best)}
+                  />
+                </>
               )}
             </li>
           )
         })}
       </ol>
-      <Button variant="quiet" className="justify-self-start" onClick={onAdd}>
-        <Plus className="size-4" aria-hidden />
-        Añadir serie
-      </Button>
+      <div className="flex flex-wrap gap-x-2">
+        <Button variant="quiet" onClick={onAdd}>
+          <Plus className="size-4" aria-hidden />
+          Añadir serie
+        </Button>
+        {!boxes && (
+          <Button variant="quiet" onClick={() => setCounting(true)}>
+            Anotar repeticiones y kilos
+          </Button>
+        )}
+      </div>
     </div>
   )
 }
@@ -99,6 +118,7 @@ function Stepper({
   inputMode,
   clean,
   onChange,
+  best = false,
 }: {
   label: string
   less: string
@@ -108,9 +128,20 @@ function Stepper({
   inputMode: 'numeric' | 'decimal'
   clean: (text: string) => string
   onChange: (value: string) => void
+  /** A new best: a small sign in the corner, which leaves the row's height as it is. */
+  best?: boolean
 }) {
   return (
-    <div className="flex min-w-0 items-center rounded-xl border border-line bg-surface focus-within:border-accent">
+    <div className="relative flex min-w-0 items-center rounded-xl border border-line bg-surface focus-within:border-accent">
+      {best && (
+        <span
+          title="Mejor marca"
+          className="absolute -top-2 left-1/2 flex size-5 -translate-x-1/2 items-center justify-center rounded-full bg-accent text-on-accent"
+        >
+          <Trophy className="size-3" aria-hidden />
+          <span className="sr-only">Mejor marca</span>
+        </span>
+      )}
       <IconButton label={less} onClick={() => onChange(stepped(value, -step))}>
         <Minus className="size-4" aria-hidden />
       </IconButton>

@@ -39,7 +39,7 @@ import {
 import { GuidedSets } from './GuidedSets'
 import {
   bestLoad,
-  lastSessionLabel,
+  lastSessionShort,
   lastTimeSets,
   type ExerciseSets,
   type SetDraft,
@@ -143,7 +143,7 @@ export function GuidedWorkout({ routine, onClose }: Props) {
       style={accent('training')}
       className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-paper p-0 text-ink"
     >
-      <div className="mx-auto grid min-h-full max-w-lg grid-rows-[auto_1fr_auto] gap-6 px-4 pt-4 pb-8 text-lg">
+      <div className="mx-auto grid min-h-full max-w-lg grid-rows-[auto_1fr_auto] gap-4 px-4 pt-4 text-lg">
         <header className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="font-medium">{routine.name}</p>
@@ -180,42 +180,52 @@ export function GuidedWorkout({ routine, onClose }: Props) {
               change(editSet(session, exercises, index, number, edit, shownIn(index)))
             }
             onAdd={() => change(addSet(session, index))}
-            rest={restLeft(session, now)}
-            rested={rested}
-            onSkipRest={() => change(skipRest(session))}
           />
         ) : (
           <p className="text-ink-soft">Esta rutina no tiene ejercicios.</p>
         )}
 
         {session.endedAt === null && (
-          <nav className="grid grid-cols-2 gap-3" aria-label="Ejercicios">
-            <Button
-              variant="outline"
-              className="min-h-14 text-lg"
-              disabled={index === 0}
-              onClick={() => change(goTo(session, exercises, index - 1))}
-            >
-              Anterior
-            </Button>
-            {isLast ? (
-              <Button
-                variant={sets.done === sets.total ? 'primary' : 'outline'}
-                className="min-h-14 text-lg"
-                onClick={() => change(finish(session, Date.now()))}
-              >
-                Terminar
-              </Button>
-            ) : (
+          // Always in sight, at the bottom: what is done with the phone in one hand.
+          <footer className="sticky bottom-0 -mx-4 grid gap-3 border-t border-line bg-paper px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            {exercise && (
+              <TickBar
+                done={Math.min(session.done[index] ?? 0, setsIn(session, exercises, index))}
+                total={setsIn(session, exercises, index)}
+                onTick={(number) => tick(index, number)}
+                rest={restLeft(session, now)}
+                rested={rested}
+                onSkipRest={() => change(skipRest(session))}
+              />
+            )}
+            <nav className="grid grid-cols-2 gap-3" aria-label="Ejercicios">
               <Button
                 variant="outline"
                 className="min-h-14 text-lg"
-                onClick={() => change(goTo(session, exercises, index + 1))}
+                disabled={index === 0}
+                onClick={() => change(goTo(session, exercises, index - 1))}
               >
-                Siguiente
+                Anterior
               </Button>
-            )}
-          </nav>
+              {isLast ? (
+                <Button
+                  variant={sets.done === sets.total ? 'primary' : 'outline'}
+                  className="min-h-14 text-lg"
+                  onClick={() => change(finish(session, Date.now()))}
+                >
+                  Terminar
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  className="min-h-14 text-lg"
+                  onClick={() => change(goTo(session, exercises, index + 1))}
+                >
+                  Siguiente
+                </Button>
+              )}
+            </nav>
+          </footer>
         )}
       </div>
     </dialog>
@@ -230,9 +240,6 @@ function ExerciseView({
   onTick,
   onEdit,
   onAdd,
-  rest,
-  rested,
-  onSkipRest,
 }: {
   exercise: Exercise
   progress: ExerciseProgress | undefined
@@ -241,66 +248,94 @@ function ExerciseView({
   onTick: (number: number) => void
   onEdit: (number: number, change: Partial<SetDraft>) => void
   onAdd: () => void
-  rest: number
-  rested: boolean
-  onSkipRest: () => void
 }) {
-  const total = sets.length
-  // What to do, without the load (on its own line) or the rest (the timer shows it).
+  // One short line: what to do (the rest is on the timer), the planned load only when the rows
+  // show no kilos, and the last time in a few words (the rows already show it set by set).
   const prescription = exerciseDetail({ ...exercise, load: '', rest_seconds: null })
+  const showsKilos = sets.some((set) => set.load !== '')
+  const summary = [
+    prescription,
+    showsKilos ? '' : exercise.load,
+    history?.last ? `Última vez ${lastSessionShort(history.last)}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
-    <section className="grid content-start gap-5">
+    <section className="grid content-start gap-4">
       <div className="grid gap-1">
-        <h2 className="font-display text-3xl font-semibold tracking-tight">{exercise.name}</h2>
-        {history?.last && (
-          <p className="text-base text-ink-soft">{lastSessionLabel(history.last)}</p>
+        <h2 className="font-display text-2xl font-semibold tracking-tight">{exercise.name}</h2>
+        {summary && <p className="truncate text-base text-ink-soft">{summary}</p>}
+        {exercise.notes && (
+          <p className="line-clamp-2 text-base whitespace-pre-line text-ink-soft">
+            {exercise.notes}
+          </p>
         )}
-        {prescription && <p className="text-2xl">{prescription}</p>}
-        {exercise.load && <p className="text-xl text-ink-soft">Carga: {exercise.load}</p>}
-        {exercise.notes && <p className="whitespace-pre-line text-ink-soft">{exercise.notes}</p>}
       </div>
 
       <GuidedSets
+        // A new exercise starts with its own boxes open or closed.
+        key={exercise.name}
         sets={sets}
+        planned={exercise.reps}
         done={done}
         best={bestLoad(history?.history ?? [])}
         onTick={onTick}
         onEdit={onEdit}
         onAdd={onAdd}
       />
+    </section>
+  )
+}
 
-      {done < total ? (
-        <Button className="min-h-16 text-xl" onClick={() => onTick(done + 1)}>
-          Marcar serie {done + 1}
-        </Button>
-      ) : (
-        <p className="font-medium text-accent">Ejercicio hecho</p>
-      )}
-
+/** The button for the next set and the rest that follows it. */
+function TickBar({
+  done,
+  total,
+  onTick,
+  rest,
+  rested,
+  onSkipRest,
+}: {
+  done: number
+  total: number
+  onTick: (number: number) => void
+  rest: number
+  rested: boolean
+  onSkipRest: () => void
+}) {
+  return (
+    <>
       {rest > 0 && (
-        <Panel className="flex items-center justify-between gap-3 px-4 py-3">
-          <div>
+        <Panel className="flex items-center justify-between gap-3 px-4 py-2">
+          <div className="flex items-baseline gap-3">
             <p className="text-base text-ink-soft">Descanso</p>
             <p
               role="timer"
               aria-label={`Descanso: quedan ${formatCountdown(rest)}`}
-              className="text-4xl font-semibold tabular-nums"
+              className="text-3xl font-semibold tabular-nums"
             >
               {formatCountdown(rest)}
             </p>
           </div>
-          <Button variant="outline" className="min-h-12" onClick={onSkipRest}>
+          <Button variant="outline" className="min-h-11" onClick={onSkipRest}>
             Saltar
           </Button>
         </Panel>
       )}
       {rest === 0 && rested && (
-        <p role="alert" className="text-2xl font-semibold text-accent">
+        <p role="alert" className="text-xl font-semibold text-accent">
           Descanso terminado
         </p>
       )}
-    </section>
+      {done < total ? (
+        <Button className="min-h-14 text-xl" onClick={() => onTick(done + 1)}>
+          Marcar serie {done + 1}
+        </Button>
+      ) : (
+        <p className="font-medium text-accent">Ejercicio hecho</p>
+      )}
+    </>
   )
 }
 
