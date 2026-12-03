@@ -8,7 +8,13 @@
       "framework": "vite",
       "buildCommand": "npm run build",
       "outputDirectory": "dist",
-      "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+      "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
+      "headers": [
+        {
+          "source": "/exercises/(.*)",
+          "headers": [{ "key": "Cache-Control", "value": "public, max-age=2592000" }]
+        }
+      ]
     },
     "backend": {
       "root": "backend/",

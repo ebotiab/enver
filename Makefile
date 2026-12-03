@@ -76,7 +76,7 @@ icons: ## Redraw the installed app's icons and iPhone start-up images from front
 	@cd frontend && node scripts/icons.mjs
 
 exercises: ## Regenerate the exercise catalog and its pictures from free-exercise-db (docs/exercise-catalog.md)
-	@cd frontend && node scripts/exercises.mjs
+	@cd frontend && node scripts/exercises.mjs $(ARGS)
 
 check: ## Everything the CI checks: format, lint, types, API contract, tests, build, Playwright
 	@$(MAKE) db-up

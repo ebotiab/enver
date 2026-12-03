@@ -80,7 +80,10 @@ Steps 1 to 4 are the same; then:
   Never merge with a check failing or still running, and never push to `main` directly.
 - **After the merge.** The deploy workflow migrates and deploys. Check its run
   (`gh api "repos/{owner}/{repo}/actions/runs?branch=main&per_page=3" --jq '.workflow_runs[] | "\(.name): \(.status) \(.conclusion)"'`)
-  and, when `ENVER_URL` is set, that `$ENVER_URL/api/healthz` reports the merge commit. If
+  and, when `ENVER_URL` is set, that `$ENVER_URL/api/healthz` reports the merge commit. A
+  change that adds or moves a file the API reads at run time (like `exercises.json`) is checked
+  with a `GET` of a route that reads it too (`$ENVER_URL/api/exercises`): a package without the
+  file only fails there. If
   `backend/` changed, step 8 (`enver obs status`) works here too when the environment has the
   Logfire key (`scripts/cloud-setup.sh` sets `LOGFIRE_READ_TOKEN`); exit 3 means it has not. If the
   deploy fails, say so at once: do not try again blindly.
