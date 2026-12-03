@@ -115,7 +115,7 @@ each tool goes through the same route and rules as the API: it acts as the key's
 | `add_task` | A task, with an optional date and repetition. |
 | `add_event` | An appointment, once or repeating. |
 | `plan_meal` | The meal of a day and slot; the same day and slot again replaces it. Servings default to `portion_factor`. |
-| `log_workout` | A workout of one routine (or none), with optional sets. |
+| `log_workout` | A workout of one routine (or none), with optional sets and start and end times. |
 | `log_weight` | The weight of a day; the same day again corrects it, keeping the day's waist. |
 
 The tools read and add. None deletes, and none touches backups, API keys or the profile: to

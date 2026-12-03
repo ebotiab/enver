@@ -1,7 +1,7 @@
 // Entreno guiado: a routine done at the gym, one exercise at a time on the whole screen. Each set
 // is ticked as it is done, with its reps and load already filled in from the last time; the rest
 // after it counts down by the clock and rings when it is over, and the screen stays on. Leaving
-// keeps what was done (guided.ts); finishing offers to log it with its sets.
+// keeps what was done (guided.ts); finishing shows a summary that saves it in one tap.
 import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
@@ -33,19 +33,12 @@ import {
   skipRest,
   startSession,
   tickSet,
-  workedMinutes,
   type GuidedSession,
 } from './guided'
+import { GuidedFinish } from './GuidedFinish'
 import { GuidedSets } from './GuidedSets'
-import {
-  bestLoad,
-  lastSessionShort,
-  lastTimeSets,
-  type ExerciseSets,
-  type SetDraft,
-} from './progress'
+import { bestLoad, lastSessionShort, lastTimeSets, type SetDraft } from './progress'
 import { exerciseDetail } from './routine'
-import { WorkoutForm } from './WorkoutForm'
 
 /** The time, read only in event handlers and effects, never while rendering. */
 function clockNow(): number {
@@ -158,11 +151,12 @@ export function GuidedWorkout({ routine, onClose }: Props) {
         </header>
 
         {session.endedAt !== null ? (
-          <Finish
+          <GuidedFinish
             routine={routine}
             session={session}
             sets={doneSets(session, exercises, defaults)}
-            complete={sets.done === sets.total}
+            done={sets.done}
+            total={sets.total}
             onBack={() => change({ ...session, endedAt: null })}
             onDone={() => {
               clearSession(deviceStorage(), user.id, routine.id)
@@ -336,60 +330,6 @@ function TickBar({
         <p className="font-medium text-accent">Ejercicio hecho</p>
       )}
     </>
-  )
-}
-
-function Finish({
-  routine,
-  session,
-  sets,
-  complete,
-  onBack,
-  onDone,
-}: {
-  routine: Routine
-  session: GuidedSession
-  /** The sets ticked, to log without writing them down again. */
-  sets: ExerciseSets[]
-  complete: boolean
-  onBack: () => void
-  onDone: () => void
-}) {
-  const [discarding, setDiscarding] = useState(false)
-  const minutes = workedMinutes(session)
-
-  return (
-    <section className="grid content-start gap-4">
-      <h2 className="font-display text-3xl font-semibold tracking-tight">Registrar entreno</h2>
-      <p className="text-ink-soft">
-        {minutes} min desde que empezaste.{' '}
-        {complete ? 'Todas las series hechas.' : 'Quedan series sin marcar.'}
-      </p>
-      <div className="text-base">
-        <WorkoutForm
-          routine={routine}
-          day={session.day}
-          minutes={minutes}
-          sets={sets}
-          status={complete ? 'done' : 'adapted'}
-          onDone={onDone}
-        />
-      </div>
-      <div className="grid grid-cols-2 gap-3 border-t border-line pt-4">
-        <Button variant="outline" onClick={onBack}>
-          Volver al entreno
-        </Button>
-        <Button
-          variant="danger"
-          onClick={() => {
-            if (!discarding) return setDiscarding(true)
-            onDone()
-          }}
-        >
-          {discarding ? 'Sí, descartar' : 'Descartar'}
-        </Button>
-      </div>
-    </section>
   )
 }
 

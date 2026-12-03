@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 
 import { $api, type Workout } from '../../api/client'
+import { useProfile } from '../../app/session'
 import { cx } from '../../lib/cx'
 import { formatWeek, today } from '../../lib/dates'
 import { Button } from '../../ui/Button'
@@ -17,6 +18,7 @@ export function LogView() {
     params: { query: logRange(today()) },
   })
   const [editing, setEditing] = useState<Workout | 'new' | null>(null)
+  const timeZone = useProfile().data?.timezone
 
   if (workouts.isPending) return <Loading />
   if (workouts.isLoadingError) return <LoadError retry={() => void workouts.refetch()} />
@@ -49,7 +51,9 @@ export function LogView() {
                     >
                       {workout.title}
                     </span>
-                    <span className="block text-sm text-ink-soft">{workoutDetail(workout)}</span>
+                    <span className="block text-sm text-ink-soft">
+                      {workoutDetail(workout, timeZone)}
+                    </span>
                   </button>
                 ))}
               </Panel>

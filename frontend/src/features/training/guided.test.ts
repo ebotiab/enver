@@ -11,6 +11,8 @@ import {
   finish,
   goTo,
   loadSession,
+  loggedSets,
+  movedKg,
   progress,
   restLeft,
   saveSession,
@@ -335,5 +337,46 @@ describe('the numbers of each set', () => {
     const bad = { ...startSession(1, '2026-11-30', T0), entries: [[{ reps: 10 }]] }
     storage.setItem('enver:entreno:7:1', JSON.stringify(bad))
     expect(loadSession(storage, 7, 1, T0)).toBeNull()
+  })
+})
+
+describe('the sets saved', () => {
+  const press = (...sets: [string, string][]) => [
+    { exercise: 'Press', sets: sets.map(([reps, load]) => ({ reps, load })) },
+  ]
+
+  it('reads a load left ending in a separator, and a lone separator as nothing', () => {
+    expect(loggedSets(press(['8', '22,'], ['8', ','], ['8', '22.5']))).toEqual([
+      { exercise: 'Press', reps: 8, load_kg: 22 },
+      { exercise: 'Press', reps: 8, load_kg: null },
+      { exercise: 'Press', reps: 8, load_kg: 22.5 },
+    ])
+  })
+
+  it('saves a zero typed by hand as nothing', () => {
+    expect(loggedSets(press(['0', '0'], ['0', '0,0']))).toEqual([
+      { exercise: 'Press', reps: null, load_kg: null },
+      { exercise: 'Press', reps: null, load_kg: null },
+    ])
+  })
+
+  it('never sends what the API would refuse', () => {
+    expect(loggedSets(press(['9999', '99999']))).toEqual([
+      { exercise: 'Press', reps: 1000, load_kg: 9999.99 },
+    ])
+    const many = [{ exercise: 'Press', sets: Array(400).fill({ reps: '1', load: '' }) }]
+    expect(loggedSets(many)).toHaveLength(300)
+  })
+
+  it('adds up the kilos moved by the sets that have reps and load', () => {
+    expect(movedKg([])).toBe(0)
+    expect(
+      movedKg([
+        { exercise: 'Press', reps: 10, load_kg: 40 },
+        { exercise: 'Press', reps: 8, load_kg: 42.5 },
+        { exercise: 'Plancha', reps: null, load_kg: null },
+        { exercise: 'Remo', reps: 12, load_kg: null },
+      ]),
+    ).toBe(740)
   })
 })

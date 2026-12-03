@@ -1,6 +1,6 @@
 // The log: the workouts of the last weeks, grouped by the week they belong to.
 import type { Workout } from '../../api/client'
-import { addDays, formatShortDay, mondayOf } from '../../lib/dates'
+import { addDays, formatShortDay, formatSpan, mondayOf } from '../../lib/dates'
 import { workoutResult } from './week'
 
 /** How many weeks the log shows, the current one included. */
@@ -22,9 +22,13 @@ export function byWeek(workouts: readonly Workout[]): { monday: string; workouts
   return [...weeks].map(([monday, list]) => ({ monday, workouts: list }))
 }
 
-/** "lun 23 nov, Hecho, 45 min, esfuerzo 7, dolor 2". */
-export function workoutDetail(workout: Workout): string {
-  const parts = [formatShortDay(workout.day), workoutResult(workout)]
+/** "lun 23 nov, 18:05 – 18:51, Hecho, 45 min, esfuerzo 7, dolor 2". */
+export function workoutDetail(workout: Workout, timeZone?: string | null): string {
+  const parts = [formatShortDay(workout.day)]
+  if (workout.started_at && workout.ended_at) {
+    parts.push(formatSpan(workout.started_at, workout.ended_at, timeZone))
+  }
+  parts.push(workoutResult(workout))
   if (workout.effort != null) parts.push(`esfuerzo ${workout.effort}`)
   if (workout.pain != null) parts.push(`dolor ${workout.pain}`)
   return parts.join(', ')

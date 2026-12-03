@@ -7,9 +7,9 @@
 // `lastTimeSets`). The session keeps only what is not that default: each field corrected (only that
 // field, so a default that arrives later still fills the other), and what a set showed when it was
 // ticked, so a set done keeps its numbers even if the default changes.
-import type { Exercise } from '../../api/client'
+import type { Exercise, WorkoutSet } from '../../api/client'
 import { secondsLeft } from '../../lib/countdown'
-import type { ExerciseSets, SetDraft } from './progress'
+import { toSets, type ExerciseSets, type SetDraft } from './progress'
 
 /** The rest after a set when the exercise does not say how long. */
 export const DEFAULT_REST_SECONDS = 60
@@ -241,6 +241,38 @@ export function finish(session: GuidedSession, now: number): GuidedSession {
 export function workedMinutes(session: GuidedSession): number {
   const end = session.endedAt ?? session.startedAt
   return Math.max(1, Math.round((end - session.startedAt) / 60_000))
+}
+
+/** The most the API takes: a guided workout never sends what it would refuse. */
+const MAX_REPS = 1000
+const MAX_KG = 9999.99
+const MAX_SETS = 300
+
+/** A number as a guided set logs it: zero (or less) is nothing, like a field brought down by −. */
+function logged(value: number | null, max: number, decimals: number): number | null {
+  if (value === null || !(value > 0)) return null
+  const factor = 10 ** decimals
+  return Math.min(max, Math.round(value * factor) / factor)
+}
+
+/**
+ * The sets of a guided workout as they are saved. Nothing typed in one can stop the save: "22," is
+ * 22, "," is nothing, 0 is nothing, and a number beyond what the API takes is its maximum.
+ */
+export function loggedSets(exercises: readonly ExerciseSets[]): WorkoutSet[] {
+  return toSets(exercises)
+    .slice(0, MAX_SETS)
+    .map((set) => ({
+      ...set,
+      reps: logged(set.reps ?? null, MAX_REPS, 0),
+      load_kg: logged(set.load_kg ?? null, MAX_KG, 2),
+    }))
+}
+
+/** The kilos moved: the load times the reps of every set that has both; 0 without any. */
+export function movedKg(sets: readonly WorkoutSet[]): number {
+  const total = sets.reduce((sum, set) => sum + (set.reps ?? 0) * (set.load_kg ?? 0), 0)
+  return Math.round(total * 100) / 100
 }
 
 // Kept on the device, under the person and the routine. Storage may be missing or refuse (a

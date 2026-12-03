@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import Annotated, Any, get_type_hints
 
 import asyncpg
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from ..auth.users import User
 from ..recurrence import Repeat
@@ -450,7 +450,16 @@ class WorkoutLog(Arguments):
     status: WorkoutStatus = Field(
         default="done", description="done, adapted (done differently, e.g. lighter) or skipped."
     )
-    minutes: int | None = Field(default=None, description="How long it took.")
+    minutes: int | None = Field(
+        default=None,
+        description="How long it took. Left out with started_at and ended_at: the minutes between.",
+    )
+    started_at: AwareDatetime | None = Field(
+        default=None, description="When it started, with its time zone, only if the person said."
+    )
+    ended_at: AwareDatetime | None = Field(
+        default=None, description="When it ended, with its time zone, only if the person said."
+    )
     effort: int | None = Field(
         default=None, description="Perceived effort as the person gave it, 1 (very easy) to 10."
     )
