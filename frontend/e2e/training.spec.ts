@@ -48,51 +48,41 @@ const run = {
 }
 
 /** Part of the exercise catalog (GET /api/exercises), with pictures that exist in public/. */
-function fromCatalog(id: string, name: string, name_en: string, muscle: string, equipment: string) {
+function fromCatalog(
+  id: string,
+  name: string,
+  muscle: string,
+  equipment: string,
+  common_rank: number | null = null,
+) {
   return {
     id,
     name,
-    name_en,
+    name_en: id.replaceAll('_', ' '),
     primary_muscles: [muscle],
     secondary_muscles: [],
     equipment,
     level: 'principiante',
     category: 'fuerza',
     images: [`/exercises/${id}/0.webp`, `/exercises/${id}/1.webp`],
-    steps: ['Túmbate en el banco.', 'Baja la barra al pecho y súbela.'],
+    steps: ['Colócate.', 'Haz el movimiento y vuelve.'],
+    common_rank,
   }
 }
 const longest = 'Remo con cuerda en polea para deltoides posterior'
 const catalog = [
-  fromCatalog('Plank', 'Plancha', 'Plank', 'abdominales', 'peso corporal'),
-  fromCatalog(
-    'Dumbbell_Bench_Press',
-    'Press de banca con mancuernas',
-    'Dumbbell Bench Press',
-    'pecho',
-    'mancuernas',
-  ),
-  fromCatalog(
-    'Barbell_Bench_Press_-_Medium_Grip',
-    'Press de banca',
-    'Barbell Bench Press - Medium Grip',
-    'pecho',
-    'barra',
-  ),
-  fromCatalog(
-    'Standing_Military_Press',
-    'Press militar de pie con barra',
-    'Standing Military Press',
-    'hombros',
-    'barra',
-  ),
-  fromCatalog(
-    'Rope_Straight-Arm_Pulldown',
-    longest,
-    'Cable Rope Rear-Delt Rows',
-    'hombros',
-    'polea',
-  ),
+  fromCatalog('Plank', 'Plancha', 'abdominales', 'peso corporal', 35),
+  // Not a common exercise: the shortest "press" name, which comes after the common ones.
+  fromCatalog('JM_Press', 'Press JM', 'tríceps', 'barra'),
+  // Its last picture stands tall (453×680).
+  fromCatalog('Svend_Press', 'Press Svend', 'pecho', 'otro'),
+  fromCatalog('Dumbbell_Bench_Press', 'Press de banca con mancuernas', 'pecho', 'mancuernas', 7),
+  fromCatalog('Barbell_Bench_Press_-_Medium_Grip', 'Press de banca', 'pecho', 'barra', 1),
+  fromCatalog('Standing_Military_Press', 'Press militar de pie con barra', 'hombros', 'barra', 4),
+  fromCatalog('Barbell_Squat', 'Sentadilla con barra', 'cuádriceps', 'barra', 2),
+  fromCatalog('Barbell_Curl', 'Curl de bíceps con barra', 'bíceps', 'barra', 15),
+  fromCatalog('Barbell_Deadlift', 'Peso muerto', 'lumbares', 'barra', 3),
+  fromCatalog('Cable_Rope_Rear-Delt_Rows', longest, 'hombros', 'polea'),
 ]
 
 const gymToday = {
@@ -338,14 +328,14 @@ test.describe('the routines', () => {
     await form.getByLabel('Viernes').uncheck()
     await form.getByLabel('Duración prevista').fill('50')
 
+    // A new exercise opens the catalog; a name it does not have is taken as typed.
     await form.getByRole('button', { name: 'Añadir ejercicio' }).click()
-    // A new exercise opens the catalog; closing it leaves the name to be written by hand, and
-    // the routine's form open.
     const picker = page.getByRole('dialog', { name: 'Elegir ejercicio' })
-    await picker.getByRole('button', { name: 'Cerrar' }).click()
+    await picker.getByRole('searchbox', { name: 'Buscar ejercicio' }).fill('Plancha')
+    await picker.getByRole('button', { name: 'Usar «Plancha» tal cual' }).click()
     await expect(picker).toBeHidden()
     const added = form.getByRole('group', { name: 'Ejercicio 3' })
-    await added.getByLabel('Nombre').fill('Plancha')
+    await expect(added.getByLabel('Nombre')).toHaveValue('Plancha')
     await added.getByLabel('Repeticiones').fill('30 s')
     await added.getByLabel('Descanso').fill('45')
     await form.getByRole('button', { name: 'Subir el ejercicio 3' }).click()
@@ -397,28 +387,59 @@ test.describe('the routines', () => {
     const picker = page.getByRole('dialog', { name: 'Elegir ejercicio' })
     const search = picker.getByRole('searchbox', { name: 'Buscar ejercicio' })
     await expect(search).toBeFocused()
-    // No accents, no capitals: the press of the bench with a barbell first, each with its picture.
-    await search.fill('press')
     const results = picker
       .getByRole('list', { name: 'Ejercicios del catálogo' })
       .getByRole('listitem')
-    await expect(results).toHaveCount(3)
-    await expect(results.first()).toContainText('Press de banca')
+    // Before typing, the common exercises, the most common first, to choose by their picture.
+    await expect(results).toHaveText([
+      /^Press de banca/,
+      /^Sentadilla con barra/,
+      /^Peso muerto/,
+      /^Press militar/,
+      /^Press de banca con mancuernas/,
+      /^Curl de bíceps/,
+      /^Plancha/,
+    ])
+    await expect(picker.getByRole('button', { name: /tal cual/ })).toBeHidden()
+
+    // No accents, no capitals: the common presses first, the most common first, each with its
+    // picture, the movement.
+    await search.fill('press')
+    await expect(results).toHaveText([
+      /^Press de banca/,
+      /^Press militar/,
+      /^Press de banca con mancuernas/,
+      /^Press JM/,
+      /^Press Svend/,
+    ])
     await expect(results.first().locator('img')).toHaveAttribute(
       'src',
       '/exercises/Barbell_Bench_Press_-_Medium_Grip/1.webp',
     )
-    await expect(results.locator('img')).toHaveCount(3)
-    // Filters narrow it down: a muscle and a kind of equipment, tapped.
+    await expect(results.locator('img:not([aria-hidden])')).toHaveCount(5)
+    // "Use it as typed" waits after the third, in reach.
+    const own = picker.getByRole('button', { name: 'Usar «press» tal cual' })
+    await expect(own).toBeVisible()
+    const [third, ownBox, fourth] = await Promise.all([
+      results.nth(2).boundingBox(),
+      own.boundingBox(),
+      results.nth(3).boundingBox(),
+    ])
+    expect(ownBox!.y).toBeGreaterThan(third!.y)
+    expect(ownBox!.y).toBeLessThan(fourth!.y)
+
+    // Filters narrow it down: a muscle and a kind of equipment, opened and tapped.
+    await picker.getByRole('button', { name: 'Músculo', exact: true }).click()
     await picker.getByRole('button', { name: 'Hombros', exact: true }).click()
-    await expect(results).toHaveText([/Press militar/])
+    await expect(picker.getByRole('button', { name: 'Hombros', exact: true })).toBeHidden()
+    await expect(results).toHaveText([/^Press militar/])
+    await picker.getByRole('button', { name: 'Músculo: Hombros' }).click()
     await picker.getByRole('button', { name: 'Hombros', exact: true }).click()
+    await expect(picker.getByRole('button', { name: 'Músculo', exact: true })).toBeVisible()
+    await picker.getByRole('button', { name: 'Material', exact: true }).click()
     await picker.getByRole('button', { name: 'Mancuernas', exact: true }).click()
-    await expect(picker.getByRole('button', { name: 'Mancuernas', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-    await expect(results).toHaveText([/Press de banca con mancuernas/])
+    await expect(picker.getByRole('button', { name: 'Material: Mancuernas' })).toBeVisible()
+    await expect(results).toHaveText([/^Press de banca con mancuernas/])
     await picker.getByRole('button', { name: 'Press de banca con mancuernas' }).click()
 
     await expect(picker).toBeHidden()
@@ -448,6 +469,55 @@ test.describe('the routines', () => {
         ],
       }),
     ])
+  })
+
+  test('shows a tall picture whole and a wide one filling its frame', async ({ page }) => {
+    await mockApi(page, { 'GET /api/routines': [gym], 'GET /api/exercises': catalog })
+    await page.goto('/deporte?v=rutinas')
+    await page.getByRole('button', { name: 'Editar Fuerza A' }).click()
+    await page.getByRole('button', { name: 'Elegir del catálogo el ejercicio 2' }).click()
+    const picker = page.getByRole('dialog', { name: 'Elegir ejercicio' })
+    await picker.getByRole('searchbox').fill('press')
+    const fit = (name: string) =>
+      picker
+        .getByRole('button', { name, exact: true })
+        .locator('img:not([aria-hidden])')
+        .evaluate((img) => getComputedStyle(img).objectFit)
+    await expect.poll(() => fit('Press Svend')).toBe('contain')
+    await expect.poll(() => fit('Press de banca')).toBe('cover')
+  })
+
+  test('shows every exercise before typing when the catalog marks none as common', async ({
+    page,
+  }) => {
+    // A catalog kept from before the common ones were marked must not leave the picker empty.
+    const old = catalog.map((exercise) => ({ ...exercise, common_rank: undefined }))
+    await mockApi(page, { 'GET /api/routines': [gym], 'GET /api/exercises': old })
+    await page.goto('/deporte?v=rutinas')
+    await page.getByRole('button', { name: 'Editar Fuerza A' }).click()
+    await page.getByRole('button', { name: 'Añadir ejercicio' }).click()
+    const picker = page.getByRole('dialog', { name: 'Elegir ejercicio' })
+    await expect(picker.getByRole('listitem')).toHaveCount(catalog.length)
+  })
+
+  test('closes the catalog without a choice and drops the exercise just added', async ({
+    page,
+  }) => {
+    const api = await mockApi(page, { 'GET /api/routines': [gym], 'GET /api/exercises': catalog })
+    await page.goto('/deporte?v=rutinas')
+    await page.getByRole('button', { name: 'Editar Fuerza A' }).click()
+    const form = page.getByRole('dialog', { name: 'Editar rutina' })
+    await form.getByRole('button', { name: 'Añadir ejercicio' }).click()
+    const picker = page.getByRole('dialog', { name: 'Elegir ejercicio' })
+    await picker.getByRole('button', { name: 'Cerrar' }).click()
+
+    // The routine's form stays open, without an empty exercise that would stop it saving.
+    await expect(picker).toBeHidden()
+    await expect(form.getByRole('group', { name: 'Ejercicio 3' })).toBeHidden()
+    await form.getByRole('button', { name: 'Guardar' }).click()
+    await expect(form).toBeHidden()
+    const [sent] = api.sent('PUT /api/routines/1') as { exercises: unknown[] }[]
+    expect(sent?.exercises).toHaveLength(2)
   })
 
   test('names an exercise the catalog does not have', async ({ page }) => {
@@ -496,7 +566,7 @@ test.describe('the routines', () => {
     const first = form.getByRole('group', { name: 'Ejercicio 1' })
     await expect(first.getByText('¿Es este?')).toBeVisible()
     await expect(first.getByText('Press de banca', { exact: true })).toBeVisible()
-    await expect(first.locator('img')).toHaveAttribute(
+    await expect(first.locator('img:not([aria-hidden])')).toHaveAttribute(
       'src',
       '/exercises/Barbell_Bench_Press_-_Medium_Grip/1.webp',
     )
@@ -509,7 +579,7 @@ test.describe('the routines', () => {
     await first.getByRole('button', { name: 'Enlazar con Press de banca' }).click()
     await expect(first.getByText('¿Es este?')).toBeHidden()
     await expect(first.getByLabel('Nombre')).toHaveValue('Press banca')
-    await expect(first.locator('img')).toHaveCount(1)
+    await expect(first.locator('img:not([aria-hidden])')).toHaveCount(1)
     // Turned down, it stays as it was: nothing links by itself.
     await third.getByRole('button', { name: 'No es este' }).click()
     await expect(third.getByText('¿Es este?')).toBeHidden()
@@ -524,6 +594,58 @@ test.describe('the routines', () => {
     ])
   })
 
+  test('links an exercise that has a name without renaming it, and offers the catalog’s', async ({
+    page,
+  }) => {
+    // Its history follows its name: choosing it in the catalog must not change it silently.
+    const api = await mockApi(page, {
+      'GET /api/routines': [{ ...gym, exercises: [row, press] }],
+      'GET /api/exercises': catalog,
+    })
+    await page.goto('/deporte?v=rutinas')
+    await page.getByRole('button', { name: 'Editar Fuerza A' }).click()
+    const form = page.getByRole('dialog', { name: 'Editar rutina' })
+    const picker = page.getByRole('dialog', { name: 'Elegir ejercicio' })
+
+    await page.getByRole('button', { name: 'Elegir del catálogo el ejercicio 2' }).click()
+    await expect(picker.getByRole('searchbox')).toHaveValue('Press banca')
+    await picker.getByRole('button', { name: 'Press de banca', exact: true }).click()
+    const second = form.getByRole('group', { name: 'Ejercicio 2' })
+    await expect(second.getByLabel('Nombre', { exact: true })).toHaveValue('Press banca')
+    await expect(second.getByText('¿Llamarlo así?')).toBeVisible()
+    await second.getByRole('button', { name: 'Dejar el nombre como está' }).click()
+    await expect(second.getByText('¿Llamarlo así?')).toBeHidden()
+
+    // Taken with a tap, the catalog's name replaces it.
+    await page.getByRole('button', { name: 'Elegir del catálogo el ejercicio 1' }).click()
+    await picker.getByRole('searchbox').fill('peso')
+    await picker.getByRole('button', { name: 'Peso muerto', exact: true }).click()
+    const first = form.getByRole('group', { name: 'Ejercicio 1' })
+    await expect(first.getByLabel('Nombre', { exact: true })).toHaveValue('Remo')
+    await first.getByRole('button', { name: 'Usar el nombre Peso muerto' }).click()
+    await expect(first.getByLabel('Nombre', { exact: true })).toHaveValue('Peso muerto')
+
+    // An offer belongs to its exercise and its link: never shown on another that takes its place.
+    await page.getByRole('button', { name: 'Elegir del catálogo el ejercicio 2' }).click()
+    await picker.getByRole('searchbox').fill('curl')
+    await picker.getByRole('button', { name: 'Curl de bíceps con barra', exact: true }).click()
+    await expect(second.getByText('¿Llamarlo así?')).toBeVisible()
+    await form.getByRole('button', { name: 'Quitar el ejercicio 2' }).click()
+    await form.getByRole('button', { name: 'Añadir ejercicio' }).click()
+    await picker.getByRole('searchbox').fill('plancha')
+    await picker.getByRole('button', { name: 'Plancha', exact: true }).click()
+    await expect(second.getByLabel('Nombre', { exact: true })).toHaveValue('Plancha')
+    await expect(second.getByText('¿Llamarlo así?')).toBeHidden()
+    await form.getByRole('button', { name: 'Quitar el ejercicio 2' }).click()
+    await form.getByRole('button', { name: 'Guardar' }).click()
+
+    await expect(form).toBeHidden()
+    const [sent] = api.sent('PUT /api/routines/1') as { exercises: unknown[] }[]
+    expect(sent?.exercises).toEqual([
+      { ...row, name: 'Peso muerto', catalog_id: 'Barbell_Deadlift' },
+    ])
+  })
+
   test('keeps a linked exercise linked when it is renamed, changed or moved', async ({ page }) => {
     const linked = { ...press, catalog_id: 'Barbell_Bench_Press_-_Medium_Grip' }
     const api = await mockApi(page, {
@@ -534,7 +656,7 @@ test.describe('the routines', () => {
     await page.getByRole('button', { name: 'Editar Fuerza A' }).click()
     const form = page.getByRole('dialog', { name: 'Editar rutina' })
     const second = form.getByRole('group', { name: 'Ejercicio 2' })
-    await expect(second.locator('img')).toHaveAttribute(
+    await expect(second.locator('img:not([aria-hidden])')).toHaveAttribute(
       'src',
       '/exercises/Barbell_Bench_Press_-_Medium_Grip/1.webp',
     )
@@ -553,30 +675,75 @@ test.describe('the routines', () => {
     ])
   })
 
-  test('keeps the catalog search within a small phone', async ({ page }, testInfo) => {
+  test('keeps the catalog search within a small phone, its field always in sight', async ({
+    page,
+  }, testInfo) => {
     test.skip(testInfo.project.name !== 'mobile', 'a phone')
-    await mockApi(page, { 'GET /api/routines': [gym], 'GET /api/exercises': catalog })
-    for (const height of [667, 553]) {
+    const long = { ...press, name: 'Press de banca con mancuernas y pausa' }
+    await mockApi(page, {
+      'GET /api/routines': [{ ...gym, exercises: [long, row] }],
+      'GET /api/exercises': catalog,
+    })
+    const picker = page.getByRole('dialog', { name: 'Elegir ejercicio' })
+    const search = picker.getByRole('searchbox', { name: 'Buscar ejercicio' })
+    const results = picker.getByRole('listitem')
+    /** Nothing wider than the screen, and the sheet not pushed sideways. */
+    async function fits() {
+      const overflow = await picker.evaluate((dialog) => ({
+        dialog: dialog.scrollWidth - dialog.clientWidth,
+        left: dialog.scrollLeft,
+        page: document.documentElement.scrollWidth - window.innerWidth,
+      }))
+      expect(overflow).toEqual({ dialog: 0, left: 0, page: 0 })
+    }
+    /** How many results show whole on screen. */
+    async function whole(height: number) {
+      const boxes = await results.evaluateAll((items) =>
+        items.map((item) => item.getBoundingClientRect().toJSON() as DOMRect),
+      )
+      return boxes.filter((box) => box.top >= 0 && box.bottom <= height).length
+    }
+
+    // 330 px is a 375×667 phone with its keyboard up.
+    for (const [height, shown] of [
+      [667, 5],
+      [553, 4],
+      [330, 2],
+    ] as const) {
       await page.setViewportSize({ width: 375, height })
       await page.goto('/deporte?v=rutinas')
       await page.getByRole('button', { name: 'Editar Fuerza A' }).click()
+      // Opened on a long name, then a longer one typed: nothing overflows.
       await page.getByRole('button', { name: 'Elegir del catálogo el ejercicio 1' }).click()
-      const picker = page.getByRole('dialog', { name: 'Elegir ejercicio' })
-      // It opens with the exercise's name; the longest names wrap instead of overflowing.
-      await expect(picker.getByRole('searchbox', { name: 'Buscar ejercicio' })).toHaveValue(
-        'Press banca',
-      )
-      await picker.getByRole('searchbox').fill('r')
+      await expect(search).toHaveValue(long.name)
+      await fits()
+      await search.fill('Press de banca con mancuernas en banco plano con pausa abajo y arriba')
+      await expect(picker.getByText('Nada así en el catálogo.')).toBeVisible()
+      await fits()
+
+      // The longest filters chosen share their row without pushing it wider.
+      await picker.getByRole('button', { name: 'Músculo', exact: true }).click()
+      await picker.getByRole('button', { name: 'Espalda media', exact: true }).click()
+      await picker.getByRole('button', { name: 'Material', exact: true }).click()
+      await picker.getByRole('button', { name: 'Rodillo de espuma', exact: true }).click()
+      await expect(
+        picker.getByRole('button', { name: 'Material: Rodillo de espuma' }),
+      ).toBeVisible()
+      await fits()
+      await picker.getByRole('button', { name: 'Músculo: Espalda media' }).click()
+      await picker.getByRole('button', { name: 'Espalda media', exact: true }).click()
+      await picker.getByRole('button', { name: 'Material: Rodillo de espuma' }).click()
+      await picker.getByRole('button', { name: 'Rodillo de espuma', exact: true }).click()
+
+      await search.fill('a')
       await expect(picker.getByRole('button', { name: longest })).toBeVisible()
-      const overflow = await picker.evaluate((dialog) => ({
-        dialog: dialog.scrollWidth - dialog.clientWidth,
-        page: document.documentElement.scrollWidth - window.innerWidth,
-      }))
-      expect(overflow).toEqual({ dialog: 0, page: 0 })
-      // The first results show right under the field, where a keyboard does not reach.
-      const first = picker.getByRole('listitem').first()
-      const box = await first.boundingBox()
-      expect(box!.y + box!.height).toBeLessThan(height / 2 + 40)
+      await fits()
+      expect(await whole(height)).toBeGreaterThanOrEqual(shown)
+
+      // Scrolled down the results, the field is still at the top.
+      await picker.evaluate((dialog) => dialog.scrollBy(0, 400))
+      await expect.poll(async () => (await search.boundingBox())?.y).toBeLessThan(20)
+      await expect(search).toBeInViewport()
       await picker.getByRole('button', { name: 'Cerrar' }).click()
     }
   })

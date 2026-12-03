@@ -1,5 +1,6 @@
 """The exercise catalog and the routines' exercises linked to it (issue 93, part 1)."""
 
+import json
 import shutil
 from pathlib import Path
 
@@ -78,9 +79,32 @@ def test_the_search_puts_the_obvious_exercise_first() -> None:
     assert exercises.search("dominadas")[0].id == "Pullups"
 
 
+SEARCH_CASES = Path(__file__).with_name("exercise_search.json")
+
+
+def test_the_search_shows_the_common_exercise_first_as_the_visor_does() -> None:
+    """The same cases as the visor's test (frontend/src/features/training/catalog.test.ts)."""
+    cases = json.loads(SEARCH_CASES.read_text())["cases"]
+    assert len(cases) >= 15
+    for case in cases:
+        found = exercises.search(case["text"], case.get("muscle"), case.get("equipment"))
+        assert ids(found, len(case["first"])) == case["first"], case
+
+
+def test_the_common_exercises_are_ranked_once_each_from_one() -> None:
+    ranked = sorted(e.common_rank for e in exercises.catalog() if e.common_rank is not None)
+    assert ranked == list(range(1, len(ranked) + 1))
+    assert 60 <= len(ranked) <= 80
+    listed = json.loads((PUBLIC.parent / "scripts" / "exercises-common.json").read_text())
+    by_rank = {e.common_rank: e.id for e in exercises.catalog() if e.common_rank}
+    assert [by_rank[rank] for rank in ranked] == listed
+
+
 def test_a_search_by_muscle_puts_strength_before_stretching() -> None:
     glutes = exercises.search(muscle="glúteos")
-    assert all(e.category == "fuerza" for e in glutes[:10])
+    # The common ones first (the hip thrust is "powerlifting" in the source), never a stretch.
+    assert glutes[0].id == "Barbell_Hip_Thrust"
+    assert all(e.category != "estiramientos" for e in glutes[:10])
     assert all("glúteos" in e.primary_muscles for e in glutes[:10])
     # Within the main muscle, stretches come after everything else.
     main = [e for e in glutes if "glúteos" in e.primary_muscles]
@@ -110,8 +134,16 @@ async def test_the_catalog_is_served_to_whoever_signs_in(api: Api) -> None:
     assert bench["primary_muscles"] == ["pecho"]
     assert bench["equipment"] == "barra"
     assert bench["images"] == [f"/exercises/{BENCH}/0.webp", f"/exercises/{BENCH}/1.webp"]
-    # The same for everyone and changed only by a deploy: the browser keeps it, privately.
-    assert answer.headers["cache-control"] == "private, max-age=86400"
+    # The same for everyone and changed only by a deploy: the browser keeps it, privately, and
+    # asks whether it changed before using it again, so a deploy reaches it at once.
+    assert answer.headers["cache-control"] == "private, no-cache"
+    tag = answer.headers["etag"]
+    again = await api.ada.get("/api/exercises", headers={"If-None-Match": tag})
+    assert again.status_code == 304
+    assert again.content == b""
+    assert again.headers["etag"] == tag
+    other = await api.ada.get("/api/exercises", headers={"If-None-Match": '"another"'})
+    assert other.status_code == 200
     refused = await api.anonymous.get("/api/exercises")
     assert refused.status_code == 401
     assert refused.headers["cache-control"] == "no-store"

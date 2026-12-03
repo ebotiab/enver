@@ -290,8 +290,9 @@ async def search_exercises(caller: Caller, arguments: ExerciseSearch) -> Exercis
     Each exercise has its id, Spanish and English names, main and secondary muscles, equipment,
     level, category and the paths of its two pictures (where it starts and where it ends), and,
     when asked with `steps`, how it is done in 2 to 4 short Spanish steps. The most likely come
-    first: a name that starts with the text, the muscle as a main one,
-    strength before stretching, the plainer exercise. Equipment "peso corporal" includes the
+    first: a name that starts with the text, the muscle as a main one, the exercises anyone
+    does in a gym (`common_rank`, 1 the most common), strength before stretching, the plainer
+    exercise. Equipment "peso corporal" includes the
     exercises that need none. At most 20: `more` says how many others matched.
     An exercise of a routine links to one by its id in `catalog_id` (`list_routines` shows the
     links); routines are created and changed through the API, not with these tools."""

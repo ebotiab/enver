@@ -7184,6 +7184,18 @@
             "maxItems": 4,
             "minItems": 2,
             "title": "Steps"
+          },
+          "common_rank": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Common Rank"
           }
         },
         "type": "object",
@@ -7197,7 +7209,8 @@
           "level",
           "category",
           "images",
-          "steps"
+          "steps",
+          "common_rank"
         ],
         "title": "CatalogExercise",
         "description": "An exercise of the catalog, with its pictures: where it starts and where it ends."

@@ -45,9 +45,21 @@ files under `frontend/public/exercises/` with the same paths.
 | --- | --- |
 | `frontend/scripts/exercises.mjs` | The script (`make exercises`): downloads the source at the commit above and writes the two below. The commit, the size of the pictures and the Spanish tables for muscles, equipment, level and category are at its top. |
 | `frontend/scripts/exercises-es.json` | The Spanish name of each exercise, by id, as a gym in Spain says it. Written by hand. |
-| `frontend/scripts/exercises-steps-es.json` | How each exercise is done, by id: 2 to 4 Spanish steps (below). Written by hand. These two files are the only inputs that are not the source. |
+| `frontend/scripts/exercises-steps-es.json` | How each exercise is done, by id: 2 to 4 Spanish steps (below). Written by hand. |
+| `frontend/scripts/exercises-common.json` | The exercises anyone does in a gym, by id, the most common first ("Common exercises", below). Written by hand. These three files are the only inputs that are not the source. |
 | `backend/src/enver/exercises.json` | The catalog, generated: one exercise per line. `GET /api/exercises` serves it and the MCP tool `search_exercises` searches it (`src/enver/exercises.py`). |
 | `frontend/public/exercises/<id>/<n>.webp` | The pictures, generated: WebP, at most 680 pixels on their longest side, served by the visor at `/exercises/<id>/<n>.webp`. About 23 MB in all; a test keeps them under 25 MB. |
+
+## Common exercises
+
+The source orders nothing by how often an exercise is done: a search for "press" would show the
+JM press before the bench press. `exercises-common.json` lists, by hand, the 60 to 80 exercises
+anyone does in a gym, the most common first; the script gives each its place (`common_rank`, 1
+the first; null for the rest). A search puts them first within the same match of the text
+(`exercises.search` in the backend, `catalog.ts` in the visor, in the same order), and the visor
+shows them, with their pictures, before anything is typed. `backend/tests/exercise_search.json`
+holds what a search must show first, checked by pytest and by Vitest; add a case there when the
+list changes. Change the list, then `make exercises`.
 
 ## How it is done
 

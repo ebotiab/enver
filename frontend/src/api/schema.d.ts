@@ -2009,6 +2009,8 @@ export interface components {
             images: string[];
             /** Steps */
             steps: components["schemas"]["ExerciseStep"][];
+            /** Common Rank */
+            common_rank: number | null;
         };
         /** Category */
         Category: {

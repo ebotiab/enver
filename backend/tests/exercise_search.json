@@ -1,0 +1,25 @@
+{
+  "about": "What a search of the exercise catalog must show first, checked on the real catalog by pytest (tests/test_exercise_catalog.py) and by Vitest (frontend/src/features/training/catalog.test.ts), so that the backend and the visor keep the same order. Each case: the text typed, optionally a muscle and equipment, and the ids the first results must be, in order.",
+  "cases": [
+    { "text": "press", "first": ["Barbell_Bench_Press_-_Medium_Grip"] },
+    { "text": "press banca", "first": ["Barbell_Bench_Press_-_Medium_Grip", "Dumbbell_Bench_Press"] },
+    { "text": "press de banca", "first": ["Barbell_Bench_Press_-_Medium_Grip"] },
+    { "text": "bench press", "first": ["Barbell_Bench_Press_-_Medium_Grip"] },
+    { "text": "sentadilla", "first": ["Barbell_Squat"] },
+    { "text": "squat", "first": ["Barbell_Squat"] },
+    { "text": "curl", "first": ["Barbell_Curl", "Dumbbell_Bicep_Curl"] },
+    { "text": "peso muerto", "first": ["Barbell_Deadlift"] },
+    { "text": "press militar", "first": ["Standing_Military_Press"] },
+    { "text": "elevacion lateral", "first": ["Side_Lateral_Raise"] },
+    { "text": "remo", "first": ["Bent_Over_Barbell_Row"] },
+    { "text": "dominadas", "first": ["Pullups"] },
+    { "text": "pull-up", "first": ["Pullups"] },
+    { "text": "plancha", "first": ["Plank"] },
+    { "text": "hip thrust", "first": ["Barbell_Hip_Thrust"] },
+    { "text": "jalon", "first": ["Wide-Grip_Lat_Pulldown"] },
+    { "text": "zancadas", "first": ["Dumbbell_Lunges"] },
+    { "text": "", "muscle": "pecho", "first": ["Barbell_Bench_Press_-_Medium_Grip", "Dumbbell_Bench_Press"] },
+    { "text": "", "equipment": "mancuernas", "first": ["Dumbbell_Bench_Press", "Incline_Dumbbell_Press"] },
+    { "text": "press", "muscle": "hombros", "first": ["Standing_Military_Press"] }
+  ]
+}
