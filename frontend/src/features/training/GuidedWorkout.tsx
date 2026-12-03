@@ -1,38 +1,56 @@
 // Entreno guiado: a routine done at the gym, one exercise at a time on the whole screen. Each set
-// is ticked as it is done, the rest after it counts down by the clock and rings when it is over,
-// and the screen stays on. Leaving keeps what was done (guided.ts); finishing offers to log it.
-import { Check, X } from 'lucide-react'
+// is ticked as it is done, with its reps and load already filled in from the last time; the rest
+// after it counts down by the clock and rings when it is over, and the screen stays on. Leaving
+// keeps what was done (guided.ts); finishing offers to log it with its sets.
+import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
-import type { Exercise, Routine } from '../../api/client'
+import { $api, type Exercise, type ExerciseProgress, type Routine } from '../../api/client'
 import { accent } from '../../app/areas'
 import { useSession } from '../../app/session'
 import { primeAlarm, ringAlarm } from '../../lib/alarm'
 import { formatCountdown } from '../../lib/countdown'
-import { cx } from '../../lib/cx'
 import { today } from '../../lib/dates'
 import { Button, IconButton } from '../../ui/Button'
 import { Panel } from '../../ui/Page'
 import { useWakeLock } from '../../ui/useWakeLock'
 import {
+  addSet,
   advanceRest,
   clearSession,
   deviceStorage,
+  doneSets,
+  editSet,
   finish,
   goTo,
   loadSession,
   progress,
   restLeft,
   saveSession,
+  setsIn,
   setsOf,
+  shownSets,
   skipRest,
   startSession,
   tickSet,
   workedMinutes,
   type GuidedSession,
 } from './guided'
+import { GuidedSets } from './GuidedSets'
+import {
+  bestLoad,
+  lastSessionLabel,
+  lastTimeSets,
+  type ExerciseSets,
+  type SetDraft,
+} from './progress'
 import { exerciseDetail } from './routine'
 import { WorkoutForm } from './WorkoutForm'
+
+/** The time, read only in event handlers and effects, never while rendering. */
+function clockNow(): number {
+  return Date.now()
+}
 
 type Props = {
   routine: Routine
@@ -53,6 +71,23 @@ export function GuidedWorkout({ routine, onClose }: Props) {
   const [now, setNow] = useState(() => Date.now())
   const [rested, setRested] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
+  // Each exercise's last session, by position. Without a connection, the copy kept on the device;
+  // without one either, the plan.
+  const history = $api.useQuery(
+    'get',
+    '/api/routines/{routine_id}/progress',
+    { params: { path: { routine_id: routine.id } } },
+    { enabled: exercises.length > 0 },
+  )
+  // Until the last session is known, no load is offered: the plan could ask for more than it.
+  const known = !history.isPending
+  // For the planned sets: one added beyond them repeats the set before it (shownSets).
+  const defaults = exercises.map((exercise, place) => {
+    const sets = lastTimeSets(exercise, history.data?.[place]?.last ?? null, setsOf(exercise))
+    return known ? sets : sets.map((set) => ({ ...set, load: '' }))
+  })
+  const shownIn = (place: number) =>
+    shownSets(session, exercises, place, defaults[place] ?? ([] as SetDraft[]))
 
   useEffect(() => {
     const element = dialog.current
@@ -84,13 +119,15 @@ export function GuidedWorkout({ routine, onClose }: Props) {
 
   function change(next: GuidedSession) {
     setRested(false)
-    setNow(Date.now())
+    setNow(clockNow())
     setSession(next)
   }
 
   function tick(index: number, number: number) {
     primeAlarm()
-    change(tickSet(session, exercises, index, number, Date.now()))
+    // What a set shows is kept when it is ticked, once the defaults are known.
+    const shown = known ? shownIn(index) : undefined
+    change(tickSet(session, exercises, index, number, clockNow(), shown))
   }
 
   const index = Math.min(session.current, Math.max(0, exercises.length - 1))
@@ -106,7 +143,7 @@ export function GuidedWorkout({ routine, onClose }: Props) {
       style={accent('training')}
       className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-paper p-0 text-ink"
     >
-      <div className="mx-auto grid min-h-full max-w-lg grid-rows-[auto_1fr_auto] gap-6 px-5 pt-4 pb-8 text-lg">
+      <div className="mx-auto grid min-h-full max-w-lg grid-rows-[auto_1fr_auto] gap-6 px-4 pt-4 pb-8 text-lg">
         <header className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="font-medium">{routine.name}</p>
@@ -124,6 +161,7 @@ export function GuidedWorkout({ routine, onClose }: Props) {
           <Finish
             routine={routine}
             session={session}
+            sets={doneSets(session, exercises, defaults)}
             complete={sets.done === sets.total}
             onBack={() => change({ ...session, endedAt: null })}
             onDone={() => {
@@ -134,8 +172,14 @@ export function GuidedWorkout({ routine, onClose }: Props) {
         ) : exercise ? (
           <ExerciseView
             exercise={exercise}
-            done={Math.min(session.done[index] ?? 0, setsOf(exercise))}
+            progress={history.data?.[index]}
+            sets={shownIn(index)}
+            done={Math.min(session.done[index] ?? 0, setsIn(session, exercises, index))}
             onTick={(number) => tick(index, number)}
+            onEdit={(number, edit) =>
+              change(editSet(session, exercises, index, number, edit, shownIn(index)))
+            }
+            onAdd={() => change(addSet(session, index))}
             rest={restLeft(session, now)}
             rested={rested}
             onSkipRest={() => change(skipRest(session))}
@@ -180,20 +224,28 @@ export function GuidedWorkout({ routine, onClose }: Props) {
 
 function ExerciseView({
   exercise,
+  progress: history,
+  sets,
   done,
   onTick,
+  onEdit,
+  onAdd,
   rest,
   rested,
   onSkipRest,
 }: {
   exercise: Exercise
+  progress: ExerciseProgress | undefined
+  sets: SetDraft[]
   done: number
   onTick: (number: number) => void
+  onEdit: (number: number, change: Partial<SetDraft>) => void
+  onAdd: () => void
   rest: number
   rested: boolean
   onSkipRest: () => void
 }) {
-  const total = setsOf(exercise)
+  const total = sets.length
   // What to do, without the load (on its own line) or the rest (the timer shows it).
   const prescription = exerciseDetail({ ...exercise, load: '', rest_seconds: null })
 
@@ -201,35 +253,22 @@ function ExerciseView({
     <section className="grid content-start gap-5">
       <div className="grid gap-1">
         <h2 className="font-display text-3xl font-semibold tracking-tight">{exercise.name}</h2>
+        {history?.last && (
+          <p className="text-base text-ink-soft">{lastSessionLabel(history.last)}</p>
+        )}
         {prescription && <p className="text-2xl">{prescription}</p>}
         {exercise.load && <p className="text-xl text-ink-soft">Carga: {exercise.load}</p>}
         {exercise.notes && <p className="whitespace-pre-line text-ink-soft">{exercise.notes}</p>}
       </div>
 
-      <ol aria-label="Series" className="flex flex-wrap gap-3">
-        {Array.from({ length: total }, (_, place) => {
-          const number = place + 1
-          const ticked = number <= done
-          return (
-            <li key={number}>
-              <button
-                type="button"
-                aria-label={`Serie ${number}`}
-                aria-pressed={ticked}
-                onClick={() => onTick(number)}
-                className={cx(
-                  'flex size-14 items-center justify-center rounded-full border-2 text-xl font-semibold tabular-nums transition-colors',
-                  ticked
-                    ? 'border-accent bg-accent text-on-accent'
-                    : 'border-line hover:border-accent',
-                )}
-              >
-                {ticked ? <Check className="size-6" strokeWidth={3} aria-hidden /> : number}
-              </button>
-            </li>
-          )
-        })}
-      </ol>
+      <GuidedSets
+        sets={sets}
+        done={done}
+        best={bestLoad(history?.history ?? [])}
+        onTick={onTick}
+        onEdit={onEdit}
+        onAdd={onAdd}
+      />
 
       {done < total ? (
         <Button className="min-h-16 text-xl" onClick={() => onTick(done + 1)}>
@@ -268,12 +307,15 @@ function ExerciseView({
 function Finish({
   routine,
   session,
+  sets,
   complete,
   onBack,
   onDone,
 }: {
   routine: Routine
   session: GuidedSession
+  /** The sets ticked, to log without writing them down again. */
+  sets: ExerciseSets[]
   complete: boolean
   onBack: () => void
   onDone: () => void
@@ -293,6 +335,7 @@ function Finish({
           routine={routine}
           day={session.day}
           minutes={minutes}
+          sets={sets}
           status={complete ? 'done' : 'adapted'}
           onDone={onDone}
         />

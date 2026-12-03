@@ -711,7 +711,11 @@ test.describe('the guided workout', () => {
         effort: 8,
         pain: null,
         notes: '',
-        sets: [],
+        // The sets ticked, with what the plan says: there is no last session.
+        sets: [
+          ...Array.from({ length: 4 }, () => ({ exercise: 'Press banca', reps: 8, load_kg: 40 })),
+          ...Array.from({ length: 3 }, () => ({ exercise: 'Remo', reps: 12, load_kg: null })),
+        ],
       },
     ])
     // Logged: the next time starts from scratch.
@@ -746,6 +750,167 @@ test.describe('the guided workout', () => {
 
     await gymRow.getByRole('button', { name: 'Seguir' }).click()
     await expect(gymScreen.getByText('1 de 7 series')).toBeVisible()
+  })
+
+  test('fills each set with the last session, or the plan, or nothing', async ({ page }) => {
+    const plank = { name: 'Plancha', sets: 1, reps: '30 s', load: '', rest_seconds: 0, notes: '' }
+    await mockApi(page, {
+      'GET /api/routines': [{ ...gym, exercises: [press, row, plank] }],
+      'GET /api/routines/1/progress': [
+        ...gymProgress,
+        { exercise: 'Plancha', last: null, history: [] },
+      ],
+    })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+
+    // With history: the last session, set by set (its last set again for the fourth).
+    await expect(
+      screen.getByText('Última vez, 27 nov: 10 reps con 37,5 kg, 9 reps con 35 kg'),
+    ).toBeVisible()
+    const reps = screen.getByLabel(/^Repeticiones, serie/)
+    const loads = screen.getByLabel(/^Kg, serie/)
+    await expect(reps).toHaveCount(4)
+    for (const [index, value] of ['10', '9', '9', '9'].entries()) {
+      await expect(reps.nth(index)).toHaveValue(value)
+    }
+    for (const [index, value] of ['37,5', '35', '35', '35'].entries()) {
+      await expect(loads.nth(index)).toHaveValue(value)
+    }
+    await expect(screen.getByText('Mejor marca')).toHaveCount(0)
+
+    // Without history: the plan, where it is a number.
+    await screen.getByRole('button', { name: 'Siguiente' }).click()
+    await expect(screen.getByText(/Última vez/)).toHaveCount(0)
+    await expect(screen.getByLabel('Repeticiones, serie 1', { exact: true })).toHaveValue('12')
+    await expect(screen.getByLabel('Kg, serie 1', { exact: true })).toHaveValue('')
+
+    // Without either: nothing.
+    await screen.getByRole('button', { name: 'Siguiente' }).click()
+    await expect(screen.getByLabel('Repeticiones, serie 1', { exact: true })).toHaveValue('')
+    await expect(screen.getByLabel('Kg, serie 1', { exact: true })).toHaveValue('')
+  })
+
+  test('logs the sets ticked with what they showed, without touching a number', async ({
+    page,
+  }) => {
+    const api = await mockApi(page, {
+      'GET /api/routines': [gym],
+      'GET /api/routines/1/progress': gymProgress,
+    })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    await expect(screen.getByLabel('Kg, serie 1', { exact: true })).toHaveValue('37,5')
+    for (const number of [1, 2, 3, 4]) {
+      await screen.getByRole('button', { name: `Marcar serie ${number}` }).click()
+    }
+    await screen.getByRole('button', { name: 'Siguiente' }).click()
+    for (const number of [1, 2, 3]) {
+      await screen.getByRole('button', { name: `Marcar serie ${number}` }).click()
+    }
+    await screen.getByRole('button', { name: 'Terminar' }).click()
+    // The form already has them, and they can be corrected there.
+    await expect(screen.getByLabel('Kg, serie 1 de Press banca')).toHaveValue('37,5')
+    await screen.getByRole('button', { name: 'Registrar' }).click()
+
+    await expect(screen).toBeHidden()
+    const [sent] = api.sent('POST /api/workouts') as { sets: unknown; status: string }[]
+    expect(sent?.status).toBe('done')
+    expect(sent?.sets).toEqual([
+      { exercise: 'Press banca', reps: 10, load_kg: 37.5 },
+      { exercise: 'Press banca', reps: 9, load_kg: 35 },
+      { exercise: 'Press banca', reps: 9, load_kg: 35 },
+      { exercise: 'Press banca', reps: 9, load_kg: 35 },
+      { exercise: 'Remo', reps: 12, load_kg: null },
+      { exercise: 'Remo', reps: 12, load_kg: null },
+      { exercise: 'Remo', reps: 12, load_kg: null },
+    ])
+  })
+
+  test('takes a new load to the sets after it that are not ticked', async ({ page }) => {
+    const api = await mockApi(page, {
+      'GET /api/routines': [{ ...gym, exercises: [press] }],
+      'GET /api/routines/1/progress': [gymProgress[0]],
+    })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    await expect(screen.getByLabel('Kg, serie 1', { exact: true })).toHaveValue('37,5')
+
+    await screen.getByRole('button', { name: 'Sumar 2,5 kg, serie 1' }).click()
+    const loads = screen.getByLabel(/^Kg, serie/)
+    for (const index of [0, 1, 2, 3]) await expect(loads.nth(index)).toHaveValue('40')
+    // Above the heaviest load in the history.
+    await expect(screen.getByText('Mejor marca')).toHaveCount(4)
+
+    // One rep less, and a load typed with a comma, only where they are changed.
+    await screen.getByRole('button', { name: 'Restar una repetición, serie 1' }).click()
+    await expect(screen.getByLabel('Repeticiones, serie 1', { exact: true })).toHaveValue('9')
+    await screen.getByRole('button', { name: 'Marcar serie 1' }).click()
+    await screen.getByLabel('Kg, serie 3', { exact: true }).fill('42,5')
+    await expect(loads.nth(1)).toHaveValue('40')
+    await expect(loads.nth(3)).toHaveValue('42,5')
+
+    // One more than planned, like the one before it.
+    await screen.getByRole('button', { name: 'Añadir serie' }).click()
+    await expect(screen.getByLabel('Kg, serie 5', { exact: true })).toHaveValue('42,5')
+    await expect(screen.getByText('1 de 5 series')).toBeVisible()
+    for (const number of [2, 3, 4, 5]) {
+      await screen.getByRole('button', { name: `Marcar serie ${number}` }).click()
+    }
+    await screen.getByRole('button', { name: 'Terminar' }).click()
+    await screen.getByRole('button', { name: 'Registrar' }).click()
+
+    await expect(screen).toBeHidden()
+    const [sent] = api.sent('POST /api/workouts') as { sets: unknown }[]
+    expect(sent?.sets).toEqual([
+      { exercise: 'Press banca', reps: 9, load_kg: 40 },
+      { exercise: 'Press banca', reps: 9, load_kg: 40 },
+      { exercise: 'Press banca', reps: 9, load_kg: 42.5 },
+      { exercise: 'Press banca', reps: 9, load_kg: 42.5 },
+      { exercise: 'Press banca', reps: 9, load_kg: 42.5 },
+    ])
+  })
+
+  test('logs a set without reps or load as empty, not zero', async ({ page }) => {
+    const plank = { name: 'Plancha', sets: 1, reps: '30 s', load: '', rest_seconds: 0, notes: '' }
+    const api = await mockApi(page, { 'GET /api/routines': [{ ...gym, exercises: [plank] }] })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    await screen.getByRole('button', { name: 'Marcar serie 1' }).click()
+    await screen.getByRole('button', { name: 'Terminar' }).click()
+    await screen.getByRole('button', { name: 'Registrar' }).click()
+
+    await expect(screen).toBeHidden()
+    const [sent] = api.sent('POST /api/workouts') as { sets: unknown }[]
+    expect(sent?.sets).toEqual([{ exercise: 'Plancha', reps: null, load_kg: null }])
+  })
+
+  test('keeps the numbers of the sets ticked after a reload', async ({ page }) => {
+    await mockApi(page, {
+      'GET /api/routines': [gym],
+      'GET /api/routines/1/progress': gymProgress,
+    })
+    await page.goto('/deporte?entreno=1')
+    let screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    await screen.getByLabel('Repeticiones, serie 1', { exact: true }).fill('7')
+    await screen.getByRole('button', { name: 'Sumar 2,5 kg, serie 1' }).click()
+    await screen.getByRole('button', { name: 'Marcar serie 1' }).click()
+    await screen.getByRole('button', { name: 'Marcar serie 2' }).click()
+
+    await page.reload()
+    screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    await expect(screen.getByText('2 de 7 series')).toBeVisible()
+    await expect(screen.getByLabel('Repeticiones, serie 1', { exact: true })).toHaveValue('7')
+    await expect(screen.getByLabel('Kg, serie 1', { exact: true })).toHaveValue('40')
+    await expect(screen.getByLabel('Repeticiones, serie 2', { exact: true })).toHaveValue('9')
+    await expect(screen.getByLabel('Kg, serie 2', { exact: true })).toHaveValue('40')
+    await expect(screen.getByRole('button', { name: 'Serie 2', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    // Unticking still works as before.
+    await screen.getByRole('button', { name: 'Serie 2', exact: true }).click()
+    await expect(screen.getByText('1 de 7 series')).toBeVisible()
   })
 
   test('leaves a half-done workout unlogged when it is discarded', async ({ page }) => {
@@ -905,6 +1070,14 @@ test.describe('on a small phone', () => {
     await expect(screen.getByRole('timer')).toBeVisible()
     const overflow = await screen.evaluate((element) => element.scrollWidth - element.clientWidth)
     expect(overflow).toBe(0)
+    // Every button, the − and + of each set included, is big enough to touch.
+    const buttons = screen.getByRole('button')
+    expect(await buttons.count()).toBeGreaterThan(8)
+    for (const button of await buttons.all()) {
+      const box = await button.boundingBox()
+      expect(box?.width).toBeGreaterThanOrEqual(40)
+      expect(box?.height).toBeGreaterThanOrEqual(40)
+    }
   })
 
   test('fits the sets of a workout in 375 px', async ({ page }) => {

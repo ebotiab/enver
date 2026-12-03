@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  bestLoad,
   exercisesOf,
+  isBest,
   lastSessionLabel,
+  lastTimeSets,
   loadPoints,
   plannedKg,
   plannedReps,
   setsSummary,
   startingExercises,
   startingSets,
+  stepped,
   toSets,
 } from './progress'
 
@@ -91,6 +95,70 @@ describe('startingSets', () => {
     expect(startingSets({ ...plank, sets: 1, reps: '30 s' }, null)).toEqual([
       { reps: '', load: '' },
     ])
+  })
+})
+
+describe('lastTimeSets', () => {
+  const last = {
+    day: '2026-11-27',
+    sets: [
+      { reps: 10, load_kg: 37.5 },
+      { reps: 9, load_kg: 35 },
+    ],
+  }
+
+  it('starts from the last session, set by set, reps and load alike', () => {
+    expect(lastTimeSets(press, last, 3)).toEqual([
+      { reps: '10', load: '37,5' },
+      { reps: '9', load: '35' },
+      { reps: '9', load: '35' },
+    ])
+  })
+
+  it('never offers a load higher than the last session', () => {
+    // The plan says 40 kg; the last session moved less.
+    const heaviest = Math.max(...last.sets.map((set) => set.load_kg))
+    for (const set of lastTimeSets(press, last, 5)) {
+      expect(Number(set.load.replace(',', '.'))).toBeLessThanOrEqual(heaviest)
+    }
+  })
+
+  it('takes the plan when there is no last session, and nothing when the plan has no number', () => {
+    expect(lastTimeSets(press, null, 2)).toEqual([
+      { reps: '8', load: '40' },
+      { reps: '8', load: '40' },
+    ])
+    const plank = { ...press, name: 'Plancha', reps: '30 s', load: 'banda roja' }
+    expect(lastTimeSets(plank, null, 1)).toEqual([{ reps: '', load: '' }])
+  })
+
+  it('leaves empty what the last session did not have', () => {
+    const hold = { day: '2026-11-27', sets: [{ reps: null, load_kg: null }] }
+    expect(lastTimeSets({ ...press, reps: '30 s' }, hold, 1)).toEqual([{ reps: '', load: '' }])
+  })
+})
+
+describe('correcting a set', () => {
+  it('moves by one tap, never below zero', () => {
+    expect(stepped('10', 1)).toBe('11')
+    expect(stepped('40', 2.5)).toBe('42,5')
+    expect(stepped('42,5', -2.5)).toBe('40')
+    expect(stepped('1', -2.5)).toBe('0')
+    expect(stepped('', 2.5)).toBe('2,5')
+    expect(stepped('', -1)).toBe('')
+  })
+
+  it('marks a load above every one in the history', () => {
+    const best = bestLoad([
+      { day: '2026-11-20', load_kg: 35 },
+      { day: '2026-11-27', load_kg: 37.5 },
+    ])
+    expect(best).toBe(37.5)
+    expect(isBest('40', best)).toBe(true)
+    expect(isBest('37,5', best)).toBe(false)
+    expect(isBest('', best)).toBe(false)
+    // Without history there is nothing to beat.
+    expect(isBest('40', bestLoad([]))).toBe(false)
   })
 })
 

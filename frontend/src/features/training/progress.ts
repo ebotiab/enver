@@ -48,6 +48,58 @@ export function startingSets(exercise: Exercise, last: ExerciseProgress['last'])
   })
 }
 
+/** A number as it is read and typed here, with a decimal comma: "42,5". */
+export function editable(value: number | null | undefined): string {
+  return value == null ? '' : String(value).replace('.', ',')
+}
+
+/** The number in a field, with a decimal comma or point; null when it is empty or not a number. */
+export function readNumber(text: string): number | null {
+  const trimmed = text.trim().replace(',', '.')
+  if (trimmed === '') return null
+  const value = Number(trimmed)
+  return Number.isFinite(value) ? value : null
+}
+
+/**
+ * The sets a guided workout starts from, `count` of them: what was done the last time, set by set
+ * (its last set for any beyond), reps and load alike; without a last session, what the plan says
+ * when it is a number ("8-10", "40 kg"); without that, nothing. The load is never higher than the
+ * last session's: nothing raises a weight by itself.
+ */
+export function lastTimeSets(
+  exercise: Exercise,
+  last: ExerciseProgress['last'],
+  count: number,
+): SetDraft[] {
+  const done = last?.sets ?? []
+  const reps = plannedReps(exercise.reps)
+  const load = plannedKg(exercise.load)
+  return Array.from({ length: count }, (_, index) => {
+    if (!last) return { reps: editable(reps), load: editable(load) }
+    const previous = done[Math.min(index, done.length - 1)]
+    return { reps: editable(previous?.reps ?? reps), load: editable(previous?.load_kg) }
+  })
+}
+
+/** A field moved by one tap of − or +: never below zero; from empty, + starts at the step. */
+export function stepped(text: string, by: number): string {
+  const value = readNumber(text)
+  if (value === null) return by > 0 ? editable(by) : text
+  return editable(Math.max(0, Math.round((value + by) * 100) / 100))
+}
+
+/** The heaviest load in an exercise's history, or null without one. */
+export function bestLoad(history: ExerciseProgress['history']): number | null {
+  return history.length ? Math.max(...history.map((point) => point.load_kg)) : null
+}
+
+/** Whether a set's load beats every load in the history: a new best. */
+export function isBest(load: string, best: number | null): boolean {
+  const value = readNumber(load)
+  return best !== null && value !== null && value > best
+}
+
 /** The sets of a routine's exercises, to start writing them down. */
 export function startingExercises(
   exercises: readonly Exercise[],
@@ -71,18 +123,13 @@ export function exercisesOf(sets: readonly WorkoutSet[]): ExerciseSets[] {
   return groups
 }
 
-function optionalNumber(text: string): number | null {
-  const trimmed = text.trim().replace(',', '.')
-  return trimmed === '' ? null : Number(trimmed)
-}
-
 /** The form's sets as the API takes them, in order. */
 export function toSets(exercises: readonly ExerciseSets[]): WorkoutSet[] {
   return exercises.flatMap(({ exercise, sets }) =>
     sets.map((set) => ({
       exercise,
-      reps: optionalNumber(set.reps),
-      load_kg: optionalNumber(set.load),
+      reps: readNumber(set.reps),
+      load_kg: readNumber(set.load),
     })),
   )
 }
