@@ -43,6 +43,12 @@ export type GuidedSession = {
    * the workout loses none of it. Missing until something is chosen, and in older sessions.
    */
   details?: FinishDetails
+  /**
+   * Set when a save has been sent: from then on, whether it got there is asked before saving
+   * again, so that an answer lost on the way never makes two workouts. Missing until then, and
+   * in older sessions.
+   */
+  saveTried?: boolean
 }
 
 /** The details of the summary; a field missing is its default. */
@@ -344,6 +350,7 @@ function isSession(value: unknown): value is Kept {
   if (typeof value !== 'object' || value === null) return false
   const session = value as Record<string, unknown>
   if (!isDetails(session.details)) return false
+  if (session.saveTried !== undefined && typeof session.saveTried !== 'boolean') return false
   const entries = session.entries
   const extra = session.extra
   return (
