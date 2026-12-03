@@ -14,6 +14,13 @@ router = APIRouter(tags=["training"])
 CACHE = "private, no-cache"
 
 
+def _matches(header: str, tag: str) -> bool:
+    """Whether `If-None-Match` names this tag: one of a list, weakened (`W/`, which a proxy that
+    compresses the answer adds) or not, or `*` (RFC 9110 compares them weakly here)."""
+    names = {part.strip().removeprefix("W/") for part in header.split(",")}
+    return "*" in names or tag in names
+
+
 @router.get("/exercises")
 async def list_exercises(
     user: CurrentUser, request: Request, response: Response
@@ -23,7 +30,7 @@ async def list_exercises(
     del user  # The catalog is everyone's; only a signed-in caller reads it, like everything.
     tag = f'"{version()}"'
     headers = {"Cache-Control": CACHE, "ETag": tag}
-    if request.headers.get("if-none-match") == tag:
+    if _matches(request.headers.get("if-none-match", ""), tag):
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)  # pyright: ignore[reportReturnType]
     response.headers.update(headers)
     return list(catalog())

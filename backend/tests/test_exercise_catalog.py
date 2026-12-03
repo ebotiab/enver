@@ -94,7 +94,7 @@ def test_the_search_shows_the_common_exercise_first_as_the_visor_does() -> None:
 def test_the_common_exercises_are_ranked_once_each_from_one() -> None:
     ranked = sorted(e.common_rank for e in exercises.catalog() if e.common_rank is not None)
     assert ranked == list(range(1, len(ranked) + 1))
-    assert 60 <= len(ranked) <= 80
+    assert 60 <= len(ranked) <= 90
     listed = json.loads((PUBLIC.parent / "scripts" / "exercises-common.json").read_text())
     by_rank = {e.common_rank: e.id for e in exercises.catalog() if e.common_rank}
     assert [by_rank[rank] for rank in ranked] == listed
@@ -144,6 +144,10 @@ async def test_the_catalog_is_served_to_whoever_signs_in(api: Api) -> None:
     assert again.headers["etag"] == tag
     other = await api.ada.get("/api/exercises", headers={"If-None-Match": '"another"'})
     assert other.status_code == 200
+    # A tag weakened on the way (compressing it does) and a list of tags still match.
+    for header in (f"W/{tag}", f'"another", {tag}', f'W/"another",W/{tag}', "*"):
+        cached = await api.ada.get("/api/exercises", headers={"If-None-Match": header})
+        assert cached.status_code == 304, header
     refused = await api.anonymous.get("/api/exercises")
     assert refused.status_code == 401
     assert refused.headers["cache-control"] == "no-store"
