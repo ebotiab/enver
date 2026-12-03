@@ -225,6 +225,7 @@ def demo_backup(today: dt.date | None = None) -> Backup:
             "exercises": [
                 {
                     "name": "Press de banca con mancuernas",
+                    "catalog_id": "Dumbbell_Bench_Press",
                     "sets": 4,
                     "reps": "8-10",
                     "load": "18 kg",
@@ -232,6 +233,7 @@ def demo_backup(today: dt.date | None = None) -> Backup:
                 },
                 {
                     "name": "Remo en polea baja",
+                    "catalog_id": "Seated_Cable_Rows",
                     "sets": 4,
                     "reps": "10",
                     "load": "45 kg",
@@ -246,6 +248,7 @@ def demo_backup(today: dt.date | None = None) -> Backup:
                 },
                 {
                     "name": "Jalón al pecho",
+                    "catalog_id": "Wide-Grip_Lat_Pulldown",
                     "sets": 3,
                     "reps": "10-12",
                     "load": "40 kg",
@@ -253,6 +256,7 @@ def demo_backup(today: dt.date | None = None) -> Backup:
                 },
                 {
                     "name": "Elevaciones laterales",
+                    "catalog_id": "Side_Lateral_Raise",
                     "sets": 3,
                     "reps": "12-15",
                     "load": "6 kg",
@@ -272,6 +276,7 @@ def demo_backup(today: dt.date | None = None) -> Backup:
             "exercises": [
                 {
                     "name": "Sentadilla goblet",
+                    "catalog_id": "Goblet_Squat",
                     "sets": 4,
                     "reps": "10",
                     "load": "16 kg",
@@ -279,12 +284,19 @@ def demo_backup(today: dt.date | None = None) -> Backup:
                 },
                 {
                     "name": "Peso muerto rumano",
+                    "catalog_id": "Romanian_Deadlift",
                     "sets": 3,
                     "reps": "10",
                     "load": "40 kg",
                     "rest_seconds": 90,
                 },
-                {"name": "Zancadas", "sets": 3, "reps": "10 por pierna", "rest_seconds": 75},
+                {
+                    "name": "Zancadas",
+                    "catalog_id": "Dumbbell_Lunges",
+                    "sets": 3,
+                    "reps": "10 por pierna",
+                    "rest_seconds": 75,
+                },
             ],
         },
         {

@@ -61,6 +61,11 @@ async def test_an_export_imported_into_another_account_is_the_same_data(api: Api
     assert copied["profile"]["assistant_notes"] == demo["profile"]["assistant_notes"] != ""
     # Habits travel with their weekdays and whether they are archived.
     assert copied["habits"] == demo["habits"]
+    # The demo links some exercises to the catalog, and leaves others to be linked by hand.
+    links = [e["catalog_id"] for r in copied["routines"] for e in r["exercises"]]
+    assert links == [e["catalog_id"] for r in demo["routines"] for e in r["exercises"]]
+    assert None in links
+    assert len([link for link in links if link]) >= 5
     assert {h["name"]: h["weekdays"] for h in copied["habits"]}["Estirar al levantarse"] == [
         1,
         2,
