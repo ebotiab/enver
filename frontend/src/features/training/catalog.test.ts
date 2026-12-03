@@ -1,0 +1,126 @@
+import { readFileSync } from 'node:fs'
+
+import { describe, expect, it } from 'vitest'
+
+import type { CatalogExercise } from '../../api/client'
+import { EQUIPMENT, MUSCLES, nearest, plain, search, thumbnail } from './catalog'
+
+/** The real catalog, as the API serves it: the search must order it as the backend does. */
+const catalog = JSON.parse(
+  readFileSync(new URL('../../../../backend/src/enver/exercises.json', import.meta.url), 'utf8'),
+) as CatalogExercise[]
+
+function exercise(id: string, name: string, changes: Partial<CatalogExercise> = {}) {
+  return {
+    id,
+    name,
+    name_en: id.replaceAll('_', ' '),
+    primary_muscles: ['pecho'],
+    secondary_muscles: [],
+    equipment: 'barra',
+    level: 'principiante',
+    category: 'fuerza',
+    images: [`/exercises/${id}/0.webp`, `/exercises/${id}/1.webp`],
+    steps: ['Uno.', 'Dos.'],
+    ...changes,
+  } satisfies CatalogExercise
+}
+
+const names = (found: CatalogExercise[]) => found.map((one) => one.name)
+
+describe('searching the exercise catalog', () => {
+  it('ignores case, accents and hyphens, in Spanish and in English', () => {
+    expect(plain('Jalón al PECHO')).toBe('jalon al pecho')
+    expect(names(search(catalog, 'PRESS DE BANCA')).slice(0, 1)).toEqual(['Press de banca'])
+    const pulldowns = names(search(catalog, 'JALON'))
+    expect(pulldowns[0]).toMatch(/^Jalón/)
+    expect(pulldowns.every((name) => plain(name).includes('jalon'))).toBe(true)
+    expect(search(catalog, 'pull-up').map((one) => one.id)).toEqual(
+      search(catalog, 'pullup').map((one) => one.id),
+    )
+    expect(search(catalog, 'bench press').map((one) => one.id)).toContain('Dumbbell_Bench_Press')
+  })
+
+  it('puts the likeliest exercise first, as the backend does', () => {
+    // Every word must be in the name; then a name that starts with the text, a strength exercise
+    // before a stretch, a beginner's before an expert's and the plainer (shorter) name.
+    expect(search(catalog, 'press banca')[0]?.id).toBe('Barbell_Bench_Press_-_Medium_Grip')
+    expect(names(search(catalog, 'press banca').slice(0, 3))).toEqual([
+      'Press de banca',
+      'Press de banca en máquina',
+      'Press de banca en multipower',
+    ])
+    expect(names(search(catalog, 'sentadilla').slice(0, 3))).toEqual([
+      'Sentadilla hack',
+      'Sentadilla goblet',
+      'Sentadilla sin peso',
+    ])
+    expect(names(search(catalog, 'plancha'))).toEqual([
+      'Plancha',
+      'Plancha lateral',
+      'Flexión con plancha lateral',
+      'Elevación de cadera en plancha (butt-ups)',
+    ])
+  })
+
+  it('filters by a muscle, main or secondary, with the main ones first', () => {
+    const chest = search(catalog, '', 'pecho')
+    expect(chest.length).toBeGreaterThan(0)
+    expect(
+      chest.every((one) => [...one.primary_muscles, ...one.secondary_muscles].includes('pecho')),
+    ).toBe(true)
+    const firstSecondary = chest.findIndex((one) => !one.primary_muscles.includes('pecho'))
+    expect(chest.slice(firstSecondary).every((one) => !one.primary_muscles.includes('pecho'))).toBe(
+      true,
+    )
+  })
+
+  it('filters by equipment, counting an exercise without any as one of body weight', () => {
+    const few = [
+      exercise('Push_Up', 'Flexiones', { equipment: null }),
+      exercise('Dips', 'Fondos', { equipment: 'peso corporal' }),
+      exercise('Bench', 'Press de banca'),
+    ]
+    expect(names(search(few, '', undefined, 'peso corporal'))).toEqual(['Fondos', 'Flexiones'])
+    expect(names(search(few, 'press', undefined, 'peso corporal'))).toEqual([])
+    expect(names(search(few, '', 'pecho', 'barra'))).toEqual(['Press de banca'])
+  })
+
+  it('offers every muscle and every kind of equipment of the catalog as a filter', () => {
+    const muscles = new Set(catalog.flatMap((one) => [...one.primary_muscles]))
+    const kit = new Set(catalog.map((one) => one.equipment ?? 'peso corporal'))
+    expect(new Set(MUSCLES)).toEqual(muscles)
+    expect(new Set(EQUIPMENT)).toEqual(kit)
+  })
+})
+
+describe('a picture for an exercise', () => {
+  it('shows the movement, the last picture, which says more than where it starts', () => {
+    expect(thumbnail(exercise('Plank', 'Plancha'))).toBe('/exercises/Plank/1.webp')
+    expect(thumbnail(exercise('One', 'Uno', { images: ['/exercises/One/0.webp'] }))).toBe(
+      '/exercises/One/0.webp',
+    )
+    expect(thumbnail(exercise('None', 'Nada', { images: [] }))).toBeNull()
+  })
+})
+
+describe('an exercise of the catalog like one written by hand', () => {
+  it('finds the same name written another way', () => {
+    expect(nearest(catalog, 'plancha')?.id).toBe('Plank')
+    // Without the small words, in another order, without accents or with one letter off.
+    expect(nearest(catalog, 'Press banca')?.id).toBe('Barbell_Bench_Press_-_Medium_Grip')
+    expect(nearest(catalog, 'Puente de gluteo')?.id).toBe('Butt_Lift_Bridge')
+    expect(nearest(catalog, 'Sentadilla a cajón')?.id).toBe('Box_Squat')
+    expect(nearest(catalog, 'Goblet squat')?.id).toBe('Goblet_Squat')
+  })
+
+  it('offers nothing when only a word is shared', () => {
+    expect(nearest(catalog, 'Remo')).toBeNull()
+    expect(nearest(catalog, 'Press militar')).toBeNull()
+    expect(nearest(catalog, 'Sentadilla')).toBeNull()
+    expect(nearest(catalog, 'Isométrico en pared')).toBeNull()
+    expect(nearest(catalog, 'Caminar')).toBeNull()
+    expect(nearest(catalog, '')).toBeNull()
+    expect(nearest(catalog, 'de')).toBeNull()
+  })
+})
