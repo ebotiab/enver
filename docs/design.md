@@ -136,7 +136,10 @@ a manual to be used.
   to `/api`, one that is not a GET, or one for another origin. Opening the app asks the network
   first and uses the stored page only when the network does not answer, so a new deploy always
   reaches a phone that is online, whatever version of the worker it has; and whatever goes
-  wrong inside the worker ends in the network, never in a blank page.
+  wrong inside the worker ends in the network, never in a blank page. The exercise catalog's
+  pictures are static files of the app too, but too many to store them all: the worker keeps
+  each one when it is first asked for, up to a limit, and the app asks ahead for those of the
+  person's routines (`frontend/src/offline/warmup.ts`), so a guided workout shows them offline.
 - Without a connection the app shows what the device last saw and saves nothing but ticks
   (`frontend/src/offline/`). The copy on the device belongs to one account: it is erased when
   the person signs out, when the server says the session is over (a 401 to any request) and

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   bestLoad,
+  bestMark,
   cleanKg,
   cleanReps,
   exercisesOf,
@@ -12,6 +13,7 @@ import {
   loadPoints,
   plannedKg,
   plannedReps,
+  setLabel,
   setsSummary,
   startingExercises,
   startingSets,
@@ -282,5 +284,29 @@ describe('setsSummary', () => {
       { label: '20 nov', value: 37.5 },
       { label: '27 nov', value: 40 },
     ])
+  })
+})
+
+describe('bestMark', () => {
+  it('is the heaviest load and the first day it was lifted', () => {
+    expect(
+      bestMark([
+        { day: '2026-11-20', load_kg: 35 },
+        { day: '2026-11-23', load_kg: 40 },
+        { day: '2026-11-27', load_kg: 40 },
+        { day: '2026-11-30', load_kg: 37.5 },
+      ]),
+    ).toEqual({ load_kg: 40, day: '2026-11-23' })
+    expect(bestMark([])).toBeNull()
+  })
+})
+
+describe('setLabel', () => {
+  it('says a set in as few words as it can', () => {
+    expect(setLabel({ reps: 10, load_kg: 37.5 })).toBe('10 × 37,5 kg')
+    expect(setLabel({ reps: 12, load_kg: null })).toBe('12 reps')
+    expect(setLabel({ reps: 1, load_kg: null })).toBe('1 rep')
+    expect(setLabel({ reps: null, load_kg: 20 })).toBe('20 kg')
+    expect(setLabel({ reps: null, load_kg: null })).toBe('')
   })
 })

@@ -1,11 +1,13 @@
 // Entreno guiado: a routine done at the gym, one exercise at a time on the whole screen. Each set
 // is ticked as it is done, with its reps and load already filled in from the last time; the rest
 // after it counts down by the clock and rings when it is over, and the screen stays on. Leaving
-// keeps what was done (guided.ts); finishing shows a summary that saves it in one tap.
-import { X } from 'lucide-react'
+// keeps what was done (guided.ts); finishing shows a summary that saves it in one tap. The screen
+// is read at a glance (GuidedExercise.tsx): a picture, the name, a few big numbers and the sets;
+// the detail is on the exercise's card, and the list of exercises jumps to any of them.
+import { ChevronLeft, ChevronRight, Flag, ListChecks, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
-import { $api, type Exercise, type ExerciseProgress, type Routine } from '../../api/client'
+import { $api, type Routine } from '../../api/client'
 import { accent } from '../../app/areas'
 import { useSession } from '../../app/session'
 import { primeAlarm, ringAlarm } from '../../lib/alarm'
@@ -21,6 +23,8 @@ import {
   deviceStorage,
   doneSets,
   editSet,
+  exercisesDone,
+  exerciseState,
   finish,
   goTo,
   loadSession,
@@ -36,10 +40,13 @@ import {
   withDetails,
   type GuidedSession,
 } from './guided'
+import { linkedExercise } from './catalog'
+import { ExerciseList } from './ExerciseList'
+import { GuidedExercise } from './GuidedExercise'
+import { Elapsed, GuidelinesLine, Segments } from './GuidedHeader'
+import { useCatalog } from './useCatalog'
 import { GuidedFinish } from './GuidedFinish'
-import { GuidedSets } from './GuidedSets'
-import { bestLoad, lastSessionShort, lastTimeSets, type SetDraft } from './progress'
-import { exerciseDetail } from './routine'
+import { lastTimeSets, type SetDraft } from './progress'
 
 /** The time, read only in event handlers and effects, never while rendering. */
 function clockNow(): number {
@@ -64,7 +71,10 @@ export function GuidedWorkout({ routine, onClose }: Props) {
   })
   const [now, setNow] = useState(() => Date.now())
   const [rested, setRested] = useState(false)
+  const [listing, setListing] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
+  const bar = useRef<HTMLElement>(null)
+  const catalog = useCatalog()
   // Each exercise's last session, by position. Without a connection, the copy kept on the device;
   // without one either, the plan.
   const history = $api.useQuery(
@@ -85,7 +95,11 @@ export function GuidedWorkout({ routine, onClose }: Props) {
 
   useEffect(() => {
     const element = dialog.current
-    if (element && !element.open) element.showModal()
+    if (element && !element.open) {
+      element.showModal()
+      // The screen itself, not its first button, so that no ring shows on opening it.
+      element.focus()
+    }
   }, [])
 
   useEffect(() => saveSession(deviceStorage(), user.id, session), [session, user.id])
@@ -128,28 +142,75 @@ export function GuidedWorkout({ routine, onClose }: Props) {
   const exercise = exercises[index]
   const isLast = index >= exercises.length - 1
   const sets = progress(session, exercises)
+  const doneHere = Math.min(session.done[index] ?? 0, setsIn(session, exercises, index))
+  const totalHere = setsIn(session, exercises, index)
+  const states = exercises.map((_, place) => ({
+    done: Math.min(session.done[place] ?? 0, setsIn(session, exercises, place)),
+    total: setsIn(session, exercises, place),
+    state: exerciseState(session, exercises, place),
+  }))
+
+  // The next set in view after a tick, above the bar at the bottom (which grows with the rest):
+  // with five sets or more it would otherwise be hidden behind it.
+  useEffect(() => {
+    const element = bar.current
+    const screen = dialog.current
+    if (!element || !screen) return
+    const observer = new ResizeObserver(() =>
+      screen.style.setProperty('--guided-bar', `${element.offsetHeight}px`),
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [session.endedAt])
+  const ticked = useRef(doneHere)
+  useEffect(() => {
+    const before = ticked.current
+    ticked.current = doneHere
+    if (doneHere <= before) return
+    dialog.current?.querySelector('[data-next-set]')?.scrollIntoView({ block: 'nearest' })
+  }, [doneHere])
 
   return (
     <dialog
       ref={dialog}
       aria-label={`Entreno: ${routine.name}`}
-      onClose={onClose}
+      tabIndex={-1}
+      // A sheet opened from this screen (a card, the list) reports its own closing up the tree.
+      onClose={(event) => {
+        if (event.target === dialog.current) onClose()
+      }}
       style={accent('training')}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-paper p-0 text-ink"
+      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-paper p-0 text-ink outline-none"
     >
-      <div className="mx-auto grid min-h-full max-w-lg grid-rows-[auto_1fr_auto] gap-4 px-4 pt-4 text-lg">
-        <header className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="font-medium">{routine.name}</p>
-            <p className="text-base text-ink-soft">
-              {/* The summary shows the sets itself. */}
-              {session.endedAt === null &&
-                `Ejercicio ${index + 1} de ${exercises.length}, ${sets.done} de ${sets.total} series`}
-            </p>
+      <div className="mx-auto grid min-h-full max-w-lg grid-rows-[auto_1fr_auto] gap-3 px-4 pt-3 text-lg">
+        <header className="grid gap-2">
+          <div className="flex items-center gap-2">
+            {session.endedAt === null && exercises.length > 0 && (
+              <IconButton
+                label="Lista de ejercicios"
+                onClick={() => setListing(true)}
+                className="-ml-2"
+              >
+                <ListChecks className="size-6" aria-hidden />
+              </IconButton>
+            )}
+            <p className="min-w-0 flex-1 truncate text-base font-medium">{routine.name}</p>
+            {/* The summary shows the time itself. */}
+            {session.endedAt === null && <Elapsed session={session} />}
+            <IconButton label="Salir" onClick={onClose} className="-mr-2">
+              <X className="size-6" aria-hidden />
+            </IconButton>
           </div>
-          <IconButton label="Salir" onClick={onClose} className="-mr-2">
-            <X className="size-6" aria-hidden />
-          </IconButton>
+          {session.endedAt === null && exercises.length > 0 && (
+            <Segments
+              states={states.map((one, place) =>
+                place === index && one.state !== 'done' ? 'current' : one.state,
+              )}
+              label={`Ejercicio ${index + 1} de ${exercises.length}, ${sets.done} de ${sets.total} series`}
+              done={exercisesDone(session, exercises)}
+            />
+          )}
+          {session.endedAt === null && <GuidelinesLine routine={routine} />}
         </header>
 
         {session.endedAt !== null ? (
@@ -168,12 +229,13 @@ export function GuidedWorkout({ routine, onClose }: Props) {
             }}
           />
         ) : exercise ? (
-          <ExerciseView
+          <GuidedExercise
             exercise={exercise}
+            linked={linkedExercise(catalog.data, exercise.catalog_id)}
             progress={history.data?.[index]}
             sets={shownIn(index)}
             waiting={!known}
-            done={Math.min(session.done[index] ?? 0, setsIn(session, exercises, index))}
+            done={doneHere}
             onTick={(number) => tick(index, number)}
             onEdit={(number, edit) =>
               change(editSet(session, exercises, index, number, edit, shownIn(index)))
@@ -186,123 +248,95 @@ export function GuidedWorkout({ routine, onClose }: Props) {
 
         {session.endedAt === null && (
           // Always in sight, at the bottom: what is done with the phone in one hand.
-          <footer className="sticky bottom-0 -mx-4 grid gap-3 border-t border-line bg-paper px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            {exercise && (
-              <TickBar
-                done={Math.min(session.done[index] ?? 0, setsIn(session, exercises, index))}
-                total={setsIn(session, exercises, index)}
-                onTick={(number) => tick(index, number)}
-                rest={restLeft(session, now)}
-                rested={rested}
-                onSkipRest={() => change(skipRest(session))}
-              />
-            )}
-            <nav className="grid grid-cols-2 gap-3" aria-label="Ejercicios">
+          <footer
+            ref={bar}
+            className="sticky bottom-0 -mx-4 grid gap-3 border-t border-line bg-paper px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+          >
+            <RestBar
+              rest={restLeft(session, now)}
+              rested={rested}
+              onSkipRest={() => change(skipRest(session))}
+            />
+            <nav className="flex gap-3" aria-label="Ejercicios">
               <Button
                 variant="outline"
-                className="min-h-14 text-lg"
+                aria-label="Anterior"
+                title="Anterior"
+                className="min-h-14 w-14 shrink-0 px-0"
                 disabled={index === 0}
                 onClick={() => change(goTo(session, exercises, index - 1))}
               >
-                Anterior
+                <ChevronLeft className="size-7" aria-hidden />
               </Button>
-              {isLast ? (
+              {exercise && doneHere < totalHere ? (
                 <Button
-                  variant={sets.done === sets.total ? 'primary' : 'outline'}
-                  className="min-h-14 text-lg"
+                  className="min-h-14 flex-1 text-xl"
+                  onClick={() => tick(index, doneHere + 1)}
+                >
+                  Marcar serie {doneHere + 1}
+                </Button>
+              ) : isLast ? (
+                // The exercise is done: what comes next is the big button.
+                <Button
+                  className="min-h-14 flex-1 text-xl"
                   onClick={() => change(finish(session, Date.now()))}
                 >
                   Terminar
                 </Button>
               ) : (
                 <Button
-                  variant="outline"
-                  className="min-h-14 text-lg"
+                  className="min-h-14 flex-1 text-xl"
                   onClick={() => change(goTo(session, exercises, index + 1))}
                 >
                   Siguiente
+                  <ChevronRight className="size-6" aria-hidden />
+                </Button>
+              )}
+              {exercise && doneHere < totalHere && (
+                <Button
+                  variant="outline"
+                  aria-label={isLast ? 'Terminar' : 'Siguiente'}
+                  title={isLast ? 'Terminar' : 'Siguiente'}
+                  className="min-h-14 w-14 shrink-0 px-0"
+                  onClick={() =>
+                    change(
+                      isLast ? finish(session, Date.now()) : goTo(session, exercises, index + 1),
+                    )
+                  }
+                >
+                  {isLast ? (
+                    <Flag className="size-6" aria-hidden />
+                  ) : (
+                    <ChevronRight className="size-7" aria-hidden />
+                  )}
                 </Button>
               )}
             </nav>
           </footer>
         )}
       </div>
+      <ExerciseList
+        open={listing}
+        onClose={() => setListing(false)}
+        exercises={exercises}
+        catalog={catalog.data}
+        current={index}
+        sets={states}
+        onChoose={(place) => {
+          setListing(false)
+          change(goTo(session, exercises, place))
+        }}
+      />
     </dialog>
   )
 }
 
-function ExerciseView({
-  exercise,
-  progress: history,
-  sets,
-  done,
-  onTick,
-  onEdit,
-  onAdd,
-  waiting,
-}: {
-  exercise: Exercise
-  progress: ExerciseProgress | undefined
-  sets: SetDraft[]
-  waiting: boolean
-  done: number
-  onTick: (number: number) => void
-  onEdit: (number: number, change: Partial<SetDraft>) => void
-  onAdd: () => void
-}) {
-  // One short line: what to do (the rest is on the timer), the planned load only when the rows
-  // show no kilos, and the last time in a few words (the rows already show it set by set).
-  const prescription = exerciseDetail({ ...exercise, load: '', rest_seconds: null })
-  // While the last session is on its way, the plan's load is not offered: it could be higher.
-  const showsKilos = waiting || sets.some((set) => set.load !== '')
-  const summary = [
-    prescription,
-    showsKilos ? '' : exercise.load,
-    history?.last ? `Última vez ${lastSessionShort(history.last)}` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ')
-
-  return (
-    <section className="grid content-start gap-4">
-      <div className="grid gap-1">
-        <h2 className="font-display text-2xl font-semibold tracking-tight">{exercise.name}</h2>
-        {summary && <p className="truncate text-base text-ink-soft">{summary}</p>}
-        {exercise.notes && (
-          <p className="line-clamp-2 text-base whitespace-pre-line text-ink-soft">
-            {exercise.notes}
-          </p>
-        )}
-      </div>
-
-      <GuidedSets
-        // A new exercise starts with its own boxes open or closed.
-        key={exercise.name}
-        sets={sets}
-        planned={exercise.reps}
-        done={done}
-        best={bestLoad(history?.history ?? [])}
-        waiting={waiting}
-        onTick={onTick}
-        onEdit={onEdit}
-        onAdd={onAdd}
-      />
-    </section>
-  )
-}
-
-/** The button for the next set and the rest that follows it. */
-function TickBar({
-  done,
-  total,
-  onTick,
+/** The rest that runs after a set, and the word that it is over. */
+function RestBar({
   rest,
   rested,
   onSkipRest,
 }: {
-  done: number
-  total: number
-  onTick: (number: number) => void
   rest: number
   rested: boolean
   onSkipRest: () => void
@@ -330,13 +364,6 @@ function TickBar({
         <p role="alert" className="text-xl font-semibold text-accent">
           Descanso terminado
         </p>
-      )}
-      {done < total ? (
-        <Button className="min-h-14 text-xl" onClick={() => onTick(done + 1)}>
-          Marcar serie {done + 1}
-        </Button>
-      ) : (
-        <p className="font-medium text-accent">Ejercicio hecho</p>
       )}
     </>
   )

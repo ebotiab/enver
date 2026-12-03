@@ -41,9 +41,16 @@ function mark(on: boolean): void {
   }
 }
 
+/**
+ * The service worker's cache of the catalog's pictures (`PICTURES` in src/sw.ts, which imports
+ * nothing): the pictures are everyone's, but which ones are kept tells a person's routines.
+ */
+const PICTURES = 'enver-pictures'
+
 /** Erases everything the device keeps about whoever was signed in. */
 export async function forget(): Promise<void> {
   mark(true)
+  await globalThis.caches?.delete(PICTURES).catch(() => false)
   if (await clear()) mark(false)
 }
 

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { mockApi, NOW, TODAY } from './api.ts'
 
@@ -1064,6 +1064,9 @@ test.describe('the body', () => {
   })
 })
 
+/** The guided workout's progress: a segment per exercise, and the sets in words. */
+const progressOf = (screen: Locator) => screen.getByRole('progressbar', { name: 'Progreso' })
+
 test.describe('the guided workout', () => {
   const kneeWithExercises = {
     ...knee,
@@ -1117,8 +1120,12 @@ test.describe('the guided workout', () => {
     await expect(screen.getByText('4 × 8-10')).toBeVisible()
     // The planned load is in the rows, not repeated above them.
     await expect(screen.getByLabel('Kg, serie 1', { exact: true })).toHaveValue('40')
-    await expect(screen.getByText('Bajar despacio')).toBeVisible()
-    await expect(screen.getByText('Ejercicio 1 de 2, 0 de 7 series')).toBeVisible()
+    // The note is on the exercise's card, not on the screen.
+    await expect(screen.getByText('Bajar despacio')).toHaveCount(0)
+    await expect(progressOf(screen)).toHaveAttribute(
+      'aria-valuetext',
+      /Ejercicio 1 de 2, 0 de 7 series$/,
+    )
     // The whole screen, not a sheet.
     const box = await screen.boundingBox()
     expect(box?.height).toBe(page.viewportSize()?.height)
@@ -1132,7 +1139,10 @@ test.describe('the guided workout', () => {
       'aria-pressed',
       'false',
     )
-    await expect(screen.getByText('Ejercicio 1 de 2, 1 de 7 series')).toBeVisible()
+    await expect(progressOf(screen)).toHaveAttribute(
+      'aria-valuetext',
+      /Ejercicio 1 de 2, 1 de 7 series$/,
+    )
 
     await screen.getByRole('button', { name: 'Siguiente' }).click()
     await expect(screen.getByRole('heading', { name: 'Remo' })).toBeVisible()
@@ -1181,7 +1191,7 @@ test.describe('the guided workout', () => {
     await wake(page, later(91))
     await expect(screen.getByRole('alert')).toHaveText('Descanso terminado')
     await screen.getByRole('button', { name: 'Marcar serie 2' }).click()
-    await expect(screen.getByText('2 de 7 series')).toBeVisible()
+    await expect(progressOf(screen)).toHaveAttribute('aria-valuetext', /2 de 7 series$/)
   })
 
   test('keeps the sets done after a reload and after leaving', async ({ page }) => {
@@ -1196,13 +1206,13 @@ test.describe('the guided workout', () => {
     await page.reload()
     screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
     await expect(screen.getByRole('heading', { name: 'Remo' })).toBeVisible()
-    await expect(screen.getByText('2 de 7 series')).toBeVisible()
+    await expect(progressOf(screen)).toHaveAttribute('aria-valuetext', /2 de 7 series$/)
 
     await screen.getByRole('button', { name: 'Salir' }).click()
     await expect(screen).toBeHidden()
     await page.getByText('Fuerza A').click()
     await page.getByRole('button', { name: 'Seguir' }).click()
-    await expect(screen.getByText('2 de 7 series')).toBeVisible()
+    await expect(progressOf(screen)).toHaveAttribute('aria-valuetext', /2 de 7 series$/)
     await screen.getByRole('button', { name: 'Anterior' }).click()
     for (const number of [1, 2]) {
       await expect(
@@ -1500,7 +1510,7 @@ test.describe('the guided workout', () => {
     await screen.getByRole('button', { name: 'Terminar' }).click()
     await expect(screen.getByRole('definition')).toHaveText(['<1 min', '10:00', '1/7', '320 kg'])
     // The header does not repeat the sets the summary shows.
-    await expect(screen.getByText('1 de 7 series')).toHaveCount(0)
+    await expect(progressOf(screen)).toHaveCount(0)
   })
 
   test('saves loads left half typed and zeros as nothing, never blocking', async ({ page }) => {
@@ -1543,7 +1553,7 @@ test.describe('the guided workout', () => {
     // The knee routine starts fresh, and finishing it logs only it.
     await kneeRow.getByRole('button', { name: 'Empezar' }).click()
     const kneeScreen = page.getByRole('dialog', { name: 'Entreno: Rodilla' })
-    await expect(kneeScreen.getByText('0 de 2 series')).toBeVisible()
+    await expect(progressOf(kneeScreen)).toHaveAttribute('aria-valuetext', /0 de 2 series$/)
     await kneeScreen.getByRole('button', { name: 'Serie 2', exact: true }).click()
     await kneeScreen.getByRole('button', { name: 'Terminar' }).click()
     await kneeScreen.getByRole('button', { name: 'Guardar entreno' }).click()
@@ -1553,7 +1563,7 @@ test.describe('the guided workout', () => {
     ])
 
     await gymRow.getByRole('button', { name: 'Seguir' }).click()
-    await expect(gymScreen.getByText('1 de 7 series')).toBeVisible()
+    await expect(progressOf(gymScreen)).toHaveAttribute('aria-valuetext', /1 de 7 series$/)
   })
 
   test('fills each set with the last session, or the plan, or nothing', async ({ page }) => {
@@ -1569,7 +1579,9 @@ test.describe('the guided workout', () => {
     const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
 
     // With history: the last session, set by set (its last set again for the fourth).
-    await expect(screen.getByText('4 × 8-10 · Última vez 27 nov · 37,5 kg')).toBeVisible()
+    // The plan as a number; the last time is on the exercise's card.
+    await expect(screen.getByText('4 × 8-10')).toBeVisible()
+    await expect(screen.getByText(/Última vez/)).toHaveCount(0)
     const reps = screen.getByLabel(/^Repeticiones, serie/)
     const loads = screen.getByLabel(/^Kg, serie/)
     await expect(reps).toHaveCount(4)
@@ -1657,7 +1669,7 @@ test.describe('the guided workout', () => {
     // One more than planned, like the one before it.
     await screen.getByRole('button', { name: 'Añadir serie' }).click()
     await expect(screen.getByLabel('Kg, serie 5', { exact: true })).toHaveValue('42,5')
-    await expect(screen.getByText('1 de 5 series')).toBeVisible()
+    await expect(progressOf(screen)).toHaveAttribute('aria-valuetext', /1 de 5 series$/)
     for (const number of [2, 3, 4, 5]) {
       await screen.getByRole('button', { name: `Marcar serie ${number}` }).click()
     }
@@ -1703,7 +1715,7 @@ test.describe('the guided workout', () => {
 
     await page.reload()
     screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
-    await expect(screen.getByText('2 de 7 series')).toBeVisible()
+    await expect(progressOf(screen)).toHaveAttribute('aria-valuetext', /2 de 7 series$/)
     await expect(screen.getByLabel('Repeticiones, serie 1', { exact: true })).toHaveValue('7')
     await expect(screen.getByLabel('Kg, serie 1', { exact: true })).toHaveValue('40')
     await expect(screen.getByLabel('Repeticiones, serie 2', { exact: true })).toHaveValue('9')
@@ -1714,7 +1726,7 @@ test.describe('the guided workout', () => {
     )
     // Unticking still works as before.
     await screen.getByRole('button', { name: 'Serie 2', exact: true }).click()
-    await expect(screen.getByText('1 de 7 series')).toBeVisible()
+    await expect(progressOf(screen)).toHaveAttribute('aria-valuetext', /1 de 7 series$/)
   })
 
   test('empties a field brought down to zero and sends it as nothing', async ({ page }) => {
@@ -1961,10 +1973,10 @@ test.describe('on a small phone', () => {
     })
     await page.goto('/deporte?entreno=1')
     const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
-    // What was done last time, in one short line that does not wrap.
-    const summary = screen.getByText('4 × 8-10 · Última vez 27 nov · 37,5 kg')
-    await expect(summary).toBeVisible()
-    expect((await summary.boundingBox())?.height).toBeLessThan(32)
+    // The plan in one big number that does not wrap.
+    const plan = screen.getByText('4 × 8-10')
+    await expect(plan).toBeInViewport({ ratio: 1 })
+    expect((await plan.boundingBox())?.height).toBeLessThan(32)
     await expect(screen.getByText(/^Carga:/)).toHaveCount(0)
     await expect(screen.getByRole('button', { name: 'Marcar serie 1' })).toBeInViewport({
       ratio: 1,
@@ -2150,4 +2162,299 @@ test.describe('on a small phone', () => {
       expect(overflow).toBe(0)
     })
   }
+})
+
+test.describe('the guided workout at a glance', () => {
+  const benchId = 'Barbell_Bench_Press_-_Medium_Grip'
+  const linkedPress = { ...press, catalog_id: benchId }
+  const squat = {
+    name: 'Sentadilla',
+    catalog_id: 'Barbell_Squat',
+    sets: 3,
+    reps: '8',
+    load: '60 kg',
+    rest_seconds: 120,
+    notes: '',
+  }
+  const curl = { ...squat, name: 'Curl', catalog_id: 'Barbell_Curl', load: '20 kg' }
+  const picturesOf = (screen: Locator, id: string) =>
+    screen.locator(`img[src="/exercises/${id}/0.webp"], img[src="/exercises/${id}/1.webp"]`)
+
+  test('shows the picture of a linked exercise, an icon for the rest, and no note', async ({
+    page,
+  }) => {
+    await mockApi(page, {
+      'GET /api/routines': [{ ...gym, exercises: [linkedPress, row, squat] }],
+      'GET /api/exercises': catalog,
+    })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    await expect(screen.getByRole('heading', { name: 'Press banca' })).toBeVisible()
+    // Both positions, there from the start so that alternating them never jumps.
+    await expect(picturesOf(screen, benchId).first()).toBeVisible()
+    expect(await picturesOf(screen, benchId).count()).toBeGreaterThanOrEqual(2)
+    await expect(screen.getByText('Sin foto')).toHaveCount(0)
+    await expect(screen.getByText('Bajar despacio')).toHaveCount(0)
+    // The plan as big numbers: the sets and the rest (the load is in the rows).
+    await expect(screen.getByText('4 × 8-10')).toBeVisible()
+    await expect(screen.getByText('1:30')).toBeVisible()
+
+    // A tap stops the pictures; then each tap shows the other one.
+    await screen.getByRole('button', { name: 'Detener la foto' }).click()
+    const other = screen.getByRole('button', { name: 'Ver la otra foto' })
+    const shown = () => screen.locator('span.opacity-100 > img.object-contain').getAttribute('src')
+    const before = await shown()
+    await other.click()
+    await expect.poll(shown).not.toBe(before)
+
+    await screen.getByRole('button', { name: 'Siguiente' }).click()
+    await expect(screen.getByRole('heading', { name: 'Remo' })).toBeVisible()
+    await expect(screen.getByText('Sin foto')).toHaveCount(1)
+    await expect(screen.locator('img[src^="/exercises/"]')).toHaveCount(0)
+  })
+
+  test('never moves the pictures by itself when less motion is asked for', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await mockApi(page, {
+      'GET /api/routines': [{ ...gym, exercises: [linkedPress] }],
+      'GET /api/exercises': catalog,
+    })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    await expect(screen.getByRole('button', { name: 'Ver la otra foto' })).toBeVisible()
+    await expect(screen.getByRole('button', { name: 'Detener la foto' })).toHaveCount(0)
+  })
+
+  test('shows the neutral icon while the catalog is not there', async ({ page }) => {
+    await mockApi(page, { 'GET /api/routines': [{ ...gym, exercises: [linkedPress] }] })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    await expect(screen.getByText('Sin foto')).toHaveCount(1)
+    await expect(screen.getByRole('button', { name: 'Marcar serie 1' })).toBeVisible()
+  })
+
+  test('opens the card with the steps, the note and the last session', async ({ page }) => {
+    const rowProgress = {
+      exercise: 'Remo',
+      last: { day: '2026-11-25', sets: [{ reps: 12, load_kg: null }] },
+      history: [],
+    }
+    await mockApi(page, {
+      // The squat here has no link, note or history.
+      'GET /api/routines': [
+        { ...gym, exercises: [linkedPress, row, { ...squat, catalog_id: null }] },
+      ],
+      'GET /api/routines/1/progress': [gymProgress[0], rowProgress, gymProgress[1]],
+      'GET /api/exercises': catalog,
+    })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    // The button says there is a note of the person's own.
+    await screen.getByRole('button', { name: 'Cómo se hace, con tu nota' }).click()
+
+    const card = page.getByRole('dialog', { name: 'Press banca' })
+    await expect(
+      card.getByRole('region', { name: 'Cómo se hace' }).getByRole('listitem'),
+    ).toHaveText(['1Colócate.', '2Haz el movimiento y vuelve.'])
+    await expect(card.getByRole('list', { name: 'Músculos y material' })).toContainText('Pecho')
+    await expect(card.getByRole('region', { name: 'Tu nota' })).toContainText('Bajar despacio')
+    const last = card.getByRole('region', { name: 'Última vez · 27 nov' })
+    await expect(last.getByRole('listitem')).toHaveText(['10 × 37,5 kg', '9 × 35 kg'])
+    // The best mark says what it is: a load and the day it was lifted.
+    await expect(card.getByRole('region', { name: 'Mejor marca' })).toContainText('37,5 kg27 nov')
+    await expect(card.getByRole('figure')).toBeVisible()
+
+    // Closing the card leaves the workout where it was.
+    await card.getByRole('button', { name: 'Cerrar' }).click()
+    await expect(card).toBeHidden()
+    await expect(screen.getByRole('heading', { name: 'Press banca' })).toBeVisible()
+
+    // Without the catalog or a note, only what there is: the last time.
+    await screen.getByRole('button', { name: 'Siguiente' }).click()
+    await screen.getByRole('button', { name: 'Cómo se hace' }).click()
+    const rowCard = page.getByRole('dialog', { name: 'Remo' })
+    await expect(rowCard.getByRole('region')).toHaveCount(1)
+    await expect(rowCard.getByRole('region', { name: 'Última vez · 25 nov' })).toContainText(
+      '12 reps',
+    )
+    await expect(rowCard.locator('img')).toHaveCount(0)
+    await rowCard.getByRole('button', { name: 'Cerrar' }).click()
+
+    // With nothing at all to show, there is no card to open.
+    await screen.getByRole('button', { name: 'Siguiente' }).click()
+    await expect(screen.getByRole('heading', { name: 'Sentadilla' })).toBeVisible()
+    await expect(screen.getByRole('button', { name: /Cómo se hace/ })).toHaveCount(0)
+  })
+
+  test('jumps to any exercise from the list, which marks those done', async ({ page }) => {
+    await mockApi(page, {
+      'GET /api/routines': [{ ...gym, exercises: [linkedPress, row, squat, curl] }],
+      'GET /api/exercises': catalog,
+    })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    await screen.getByRole('button', { name: 'Serie 4', exact: true }).click()
+    // Done: the next exercise is the big button.
+    await expect(screen.getByRole('button', { name: /Marcar serie/ })).toHaveCount(0)
+    await expect(screen.getByRole('button', { name: 'Siguiente' })).toHaveText('Siguiente')
+
+    await screen.getByRole('button', { name: 'Lista de ejercicios' }).click()
+    const list = page.getByRole('dialog', { name: 'Ejercicios' })
+    const items = list.getByRole('listitem').getByRole('button')
+    await expect(items).toHaveCount(4)
+    await expect(items.nth(0)).toContainText('hecho')
+    await expect(items.nth(0)).toHaveAttribute('aria-current', 'step')
+    await expect(items.nth(1)).toContainText('0/3')
+    await expect(items.nth(3).locator('img')).toHaveCount(1)
+    await items.nth(3).click()
+
+    await expect(list).toBeHidden()
+    await expect(screen.getByRole('heading', { name: 'Curl' })).toBeVisible()
+    await expect(progressOf(screen)).toHaveAttribute('aria-valuetext', /^Ejercicio 4 de 4, 4 de 13/)
+  })
+
+  test('shows a segment for each exercise and the time since the start', async ({ page }) => {
+    await mockApi(page, { 'GET /api/routines': [{ ...gym, exercises: [press, row, squat] }] })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    const segments = progressOf(screen).locator('[data-state]')
+    await expect(segments).toHaveCount(3)
+    await expect(segments.nth(0)).toHaveAttribute('data-state', 'current')
+    await expect(screen.getByText('Tiempo: 0:00')).toBeVisible()
+
+    await screen.getByRole('button', { name: 'Serie 4', exact: true }).click()
+    await screen.getByRole('button', { name: 'Siguiente' }).click()
+    await screen.getByRole('button', { name: 'Serie 1', exact: true }).click()
+    await screen.getByRole('button', { name: 'Siguiente' }).click()
+    await expect
+      .poll(() => segments.evaluateAll((all) => all.map((one) => one.getAttribute('data-state'))))
+      .toEqual(['done', 'started', 'current'])
+    await page.clock.setFixedTime(new Date(NOW.getTime() + 125_000))
+    await expect(screen.getByText('Tiempo: 2:05')).toBeVisible()
+  })
+
+  test('folds the guidelines for the routine into a line that opens', async ({ page }) => {
+    const guideline = {
+      id: 1,
+      title: 'Sin peso por encima de la cabeza',
+      body: 'Hasta la revisión del hombro.',
+      starts_on: '2026-11-01',
+      ends_on: null,
+      routine_ids: [gym.id],
+      for_routines: true,
+    }
+    const elsewhere = { ...guideline, id: 2, title: 'Solo para otra', routine_ids: [knee.id] }
+    await mockApi(page, {
+      'GET /api/routines': [gym, knee],
+      'GET /api/guidelines': [guideline, elsewhere],
+    })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    const line = screen.getByRole('button', { name: 'Sin peso por encima de la cabeza' })
+    await expect(line).toHaveAttribute('aria-expanded', 'false')
+    await expect(screen.getByText('Hasta la revisión del hombro.')).toHaveCount(0)
+    await expect(screen.getByText('Solo para otra')).toHaveCount(0)
+    await line.click()
+    await expect(line).toHaveAttribute('aria-expanded', 'true')
+    await expect(screen.getByText('Hasta la revisión del hombro.')).toBeVisible()
+  })
+
+  for (const height of [667, 553]) {
+    test(`fits the picture, the name, the plan and the button on a phone (${height})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 375, height })
+      await mockApi(page, {
+        'GET /api/routines': [{ ...gym, exercises: [linkedPress] }],
+        'GET /api/routines/1/progress': [gymProgress[0]],
+        'GET /api/exercises': catalog,
+      })
+      await page.goto('/deporte?entreno=1')
+      const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+      const bar = screen.locator('footer')
+      const top = async () => (await bar.boundingBox())?.y ?? 0
+      for (const thing of [
+        // The picture's frame, which the button that stops it covers.
+        screen.getByRole('button', { name: 'Detener la foto' }),
+        screen.getByRole('heading', { name: 'Press banca' }),
+        screen.getByText('4 × 8-10'),
+        screen.getByRole('button', { name: 'Serie 1', exact: true }),
+      ]) {
+        await expect(thing).toBeInViewport({ ratio: 1 })
+        const box = await thing.boundingBox()
+        expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(await top())
+      }
+      await expect(screen.getByRole('button', { name: 'Marcar serie 1' })).toBeInViewport({
+        ratio: 1,
+      })
+      if (height === 667) {
+        // And every one of its four sets, above the bar.
+        const fourth = screen.getByRole('button', { name: 'Serie 4', exact: true })
+        const box = await fourth.boundingBox()
+        expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(await top())
+      }
+    })
+  }
+
+  test('keeps the next set above the bar with the rest running, with six sets', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 })
+    await mockApi(page, {
+      'GET /api/routines': [{ ...gym, exercises: [{ ...linkedPress, sets: 6 }] }],
+      'GET /api/exercises': catalog,
+    })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    const bar = screen.locator('footer')
+    for (const number of [1, 2, 3, 4]) {
+      await screen.getByRole('button', { name: `Marcar serie ${number}` }).click()
+      await expect(screen.getByRole('timer')).toBeVisible()
+      const next = screen.getByRole('button', { name: `Serie ${number + 1}`, exact: true })
+      await expect(async () => {
+        const box = await next.boundingBox()
+        const barTop = (await bar.boundingBox())?.y ?? 0
+        expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(barTop)
+        expect(box?.y ?? -1).toBeGreaterThanOrEqual(0)
+      }).toPass()
+    }
+  })
+
+  test('lets nothing overflow sideways with a long name and a long note', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 })
+    const note = `${'Mantener la espalda pegada al banco y los pies firmes. '.repeat(8)}https://example.com/${'una-direccion-muy-larga-'.repeat(4)}`
+    const long = {
+      ...linkedPress,
+      name: 'Remo con cuerda en polea para deltoides posterior',
+      catalog_id: 'Cable_Rope_Rear-Delt_Rows',
+      notes: note,
+    }
+    await mockApi(page, {
+      'GET /api/routines': [{ ...gym, exercises: [long, row] }],
+      'GET /api/routines/1/progress': [gymProgress[0], gymProgress[1]],
+      'GET /api/exercises': catalog,
+    })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    await expect(screen.getByRole('heading', { name: long.name })).toBeVisible()
+    const fits = (locator: Locator) =>
+      locator.evaluate((element) => element.scrollWidth <= element.clientWidth)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+    expect(await fits(screen)).toBe(true)
+
+    await screen.getByRole('button', { name: /Cómo se hace/ }).click()
+    const card = page.getByRole('dialog', { name: long.name })
+    await expect(card.getByRole('region', { name: 'Tu nota' })).toBeVisible()
+    expect(await fits(card)).toBe(true)
+    await card.getByRole('button', { name: 'Cerrar' }).click()
+
+    await screen.getByRole('button', { name: 'Lista de ejercicios' }).click()
+    const list = page.getByRole('dialog', { name: 'Ejercicios' })
+    await expect(list.getByRole('button', { name: new RegExp(long.name) })).toBeVisible()
+    expect(await fits(list)).toBe(true)
+    for (const button of await page.getByRole('dialog').last().getByRole('button').all()) {
+      const box = await button.boundingBox()
+      expect(box?.height).toBeGreaterThanOrEqual(40)
+    }
+  })
 })

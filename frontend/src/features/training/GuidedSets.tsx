@@ -30,7 +30,7 @@ type Props = {
 
 // The two boxes of a set stand a little apart, so that the + of one is not taken for the − of the
 // other.
-const ROW = 'grid grid-cols-[3rem_1fr_1fr] items-center gap-x-4'
+const ROW = 'grid grid-cols-[2.75rem_1fr_1fr] items-center gap-x-4'
 
 export function GuidedSets({ sets, planned, done, best, waiting, onTick, onEdit, onAdd }: Props) {
   const nothingToCount = sets.every((set) => set.reps === '' && set.load === '')
@@ -43,7 +43,7 @@ export function GuidedSets({ sets, planned, done, best, waiting, onTick, onEdit,
   }
 
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-1.5">
       {boxes && (
         <div aria-hidden className={cx(ROW, 'text-sm font-medium text-ink-soft')}>
           <span />
@@ -51,20 +51,27 @@ export function GuidedSets({ sets, planned, done, best, waiting, onTick, onEdit,
           <span className="text-center">Kg</span>
         </div>
       )}
-      <ol aria-label="Series" className="grid gap-2">
+      <ol aria-label="Series" className="grid gap-1.5">
         {sets.map((set, place) => {
           const number = place + 1
           const ticked = number <= done
           const name = `serie ${number}`
           return (
-            <li key={number} className={ROW}>
+            <li
+              key={number}
+              className={ROW}
+              // The next set to do is scrolled into view above the bar at the bottom, which
+              // tells its height in --guided-bar (GuidedWorkout.tsx).
+              data-next-set={number === done + 1 ? '' : undefined}
+              style={{ scrollMarginBottom: 'calc(var(--guided-bar, 0px) + 0.75rem)' }}
+            >
               <button
                 type="button"
                 aria-label={`Serie ${number}`}
                 aria-pressed={ticked}
                 onClick={() => onTick(number)}
                 className={cx(
-                  'flex size-12 items-center justify-center rounded-full border-2 text-xl font-semibold tabular-nums transition-colors',
+                  'flex size-11 items-center justify-center rounded-full border-2 text-xl font-semibold tabular-nums transition-colors',
                   ticked
                     ? 'border-accent bg-accent text-on-accent'
                     : 'border-line hover:border-accent',

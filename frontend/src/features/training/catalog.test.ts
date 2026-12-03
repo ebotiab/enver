@@ -6,6 +6,8 @@ import type { CatalogExercise } from '../../api/client'
 import {
   EQUIPMENT,
   MUSCLES,
+  linkedExercise,
+  motionPictures,
   nearest,
   plain,
   search,
@@ -130,6 +132,50 @@ describe('a picture for an exercise', () => {
       '/exercises/One/0.webp',
     )
     expect(thumbnail(exercise('None', 'Nada', { images: [] }))).toBeNull()
+  })
+})
+
+describe('the pictures of how an exercise moves', () => {
+  it('alternates its two pictures, in the catalog order', () => {
+    expect(motionPictures(exercise('Plank', 'Plancha'))).toEqual([
+      '/exercises/Plank/0.webp',
+      '/exercises/Plank/1.webp',
+    ])
+  })
+
+  it('shows one when there is only one, or both are the same', () => {
+    const one = exercise('One', 'Uno', { images: ['/exercises/One/0.webp'] })
+    expect(motionPictures(one)).toEqual(['/exercises/One/0.webp'])
+    expect(motionPictures(exercise('The_Straddle', 'Apertura'))).toEqual([
+      '/exercises/The_Straddle/0.webp',
+    ])
+    expect(motionPictures(exercise('None', 'Nada', { images: [] }))).toEqual([])
+  })
+
+  it('knows every exercise whose two pictures are the same file', () => {
+    const root = new URL('../../../public/', import.meta.url)
+    const same = catalog
+      .filter((one) => one.images.length === 2)
+      .filter((one) => {
+        const [first, second] = one.images.map((path) => readFileSync(new URL(`.${path}`, root)))
+        return first !== undefined && second !== undefined && first.equals(second)
+      })
+      .map((one) => one.id)
+    expect(same.length).toBeGreaterThan(0)
+    for (const id of same) {
+      const found = catalog.find((one) => one.id === id)
+      expect(found && motionPictures(found)).toHaveLength(1)
+    }
+    const alternating = catalog.filter((one) => motionPictures(one).length === 1)
+    expect(alternating.map((one) => one.id).sort()).toEqual(same.sort())
+  })
+
+  it('finds the exercise a routine links to, or none', () => {
+    const plank = exercise('Plank', 'Plancha')
+    expect(linkedExercise([plank], 'Plank')).toBe(plank)
+    expect(linkedExercise([plank], 'Other')).toBeUndefined()
+    expect(linkedExercise([plank], null)).toBeUndefined()
+    expect(linkedExercise(undefined, 'Plank')).toBeUndefined()
   })
 })
 
