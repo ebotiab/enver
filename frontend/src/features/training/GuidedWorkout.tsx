@@ -174,6 +174,7 @@ export function GuidedWorkout({ routine, onClose }: Props) {
             exercise={exercise}
             progress={history.data?.[index]}
             sets={shownIn(index)}
+            waiting={!known}
             done={Math.min(session.done[index] ?? 0, setsIn(session, exercises, index))}
             onTick={(number) => tick(index, number)}
             onEdit={(number, edit) =>
@@ -240,10 +241,12 @@ function ExerciseView({
   onTick,
   onEdit,
   onAdd,
+  waiting,
 }: {
   exercise: Exercise
   progress: ExerciseProgress | undefined
   sets: SetDraft[]
+  waiting: boolean
   done: number
   onTick: (number: number) => void
   onEdit: (number: number, change: Partial<SetDraft>) => void
@@ -252,7 +255,8 @@ function ExerciseView({
   // One short line: what to do (the rest is on the timer), the planned load only when the rows
   // show no kilos, and the last time in a few words (the rows already show it set by set).
   const prescription = exerciseDetail({ ...exercise, load: '', rest_seconds: null })
-  const showsKilos = sets.some((set) => set.load !== '')
+  // While the last session is on its way, the plan's load is not offered: it could be higher.
+  const showsKilos = waiting || sets.some((set) => set.load !== '')
   const summary = [
     prescription,
     showsKilos ? '' : exercise.load,
@@ -280,6 +284,7 @@ function ExerciseView({
         planned={exercise.reps}
         done={done}
         best={bestLoad(history?.history ?? [])}
+        waiting={waiting}
         onTick={onTick}
         onEdit={onEdit}
         onAdd={onAdd}

@@ -935,9 +935,7 @@ test.describe('the guided workout', () => {
     expect(sent?.sets).toEqual([{ exercise: 'Remo', reps: 12, load_kg: null }])
   })
 
-  test('keeps the load of a set whose reps were touched before the history came', async ({
-    page,
-  }) => {
+  test('waits for the history before a number can be corrected', async ({ page }) => {
     const api = await mockApi(page, { 'GET /api/routines': [{ ...gym, exercises: [press] }] })
     await page.route('**/api/routines/1/progress', async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 1500))
@@ -945,20 +943,30 @@ test.describe('the guided workout', () => {
     })
     await page.goto('/deporte?entreno=1')
     const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
-    await screen.getByRole('button', { name: 'Sumar una repetición, serie 2' }).click()
+
+    // While it comes: no number to correct, only "…"; the set can be ticked all the same.
+    const reps = screen.getByLabel('Repeticiones, serie 2', { exact: true })
+    await expect(reps).toHaveValue('')
+    await expect(reps).toHaveAttribute('placeholder', '…')
+    await expect(reps).toBeDisabled()
+    await expect(
+      screen.getByRole('button', { name: 'Sumar una repetición, serie 2' }),
+    ).toBeDisabled()
+    await expect(screen.getByRole('button', { name: 'Sumar 2,5 kg, serie 2' })).toBeDisabled()
+    await screen.getByRole('button', { name: 'Serie 1', exact: true }).click()
+
+    // Then the last session, and the boxes can be used.
+    await expect(reps).toHaveValue('9')
     await expect(screen.getByLabel('Kg, serie 1', { exact: true })).toHaveValue('37,5')
-    await expect(screen.getByLabel('Kg, serie 2', { exact: true })).toHaveValue('35')
-    await screen.getByRole('button', { name: 'Serie 2', exact: true }).click()
+    await expect(
+      screen.getByRole('button', { name: 'Sumar una repetición, serie 2' }),
+    ).toBeEnabled()
     await screen.getByRole('button', { name: 'Terminar' }).click()
     await screen.getByRole('button', { name: 'Registrar' }).click()
 
     await expect(screen).toBeHidden()
     const [sent] = api.sent('POST /api/workouts') as { sets: unknown }[]
-    expect(sent?.sets).toEqual([
-      { exercise: 'Press banca', reps: 10, load_kg: 37.5 },
-      // The plan's 8 was showing, and became 9; the load came with the history.
-      { exercise: 'Press banca', reps: 9, load_kg: 35 },
-    ])
+    expect(sent?.sets).toEqual([{ exercise: 'Press banca', reps: 10, load_kg: 37.5 }])
   })
 
   test('ticks a set by time without boxes, and opens them if asked', async ({ page }) => {
