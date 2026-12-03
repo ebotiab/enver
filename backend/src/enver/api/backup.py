@@ -16,6 +16,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from ..auth.deps import CurrentUser
+from ..exercises import exists as in_catalog
 from ..habits import EVERY_DAY
 from ..recurrence import Repeat
 from ..shopping import name_key
@@ -307,8 +308,9 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
                    r.position,
                    COALESCE(
                        jsonb_agg(jsonb_build_object(
-                           'name', e.name, 'sets', e.sets, 'reps', e.reps, 'load', e.load,
-                           'rest_seconds', e.rest_seconds, 'notes', e.notes
+                           'name', e.name, 'catalog_id', e.catalog_id, 'sets', e.sets,
+                           'reps', e.reps, 'load', e.load, 'rest_seconds', e.rest_seconds,
+                           'notes', e.notes
                        ) ORDER BY e.position, e.id) FILTER (WHERE e.id IS NOT NULL),
                        '[]'::jsonb
                    ) AS exercises
@@ -720,11 +722,23 @@ async def import_user(
             routine_ids[routine.id] = new_id
             await conn.executemany(
                 """
-                INSERT INTO routine_exercises (routine_id, position, name, sets, reps, load, rest_seconds, notes)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                INSERT INTO routine_exercises
+                    (routine_id, position, name, catalog_id, sets, reps, load, rest_seconds, notes)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
                 """,
                 [
-                    (new_id, position, e.name, e.sets, e.reps, e.load, e.rest_seconds, e.notes)
+                    (
+                        new_id,
+                        position,
+                        e.name,
+                        # A link the catalog no longer has is left out: the exercise stays.
+                        e.catalog_id if e.catalog_id and in_catalog(e.catalog_id) else None,
+                        e.sets,
+                        e.reps,
+                        e.load,
+                        e.rest_seconds,
+                        e.notes,
+                    )
                     for position, e in enumerate(routine.exercises)
                 ],
             )

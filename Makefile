@@ -40,7 +40,7 @@ FRONTEND_STEPS := \
 	"Visor build (vite build)::cd frontend && npx vite build" \
 	"Visor browser tests (Playwright)::cd frontend && npx playwright test"
 
-.PHONY: help doctor setup dev demo screenshots icons check check-backend check-frontend e2e schema-check test coverage fmt types openapi-check migrate db-up db-down
+.PHONY: help doctor setup dev demo screenshots icons exercises check check-backend check-frontend e2e schema-check test coverage fmt types openapi-check migrate db-up db-down
 
 help: ## List the tasks
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-15s %s\n", $$1, $$2}'
@@ -74,6 +74,9 @@ screenshots: ## Retake the docs' screenshots from the demo account (needs `make 
 
 icons: ## Redraw the installed app's icons and iPhone start-up images from frontend/public/icon.svg
 	@cd frontend && node scripts/icons.mjs
+
+exercises: ## Regenerate the exercise catalog and its pictures from free-exercise-db (docs/exercise-catalog.md)
+	@cd frontend && node scripts/exercises.mjs
 
 check: ## Everything the CI checks: format, lint, types, API contract, tests, build, Playwright
 	@$(MAKE) db-up

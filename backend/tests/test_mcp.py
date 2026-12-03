@@ -33,6 +33,7 @@ READ_TOOLS = {
     "get_menu",
     "get_shopping_list",
     "search_recipes",
+    "search_exercises",
     "list_routines",
     "get_assistant_notes",
     "read_note",

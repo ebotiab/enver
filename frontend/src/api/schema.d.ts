@@ -697,6 +697,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/exercises": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Exercises
+         * @description Every exercise of the catalog, with its pictures. A routine's exercise links to one by
+         *     its `id` (`catalog_id`).
+         */
+        get: operations["list_exercises_api_exercises_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/recipes": {
         parameters: {
             query?: never;
@@ -1966,6 +1987,27 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * CatalogExercise
+         * @description An exercise of the catalog, with its pictures: where it starts and where it ends.
+         */
+        CatalogExercise: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Name En */
+            name_en: string;
+            /** Primary Muscles */
+            primary_muscles: components["schemas"]["ExerciseMuscle"][];
+            /** Secondary Muscles */
+            secondary_muscles: components["schemas"]["ExerciseMuscle"][];
+            equipment: components["schemas"]["ExerciseEquipment"] | null;
+            level: components["schemas"]["ExerciseLevel"];
+            category: components["schemas"]["ExerciseCategory"];
+            /** Images */
+            images: string[];
+        };
         /** Category */
         Category: {
             /** Name */
@@ -2206,6 +2248,8 @@ export interface components {
         Exercise: {
             /** Name */
             name: string;
+            /** Catalog Id */
+            catalog_id?: string | null;
             /** Sets */
             sets?: number | null;
             /**
@@ -2226,6 +2270,14 @@ export interface components {
              */
             notes: string;
         };
+        /** @enum {string} */
+        ExerciseCategory: "cardio" | "estiramientos" | "fuerza" | "halterofilia" | "pliometría" | "powerlifting" | "strongman";
+        /** @enum {string} */
+        ExerciseEquipment: "balón medicinal" | "bandas elásticas" | "barra" | "barra Z" | "fitball" | "kettlebell" | "mancuernas" | "máquina" | "otro" | "peso corporal" | "polea" | "rodillo de espuma";
+        /** @enum {string} */
+        ExerciseLevel: "principiante" | "intermedio" | "avanzado";
+        /** @enum {string} */
+        ExerciseMuscle: "abdominales" | "abductores" | "aductores" | "antebrazos" | "bíceps" | "cuello" | "cuádriceps" | "dorsales" | "espalda media" | "gemelos" | "glúteos" | "hombros" | "isquiotibiales" | "lumbares" | "pecho" | "trapecios" | "tríceps";
         /** ExerciseProgress */
         ExerciseProgress: {
             /** Exercise */
@@ -5499,6 +5551,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_exercises_api_exercises_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogExercise"][];
                 };
             };
         };

@@ -25,6 +25,8 @@ export type ExerciseDraft = {
   load: string
   rest: string
   notes: string
+  /** The exercise of the catalog it is linked to: kept as it was, so editing never unlinks it. */
+  catalogId: string | null
 }
 
 export function toDraft(exercise: Exercise, key: number): ExerciseDraft {
@@ -36,11 +38,12 @@ export function toDraft(exercise: Exercise, key: number): ExerciseDraft {
     load: exercise.load,
     rest: String(exercise.rest_seconds ?? ''),
     notes: exercise.notes,
+    catalogId: exercise.catalog_id ?? null,
   }
 }
 
 export function emptyDraft(key: number): ExerciseDraft {
-  return { key, name: '', sets: '', reps: '', load: '', rest: '', notes: '' }
+  return { key, name: '', sets: '', reps: '', load: '', rest: '', notes: '', catalogId: null }
 }
 
 function optionalInt(text: string): number | null {
@@ -55,6 +58,7 @@ export function fromDraft(draft: ExerciseDraft): Exercise {
     load: draft.load.trim(),
     rest_seconds: optionalInt(draft.rest),
     notes: draft.notes.trim(),
+    catalog_id: draft.catalogId,
   }
 }
 

@@ -21,7 +21,9 @@ from typing import Annotated, Any, get_type_hints
 import asyncpg
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from .. import exercises
 from ..auth.users import User
+from ..exercises import CatalogExercise, ExerciseEquipment, ExerciseMuscle
 from ..recurrence import Repeat
 from . import agenda, finance, meals, notes, profile, today, training
 from .agenda import Event, EventInput, Task, TaskInput
@@ -42,6 +44,8 @@ from .training import (
 
 #: The most recipes a search answers with.
 MAX_RECIPES = 20
+#: The most exercises of the catalog a search answers with.
+MAX_EXERCISES = 20
 
 
 @dataclass(frozen=True)
@@ -245,6 +249,42 @@ async def list_routines(caller: Caller, arguments: NoArguments) -> Routines:
     a routine by its id. Each routine is independent, and a paused one stays paused until the
     person says otherwise."""
     return Routines(routines=await training.list_routines(caller.user, caller.conn))
+
+
+class ExerciseSearch(Arguments):
+    text: str = Field(
+        default="",
+        max_length=120,
+        description="Words of the exercise's name, in Spanish or English, ignoring case and "
+        "accents: 'press banca', 'sentadilla', 'curl'. Leave it out to search by muscle or "
+        "equipment only.",
+    )
+    muscle: ExerciseMuscle | None = Field(
+        default=None, description="Only the exercises that work this muscle, main or secondary."
+    )
+    equipment: ExerciseEquipment | None = Field(
+        default=None, description="Only the exercises done with this equipment."
+    )
+
+
+class Exercises(BaseModel):
+    exercises: list[CatalogExercise]
+    #: How many more exercises matched: narrow the search to see them.
+    more: int
+
+
+@tool(title="Search the exercise catalog", read_only=True)
+async def search_exercises(caller: Caller, arguments: ExerciseSearch) -> Exercises:
+    """Search the exercise catalog, which is the same for everyone: by words of the name (in
+    Spanish or English, ignoring case and accents), by a muscle it works and by its equipment.
+    Each exercise has its id, Spanish and English names, main and secondary muscles, equipment,
+    level, category and the paths of its two pictures (where it starts and where it ends). Those
+    with the muscle as a main one come first. At most 20: `more` says how many others matched.
+    An exercise of a routine links to one by its id in `catalog_id` (`list_routines` shows the
+    links); routines are created and changed through the API, not with these tools."""
+    del caller  # The catalog holds nothing of anyone.
+    found = exercises.search(arguments.text, arguments.muscle, arguments.equipment)
+    return Exercises(exercises=found[:MAX_EXERCISES], more=max(0, len(found) - MAX_EXERCISES))
 
 
 class AssistantNotes(BaseModel):

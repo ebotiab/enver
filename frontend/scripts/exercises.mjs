@@ -1,0 +1,193 @@
+// The exercise catalog and its pictures: `make exercises`.
+//
+// Source: free-exercise-db (https://github.com/yuhonas/free-exercise-db), public domain
+// (Unlicense), at the commit pinned below, so that running this again gives the same catalog.
+// docs/exercise-catalog.md says where it comes from and how to move to a newer commit.
+//
+// It writes:
+// - backend/src/enver/exercises.json: one entry per exercise that has its two pictures, with
+//   the source's id, the Spanish name from scripts/exercises-es.json, the English name, and the
+//   muscles, equipment, level and category in Spanish (the tables below).
+// - public/exercises/<id>/<n>.webp: the pictures, re-encoded by the Chrome Playwright uses
+//   (as scripts/icons.mjs draws the icons), so that it needs no image library.
+//
+// What it downloads is data, never code: two JSON files' worth of text and JPEG pictures, which
+// Chrome decodes. Set FREE_EXERCISE_DB to a checkout of the source at the pinned commit to read
+// it from disk instead of the network.
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+
+import { chromium } from '@playwright/test'
+
+const COMMIT = 'f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5'
+const RAW = `https://raw.githubusercontent.com/yuhonas/free-exercise-db/${COMMIT}/`
+const LOCAL = process.env.FREE_EXERCISE_DB
+
+const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url))
+const CATALOG = fileURLToPath(new URL('../../backend/src/enver/exercises.json', import.meta.url))
+const NAMES = JSON.parse(await readFile(new URL('./exercises-es.json', import.meta.url), 'utf8'))
+
+// The pictures fit in this box, in pixels. The source's are mostly 850×567 photographs: at
+// 680 wide a picture filling a phone's width (390 CSS pixels) still has 1.7 pixels
+// for each, and the whole catalog stays under its 25 MB with room to spare.
+const BOX = 680
+// WebP quality (0 to 1) of Chrome's encoder.
+const QUALITY = 0.4
+const MAX_TOTAL_BYTES = 25_000_000
+
+const MUSCLES = {
+  abdominals: 'abdominales',
+  abductors: 'abductores',
+  adductors: 'aductores',
+  biceps: 'bíceps',
+  calves: 'gemelos',
+  chest: 'pecho',
+  forearms: 'antebrazos',
+  glutes: 'glúteos',
+  hamstrings: 'isquiotibiales',
+  lats: 'dorsales',
+  'lower back': 'lumbares',
+  'middle back': 'espalda media',
+  neck: 'cuello',
+  quadriceps: 'cuádriceps',
+  shoulders: 'hombros',
+  traps: 'trapecios',
+  triceps: 'tríceps',
+}
+const EQUIPMENT = {
+  barbell: 'barra',
+  bands: 'bandas elásticas',
+  'body only': 'peso corporal',
+  cable: 'polea',
+  dumbbell: 'mancuernas',
+  'e-z curl bar': 'barra Z',
+  'exercise ball': 'fitball',
+  'foam roll': 'rodillo de espuma',
+  kettlebells: 'kettlebell',
+  machine: 'máquina',
+  'medicine ball': 'balón medicinal',
+  other: 'otro',
+}
+const LEVELS = { beginner: 'principiante', intermediate: 'intermedio', expert: 'avanzado' }
+const CATEGORIES = {
+  cardio: 'cardio',
+  'olympic weightlifting': 'halterofilia',
+  plyometrics: 'pliometría',
+  powerlifting: 'powerlifting',
+  stretching: 'estiramientos',
+  strength: 'fuerza',
+  strongman: 'strongman',
+}
+
+/** One value through its table; a value the table does not have stops the script. */
+function translate(table, value, what, id) {
+  if (!Object.hasOwn(table, value)) throw new Error(`${id}: no Spanish for the ${what} "${value}"`)
+  return table[value]
+}
+
+async function source(path) {
+  if (LOCAL) return readFile(`${LOCAL}/${path}`)
+  for (let attempt = 1; ; attempt++) {
+    let failure
+    try {
+      const response = await fetch(RAW + path)
+      if (response.ok) return Buffer.from(await response.arrayBuffer())
+      failure = `HTTP ${response.status}`
+    } catch (error) {
+      failure = error.message
+    }
+    if (attempt === 4) throw new Error(`Could not download ${path}: ${failure}`)
+    await new Promise((resolve) => setTimeout(resolve, 1000 * attempt))
+  }
+}
+
+/** A download started ahead of its turn: its failure waits until it is awaited. */
+function ahead(path) {
+  const download = source(path)
+  download.catch(() => {})
+  return download
+}
+
+const exercises = JSON.parse((await source('dist/exercises.json')).toString('utf8'))
+// Three exercises have no pictures: the catalog is of exercises that can be seen.
+const shown = exercises.filter((e) => e.images.length > 0).sort((a, b) => (a.id < b.id ? -1 : 1))
+
+const catalog = shown.map((e) => {
+  if (!/^[A-Za-z0-9_-]+$/.test(e.id)) throw new Error(`An id this cannot name a file by: ${e.id}`)
+  const name = NAMES[e.id]?.trim()
+  if (!name) throw new Error(`${e.id}: no Spanish name in scripts/exercises-es.json`)
+  return {
+    id: e.id,
+    name,
+    name_en: e.name.trim(),
+    primary_muscles: e.primaryMuscles.map((m) => translate(MUSCLES, m, 'muscle', e.id)),
+    secondary_muscles: e.secondaryMuscles.map((m) => translate(MUSCLES, m, 'muscle', e.id)),
+    equipment: e.equipment ? translate(EQUIPMENT, e.equipment, 'equipment', e.id) : null,
+    level: translate(LEVELS, e.level, 'level', e.id),
+    category: translate(CATEGORIES, e.category, 'category', e.id),
+    images: e.images.map((_, n) => `/exercises/${e.id}/${n}.webp`),
+  }
+})
+const unused = Object.keys(NAMES).filter((id) => !catalog.some((e) => e.id === id))
+if (unused.length) throw new Error(`Names for exercises not in the catalog: ${unused.join(', ')}`)
+// Routines link to the catalog by id: an id that goes away would leave their links pointing at
+// nothing, so a newer source that drops one stops here (docs/exercise-catalog.md).
+const previous = await readFile(CATALOG, 'utf8').then(JSON.parse, () => [])
+const dropped = previous.map((e) => e.id).filter((id) => !catalog.some((e) => e.id === id))
+if (dropped.length) throw new Error(`Exercises that would leave the catalog: ${dropped.join(', ')}`)
+
+const browser = await chromium.launch(
+  process.env.ENVER_CHROME_PATH ? { executablePath: process.env.ENVER_CHROME_PATH } : {},
+)
+let total = 0
+try {
+  const page = await browser.newPage()
+  /** A JPEG of the source as WebP, inside BOX, never enlarged. */
+  const encode = (jpeg) =>
+    page.evaluate(
+      async ({ data, box, quality }) => {
+        const picture = new Image()
+        picture.src = `data:image/jpeg;base64,${data}`
+        await picture.decode()
+        const scale = Math.min(1, box / picture.naturalWidth, box / picture.naturalHeight)
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.round(picture.naturalWidth * scale)
+        canvas.height = Math.round(picture.naturalHeight * scale)
+        const context = canvas.getContext('2d')
+        context.imageSmoothingQuality = 'high'
+        context.drawImage(picture, 0, 0, canvas.width, canvas.height)
+        const url = canvas.toDataURL('image/webp', quality)
+        if (!url.startsWith('data:image/webp')) throw new Error('This browser cannot write WebP.')
+        return url.slice(url.indexOf(',') + 1)
+      },
+      { data: jpeg.toString('base64'), box: BOX, quality: QUALITY },
+    )
+
+  await rm(`${PUBLIC}exercises`, { recursive: true, force: true })
+  // A few downloads at a time; the encoding happens one by one in the page.
+  const queue = shown.flatMap((e) =>
+    e.images.map((path, n) => ({ id: e.id, path: `exercises/${path}`, n })),
+  )
+  const downloads = queue.map((item, i) => ({ ...item, jpeg: i < 8 ? ahead(item.path) : null }))
+  for (const [i, item] of downloads.entries()) {
+    const next = downloads[i + 8]
+    if (next) next.jpeg = ahead(next.path)
+    const webp = Buffer.from(await encode(await item.jpeg), 'base64')
+    item.jpeg = null
+    await mkdir(`${PUBLIC}exercises/${item.id}`, { recursive: true })
+    await writeFile(`${PUBLIC}exercises/${item.id}/${item.n}.webp`, webp)
+    total += webp.length
+    if ((i + 1) % 200 === 0) console.log(`${i + 1} of ${queue.length} pictures`)
+  }
+} finally {
+  await browser.close()
+}
+if (total > MAX_TOTAL_BYTES) {
+  throw new Error(`The pictures take ${(total / 1e6).toFixed(1)} MB: lower QUALITY or BOX.`)
+}
+// One exercise per line: a later change to the catalog reads as a diff of the exercises it touches.
+await writeFile(CATALOG, `[\n${catalog.map((e) => JSON.stringify(e)).join(',\n')}\n]\n`)
+console.log(
+  `Saved ${catalog.length} exercises to ${CATALOG} and their pictures ` +
+    `(${(total / 1e6).toFixed(1)} MB) to ${PUBLIC}exercises/`,
+)

@@ -46,8 +46,11 @@ a manual to be used.
   shape change needs a hand-written migration of blobs. *Considered:* PostgreSQL row-level
   security on top: worth adding if the app ever gets more than one writer of SQL.
 - **Catalogs are data.** Recipes, routines, categories and habits belong to the user. The only
-  defaults in code are the starting spending categories (`defaults.py`); demo content is a
-  made-up backup (`demo.py`), never a real person's.
+  defaults in code are the starting spending categories (`defaults.py`) and the exercise catalog
+  (`exercises.py`, `docs/exercise-catalog.md`): public-domain exercises with their pictures, the
+  same for everyone, kept in code and never in a table, which a routine's exercise can link to
+  without the link changing its name or its history. Demo content is a made-up backup
+  (`demo.py`), never a real person's.
 - **A whole account is one document** (`api/backup.py`): export, import (merge or replace), the
   demo data and migrations from other apps all use it. A migration from another system is a
   private script that produces this document; it does not belong in the repository.

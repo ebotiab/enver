@@ -5,6 +5,7 @@ from typing import Annotated, Literal, Self
 
 import asyncpg
 from fastapi import APIRouter, HTTPException, Query, status
+from fastapi.exceptions import RequestValidationError
 from pydantic import (
     AfterValidator,
     AwareDatetime,
@@ -15,6 +16,7 @@ from pydantic import (
 )
 
 from ..auth.deps import CurrentUser
+from ..exercises import exists as in_catalog
 from ..progress import SetDone, exercise_key, load_history, sessions_by_exercise
 from .common import RowId, fetch_id, not_found
 from .deps import ConnectionDep
@@ -25,7 +27,12 @@ router = APIRouter(tags=["training"])
 
 
 class Exercise(BaseModel):
+    #: Its own name: the catalog's is only where it starts, and its history follows this one.
     name: str = Field(min_length=1, max_length=120)
+    #: The exercise of the catalog it is (`GET /api/exercises`), if it is linked to one. Saving
+    #: a routine refuses an id the catalog does not have (`check_catalog`); reading never does,
+    #: so a routine stays readable whatever the catalog becomes.
+    catalog_id: str | None = Field(default=None, max_length=120)
     sets: int | None = Field(default=None, gt=0, le=50)
     #: Free text: "10-12", "30 s", "al fallo".
     reps: str = Field(default="", max_length=60)
@@ -63,7 +70,7 @@ async def list_routines_for(conn: asyncpg.Connection, user_id: int) -> list[Rout
     )
     exercises = await conn.fetch(
         """
-        SELECT e.routine_id, e.name, e.sets, e.reps, e.load, e.rest_seconds, e.notes
+        SELECT e.routine_id, e.name, e.catalog_id, e.sets, e.reps, e.load, e.rest_seconds, e.notes
         FROM routine_exercises e
         JOIN routines r ON r.id = e.routine_id
         WHERE r.user_id = $1 AND r.archived_at IS NULL
@@ -84,17 +91,44 @@ async def list_routines_for(conn: asyncpg.Connection, user_id: int) -> list[Rout
     ]
 
 
+def check_catalog(routine: RoutineInput) -> None:
+    """Refuse, as an invalid request (422), an exercise linked to an id the catalog lacks."""
+    errors = [
+        {
+            "type": "value_error",
+            "loc": ("body", "exercises", position, "catalog_id"),
+            "msg": "Not an exercise of the catalog (GET /api/exercises)",
+            "input": e.catalog_id,
+        }
+        for position, e in enumerate(routine.exercises)
+        if e.catalog_id is not None and not in_catalog(e.catalog_id)
+    ]
+    if errors:
+        raise RequestValidationError(errors)
+
+
 async def _replace_exercises(
     conn: asyncpg.Connection, routine_id: int, exercises: list[Exercise]
 ) -> None:
     await conn.execute("DELETE FROM routine_exercises WHERE routine_id = $1", routine_id)
     await conn.executemany(
         """
-        INSERT INTO routine_exercises (routine_id, position, name, sets, reps, load, rest_seconds, notes)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        INSERT INTO routine_exercises
+            (routine_id, position, name, catalog_id, sets, reps, load, rest_seconds, notes)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         """,
         [
-            (routine_id, position, e.name.strip(), e.sets, e.reps, e.load, e.rest_seconds, e.notes)
+            (
+                routine_id,
+                position,
+                e.name.strip(),
+                e.catalog_id,
+                e.sets,
+                e.reps,
+                e.load,
+                e.rest_seconds,
+                e.notes,
+            )
             for position, e in enumerate(exercises)
         ],
     )
@@ -107,6 +141,7 @@ async def list_routines(user: CurrentUser, conn: ConnectionDep) -> list[Routine]
 
 @router.post("/routines", status_code=status.HTTP_201_CREATED)
 async def create_routine(routine: RoutineInput, user: CurrentUser, conn: ConnectionDep) -> Routine:
+    check_catalog(routine)
     async with conn.transaction():
         routine_id = await fetch_id(
             conn,
@@ -133,6 +168,7 @@ async def update_routine(
     routine_id: RowId, routine: RoutineInput, user: CurrentUser, conn: ConnectionDep
 ) -> Routine:
     """Replace a routine and its list of exercises."""
+    check_catalog(routine)
     async with conn.transaction():
         updated = await conn.fetchval(
             """

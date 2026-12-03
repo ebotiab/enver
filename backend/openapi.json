@@ -2438,6 +2438,40 @@
         }
       }
     },
+    "/api/exercises": {
+      "get": {
+        "tags": [
+          "training"
+        ],
+        "summary": "List Exercises",
+        "description": "Every exercise of the catalog, with its pictures. A routine's exercise links to one by\nits `id` (`catalog_id`).",
+        "operationId": "list_exercises_api_exercises_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CatalogExercise"
+                  },
+                  "type": "array",
+                  "title": "Response List Exercises Api Exercises Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ]
+      }
+    },
     "/api/recipes": {
       "get": {
         "tags": [
@@ -7091,6 +7125,73 @@
         "title": "CalendarRef",
         "description": "Which external calendar something comes from."
       },
+      "CatalogExercise": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "name_en": {
+            "type": "string",
+            "title": "Name En"
+          },
+          "primary_muscles": {
+            "items": {
+              "$ref": "#/components/schemas/ExerciseMuscle"
+            },
+            "type": "array",
+            "title": "Primary Muscles"
+          },
+          "secondary_muscles": {
+            "items": {
+              "$ref": "#/components/schemas/ExerciseMuscle"
+            },
+            "type": "array",
+            "title": "Secondary Muscles"
+          },
+          "equipment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExerciseEquipment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "level": {
+            "$ref": "#/components/schemas/ExerciseLevel"
+          },
+          "category": {
+            "$ref": "#/components/schemas/ExerciseCategory"
+          },
+          "images": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Images"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "name_en",
+          "primary_muscles",
+          "secondary_muscles",
+          "equipment",
+          "level",
+          "category",
+          "images"
+        ],
+        "title": "CatalogExercise",
+        "description": "An exercise of the catalog, with its pictures: where it starts and where it ends."
+      },
       "Category": {
         "properties": {
           "name": {
@@ -7820,6 +7921,18 @@
             "minLength": 1,
             "title": "Name"
           },
+          "catalog_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Id"
+          },
           "sets": {
             "anyOf": [
               {
@@ -7870,6 +7983,65 @@
           "name"
         ],
         "title": "Exercise"
+      },
+      "ExerciseCategory": {
+        "type": "string",
+        "enum": [
+          "cardio",
+          "estiramientos",
+          "fuerza",
+          "halterofilia",
+          "pliometría",
+          "powerlifting",
+          "strongman"
+        ]
+      },
+      "ExerciseEquipment": {
+        "type": "string",
+        "enum": [
+          "balón medicinal",
+          "bandas elásticas",
+          "barra",
+          "barra Z",
+          "fitball",
+          "kettlebell",
+          "mancuernas",
+          "máquina",
+          "otro",
+          "peso corporal",
+          "polea",
+          "rodillo de espuma"
+        ]
+      },
+      "ExerciseLevel": {
+        "type": "string",
+        "enum": [
+          "principiante",
+          "intermedio",
+          "avanzado"
+        ]
+      },
+      "ExerciseMuscle": {
+        "type": "string",
+        "enum": [
+          "abdominales",
+          "abductores",
+          "aductores",
+          "antebrazos",
+          "bíceps",
+          "cuello",
+          "cuádriceps",
+          "dorsales",
+          "espalda media",
+          "gemelos",
+          "glúteos",
+          "hombros",
+          "isquiotibiales",
+          "lumbares",
+          "pecho",
+          "trapecios",
+          "tríceps"
+        ]
       },
       "ExerciseProgress": {
         "properties": {
