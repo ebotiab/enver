@@ -1,6 +1,10 @@
 // The exercises of a routine while it is being edited: add, remove, reorder and fill in. Each
 // one is chosen from the catalog by its picture, or named by hand; one named by hand that the
 // catalog seems to have offers to link to it ("¿Es este?"), and nothing links by itself.
+//
+// A name, once written, is the person's: an exercise's history and the loads of its last session
+// follow its name (backend `progress.py`), so linking one that already had a name keeps it, and
+// only offers the catalog's ("¿Llamarlo …?") to be taken with a tap.
 import { ArrowDown, ArrowUp, Check, ImagePlus, Plus, Trash2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
@@ -28,6 +32,10 @@ export function ExerciseEditor({ exercises, onChange }: Props) {
   const [picking, setPicking] = useState<number | null>(null)
   /** The suggestions turned down while this form is open, by the exercise's key. */
   const [dismissed, setDismissed] = useState<ReadonlySet<number>>(new Set())
+  /** The catalog's names offered to exercises linked with a name of their own, by key. */
+  const [renames, setRenames] = useState<ReadonlyMap<number, string>>(new Map())
+  /** The exercise just added, while it has no name: closing the catalog without one drops it. */
+  const [fresh, setFresh] = useState<number | null>(null)
   const chosen = exercises.find((exercise) => exercise.key === picking)
 
   function set(key: number, changes: Partial<ExerciseDraft>) {
@@ -42,6 +50,36 @@ export function ExerciseEditor({ exercises, onChange }: Props) {
     onChange([...exercises, emptyDraft(key)])
     // A new exercise starts by finding it: two or three letters and a picture.
     setPicking(key)
+    setFresh(key)
+  }
+
+  function offerName(key: number, name: string | null) {
+    const next = new Map(renames)
+    if (name === null) next.delete(key)
+    else next.set(key, name)
+    setRenames(next)
+  }
+
+  function pick(found: CatalogExercise) {
+    if (!chosen) return
+    if (chosen.name.trim() === '') {
+      set(chosen.key, { name: found.name, catalogId: found.id })
+    } else {
+      // Linked under the name it had: the catalog's is offered, never put in its place.
+      set(chosen.key, { catalogId: found.id })
+      offerName(chosen.key, found.name === chosen.name.trim() ? null : found.name)
+    }
+    setPicking(null)
+    setFresh(null)
+  }
+
+  function close() {
+    // An exercise added and left without a name would only stop the routine from saving.
+    if (chosen && chosen.key === fresh && chosen.name.trim() === '') {
+      onChange(exercises.filter((exercise) => exercise.key !== chosen.key))
+    }
+    setPicking(null)
+    setFresh(null)
   }
 
   return (
@@ -55,6 +93,7 @@ export function ExerciseEditor({ exercises, onChange }: Props) {
           !exercise.catalogId && catalog.data && !dismissed.has(exercise.key)
             ? nearest(catalog.data, exercise.name)
             : null
+        const rename = linked ? renames.get(exercise.key) : undefined
         return (
           <fieldset key={exercise.key} className="rounded-xl border border-line px-3 pb-3">
             {/* The legend names the group, so "Nombre" reads as the name of this exercise. */}
@@ -88,11 +127,29 @@ export function ExerciseEditor({ exercises, onChange }: Props) {
                 </div>
               </div>
               {suggested && (
-                <Suggestion
+                <Offer
+                  question="¿Es este?"
                   exercise={suggested}
+                  text={suggested.name}
+                  accept={`Enlazar con ${suggested.name}`}
+                  dismiss="No es este"
                   // Linking keeps the name as the person wrote it.
-                  onLink={() => set(exercise.key, { catalogId: suggested.id })}
+                  onAccept={() => set(exercise.key, { catalogId: suggested.id })}
                   onDismiss={() => setDismissed(new Set(dismissed).add(exercise.key))}
+                />
+              )}
+              {linked && rename !== undefined && rename !== exercise.name && (
+                <Offer
+                  question="¿Llamarlo así?"
+                  exercise={linked}
+                  text={rename}
+                  accept={`Usar el nombre ${rename}`}
+                  dismiss="Dejar el nombre como está"
+                  onAccept={() => {
+                    set(exercise.key, { name: rename })
+                    offerName(exercise.key, null)
+                  }}
+                  onDismiss={() => offerName(exercise.key, null)}
                 />
               )}
               <div className="grid grid-cols-2 gap-3">
@@ -170,45 +227,52 @@ export function ExerciseEditor({ exercises, onChange }: Props) {
       <ExercisePicker
         open={chosen !== undefined}
         initial={chosen?.name ?? ''}
-        onPick={(found) => {
-          if (chosen) set(chosen.key, { name: found.name, catalogId: found.id })
-          setPicking(null)
-        }}
+        onPick={pick}
         onOwn={(name) => {
-          if (chosen) set(chosen.key, { name, catalogId: null })
+          if (chosen) {
+            set(chosen.key, { name, catalogId: null })
+            offerName(chosen.key, null)
+          }
           setPicking(null)
+          setFresh(null)
         }}
-        onClose={() => setPicking(null)}
+        onClose={close}
       />
     </div>
   )
 }
 
-type SuggestionProps = {
+type OfferProps = {
+  question: string
   exercise: CatalogExercise
-  onLink: () => void
+  /** What is offered, under the question. */
+  text: string
+  /** What the tap that takes it says to a screen reader, and the one that turns it down. */
+  accept: string
+  dismiss: string
+  onAccept: () => void
   onDismiss: () => void
 }
 
-/** "¿Es este?": the exercise of the catalog like the one named by hand, a tap to link it. */
-function Suggestion({ exercise, onLink, onDismiss }: SuggestionProps) {
+/** Something offered for an exercise, with its picture: one tap to take it, one to turn it down. */
+function Offer({ question, exercise, text, accept, dismiss, onAccept, onDismiss }: OfferProps) {
   return (
-    <div className="flex items-center gap-3 rounded-xl bg-accent-soft p-2">
+    <div className="flex min-w-0 items-center gap-3 rounded-xl bg-accent-soft p-2">
       <ExercisePicture exercise={exercise} size="sm" />
       <p className="min-w-0 flex-1 leading-snug">
-        <span className="block text-sm text-ink-soft">¿Es este?</span>
-        <span className="block font-medium break-words">{exercise.name}</span>
+        <span className="block text-sm text-ink-soft">{question}</span>
+        <span className="block font-medium break-words">{text}</span>
       </p>
       <button
         type="button"
-        aria-label={`Enlazar con ${exercise.name}`}
-        title="Enlazar"
-        onClick={onLink}
+        aria-label={accept}
+        title={accept}
+        onClick={onAccept}
         className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent hover:opacity-90"
       >
         <Check className="size-5" aria-hidden />
       </button>
-      <IconButton label="No es este" onClick={onDismiss}>
+      <IconButton label={dismiss} onClick={onDismiss}>
         <X className="size-5" aria-hidden />
       </IconButton>
     </div>

@@ -75,7 +75,10 @@ const LEVEL_ORDER: Record<CatalogExercise['level'], number> = {
   avanzado: 2,
 }
 
-type Rank = [number, number, number, number, number, string]
+type Rank = [number, number, number, number, number, number, string]
+
+/** Where an exercise that is not a common one goes: after all of those. */
+const UNCOMMON = 1_000_000
 
 function compare(a: Rank, b: Rank): number {
   for (let index = 0; index < a.length; index++) {
@@ -88,9 +91,12 @@ function compare(a: Rank, b: Rank): number {
 /**
  * The exercises whose Spanish or English name contains every word of `text` (ignoring case,
  * accents and hyphens), that work `muscle` (as a main or a secondary one) and use `equipment`
- * (an exercise without any counts as one of "peso corporal"). The likeliest first: a name that
- * starts with the text, then one with a word that does; a main muscle before a secondary one;
- * strength before stretching; a beginner's before an expert's; then the plainer, shorter name.
+ * (an exercise without any counts as one of "peso corporal"). The likeliest first: a name
+ * whose first word starts with the text's, then one with a word that does; a main muscle before
+ * a secondary one; a common exercise before the rest, the most common first (`common_rank`:
+ * "press" gives the bench press); strength before stretching; a beginner's before an expert's;
+ * then the plainer, shorter name. backend/tests/exercise_search.json holds the cases that both
+ * this and the backend's search must give.
  */
 export function search(
   catalog: readonly CatalogExercise[],
@@ -114,13 +120,15 @@ export function search(
 
   function rank(exercise: CatalogExercise): Rank {
     const name = folded(exercise.name)
+    const parts = name.split(/\s+/).filter(Boolean)
     let byText = 2
-    if (words.length === 0 || name.startsWith(query)) byText = 0
-    else if (name.split(/\s+/).some((part) => part.startsWith(words[0]!))) byText = 1
+    if (words.length === 0 || parts[0]?.startsWith(words[0]!)) byText = 0
+    else if (parts.some((part) => part.startsWith(words[0]!))) byText = 1
     const byMuscle = muscle !== undefined && !exercise.primary_muscles.includes(muscle) ? 1 : 0
     return [
       byText,
       byMuscle,
+      exercise.common_rank ?? UNCOMMON,
       CATEGORY_ORDER[exercise.category],
       LEVEL_ORDER[exercise.level],
       name.length,
@@ -167,18 +175,17 @@ const SMALL_WORDS = new Set([
   'with',
 ])
 
-/** A name reduced to what tells it apart: plain, its words without the small ones, in order. */
-function key(name: string): string {
+/** A name reduced to what tells it apart: plain, its words without the small ones, sorted. */
+function words(name: string): string[] {
   return plain(name)
     .split(/[^\p{L}\p{N}]+/u)
     .filter((word) => word && !SMALL_WORDS.has(word))
     .sort()
-    .join(' ')
 }
 
-/** How many letters to change, add or remove to turn one text into another, up to `limit + 1`. */
-function distance(a: string, b: string, limit: number): number {
-  if (Math.abs(a.length - b.length) > limit) return limit + 1
+/** Whether two words differ by one letter at most (a change, an extra or a missing one). */
+function oneLetterOff(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false
   let previous = Array.from({ length: b.length + 1 }, (_, index) => index)
   for (let i = 1; i <= a.length; i++) {
     const current = [i]
@@ -188,49 +195,95 @@ function distance(a: string, b: string, limit: number): number {
     }
     previous = current
   }
-  return previous[b.length]!
+  return previous[b.length]! <= 1
 }
 
-/** Each exercise with its names' keys, in the order of a search: worked out once per catalog. */
-const KEYED = new WeakMap<
-  readonly CatalogExercise[],
-  { exercise: CatalogExercise; keys: string[] }[]
->()
+type Keyed = {
+  /** Each exercise with the words of its two names, in the order of a search. */
+  exercises: { exercise: CatalogExercise; names: string[][] }[]
+  /** Every word of every name: a word written by hand that is one of these is meant. */
+  vocabulary: Set<string>
+  /** What `nearest` found for each name already asked. */
+  found: Map<string, CatalogExercise | null>
+}
 
-function keyed(catalog: readonly CatalogExercise[]) {
-  let found = KEYED.get(catalog)
-  if (!found) {
-    found = search(catalog, '').map((exercise) => ({
+/** Worked out once per catalog, so that typing in a form with many exercises stays quick. */
+const KEYED = new WeakMap<readonly CatalogExercise[], Keyed>()
+
+function keyed(catalog: readonly CatalogExercise[]): Keyed {
+  let known = KEYED.get(catalog)
+  if (!known) {
+    const exercises = search(catalog, '').map((exercise) => ({
       exercise,
-      keys: [key(exercise.name), key(exercise.name_en)],
+      names: [words(exercise.name), words(exercise.name_en)],
     }))
-    KEYED.set(catalog, found)
+    const vocabulary = new Set(exercises.flatMap(({ names }) => names.flat()))
+    known = { exercises, vocabulary, found: new Map() }
+    KEYED.set(catalog, known)
   }
-  return found
+  return known
+}
+
+/**
+ * Whether a word written by hand is a word of the catalog written another way: its plural or
+ * singular, or one letter off in a long word that is no word of the catalog itself ("banda" is
+ * not "barra", nor "abductores" "aductores").
+ */
+function alike(mine: string, theirs: string, vocabulary: Set<string>): boolean {
+  const [short, long] = mine.length <= theirs.length ? [mine, theirs] : [theirs, mine]
+  if (long === `${short}s` || long === `${short}es`) return true
+  return mine.length >= 5 && !vocabulary.has(mine) && oneLetterOff(mine, theirs)
+}
+
+/** How many words of `mine` are `theirs` written another way, or null if they are not alike. */
+function differences(mine: string[], theirs: string[], vocabulary: Set<string>): number | null {
+  if (mine.length !== theirs.length) return null
+  const left = [...mine]
+  const right: string[] = []
+  for (const word of theirs) {
+    const index = left.indexOf(word)
+    if (index === -1) right.push(word)
+    else left.splice(index, 1)
+  }
+  const [a, b] = left
+  const [c, d] = right
+  if (a === undefined || c === undefined) return 0
+  if (b === undefined || d === undefined)
+    return left.length === 1 && alike(a, c, vocabulary) ? 1 : null
+  if (left.length > 2) return null
+  const close =
+    (alike(a, c, vocabulary) && alike(b, d, vocabulary)) ||
+    (alike(a, d, vocabulary) && alike(b, c, vocabulary))
+  return close ? 2 : null
 }
 
 /**
  * The exercise of the catalog whose name, in Spanish or in English, is the one written by hand
- * written another way: the same words but for the small ones, in any order, without accents, or
- * one letter off (two in a long name). Sharing a word is not enough: "Remo" is no exercise.
- * Null when there is none; of several, the one a search would show first.
+ * written another way: the same words but for the small ones, in any order, without accents,
+ * with one or two words in plural or singular or one letter off (`alike`). Sharing a word is not
+ * enough: "Remo" is no exercise. Null when there is none; of several, the closest, and of those
+ * the one a search would show first. Remembered per catalog and name.
  */
 export function nearest(catalog: readonly CatalogExercise[], name: string): CatalogExercise | null {
-  const wanted = key(name)
-  if (!wanted) return null
-  const limit = wanted.length < 5 ? 0 : wanted.length < 10 ? 1 : 2
+  const wanted = words(name)
+  if (wanted.length === 0) return null
+  const known = keyed(catalog)
+  const asked = wanted.join(' ')
+  const remembered = known.found.get(asked)
+  if (remembered !== undefined) return remembered
   let best: CatalogExercise | null = null
-  let bestDistance = limit + 1
-  for (const { exercise, keys } of keyed(catalog)) {
-    for (const other of keys) {
-      const found = distance(wanted, other, limit)
-      if (found < bestDistance) {
+  let fewest = Infinity
+  for (const { exercise, names } of known.exercises) {
+    for (const other of names) {
+      const found = differences(wanted, other, known.vocabulary)
+      if (found !== null && found < fewest) {
         best = exercise
-        bestDistance = found
+        fewest = found
       }
     }
-    if (bestDistance === 0) break
+    if (fewest === 0) break
   }
+  known.found.set(asked, best)
   return best
 }
 

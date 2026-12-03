@@ -3,7 +3,16 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import type { CatalogExercise } from '../../api/client'
-import { EQUIPMENT, MUSCLES, nearest, plain, search, thumbnail } from './catalog'
+import {
+  EQUIPMENT,
+  MUSCLES,
+  nearest,
+  plain,
+  search,
+  thumbnail,
+  type Equipment,
+  type Muscle,
+} from './catalog'
 
 /** The real catalog, as the API serves it: the search must order it as the backend does. */
 const catalog = JSON.parse(
@@ -22,9 +31,15 @@ function exercise(id: string, name: string, changes: Partial<CatalogExercise> = 
     category: 'fuerza',
     images: [`/exercises/${id}/0.webp`, `/exercises/${id}/1.webp`],
     steps: ['Uno.', 'Dos.'],
+    common_rank: null,
     ...changes,
   } satisfies CatalogExercise
 }
+
+/** The cases the backend's search is checked with too (tests/test_exercise_catalog.py). */
+const { cases } = JSON.parse(
+  readFileSync(new URL('../../../../backend/tests/exercise_search.json', import.meta.url), 'utf8'),
+) as { cases: { text: string; muscle?: Muscle; equipment?: Equipment; first: string[] }[] }
 
 const names = (found: CatalogExercise[]) => found.map((one) => one.name)
 
@@ -41,19 +56,33 @@ describe('searching the exercise catalog', () => {
     expect(search(catalog, 'bench press').map((one) => one.id)).toContain('Dumbbell_Bench_Press')
   })
 
+  it('shows first what the backend shows first: the common exercise', () => {
+    for (const { text, muscle, equipment, first } of cases) {
+      const found = search(catalog, text, muscle, equipment).slice(0, first.length)
+      // The case goes with the ids, so that a failure says which one.
+      expect({ text, muscle, equipment, first: found.map((one) => one.id) }).toEqual({
+        text,
+        muscle,
+        equipment,
+        first,
+      })
+    }
+  })
+
   it('puts the likeliest exercise first, as the backend does', () => {
-    // Every word must be in the name; then a name that starts with the text, a strength exercise
-    // before a stretch, a beginner's before an expert's and the plainer (shorter) name.
+    // Every word must be in the name; then a name that starts with the text, a common exercise
+    // (the most common first), a strength exercise before a stretch, a beginner's before an
+    // expert's and the plainer (shorter) name.
     expect(search(catalog, 'press banca')[0]?.id).toBe('Barbell_Bench_Press_-_Medium_Grip')
     expect(names(search(catalog, 'press banca').slice(0, 3))).toEqual([
       'Press de banca',
-      'Press de banca en máquina',
-      'Press de banca en multipower',
+      'Press de banca con mancuernas',
+      'Press de banca agarre cerrado',
     ])
     expect(names(search(catalog, 'sentadilla').slice(0, 3))).toEqual([
-      'Sentadilla hack',
+      'Sentadilla con barra',
+      'Sentadilla split con mancuernas',
       'Sentadilla goblet',
-      'Sentadilla sin peso',
     ])
     expect(names(search(catalog, 'plancha'))).toEqual([
       'Plancha',
@@ -112,6 +141,18 @@ describe('an exercise of the catalog like one written by hand', () => {
     expect(nearest(catalog, 'Puente de gluteo')?.id).toBe('Butt_Lift_Bridge')
     expect(nearest(catalog, 'Sentadilla a cajón')?.id).toBe('Box_Squat')
     expect(nearest(catalog, 'Goblet squat')?.id).toBe('Goblet_Squat')
+    expect(nearest(catalog, 'Elevacion lateral con mancuernas')?.id).toBe('Side_Lateral_Raise')
+    expect(nearest(catalog, 'Sentadila goblet')?.id).toBe('Goblet_Squat')
+  })
+
+  it('never takes one word for another of the catalog', () => {
+    // A letter or two that make another exercise: a band is not a bar, nor declined inclined.
+    expect(nearest(catalog, 'Curl de bíceps con banda')).toBeNull()
+    expect(nearest(catalog, 'Buenos días con banda')).toBeNull()
+    expect(nearest(catalog, 'Crunch inclinado')).toBeNull()
+    expect(nearest(catalog, 'Estiramiento de abductores tumbado')).toBeNull()
+    expect(nearest(catalog, 'Aperturas en banco declinado con mancuernas')).toBeNull()
+    expect(nearest(catalog, 'Abductores en máquina')?.id).toBe('Thigh_Abductor')
   })
 
   it('offers nothing when only a word is shared', () => {

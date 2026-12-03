@@ -13,9 +13,10 @@ type Props = {
   title: string
   children: ReactNode
   /**
-   * As tall as it can be whatever it holds (the whole screen of a phone): for a search, whose
-   * results come and go and whose field must stay at the top, above a phone's keyboard, rather
-   * than sink with a short list.
+   * The whole screen of a phone, whatever it holds, for a search: its field stays at the top,
+   * above the keyboard, rather than sink with a short list. Every pixel counts there, so the
+   * title is only read out (it still names the sheet) and the content draws its own top row,
+   * with a way to close it; Escape and a click outside close it as always.
    */
   tall?: boolean
 }
@@ -27,7 +28,12 @@ export function Sheet({ open, onClose, title, children, tall = false }: Props) {
   useEffect(() => {
     const dialog = ref.current
     if (!dialog) return
-    if (open && !dialog.open) dialog.showModal()
+    if (open && !dialog.open) {
+      dialog.showModal()
+      // Within the tap that opened it, so that a phone shows its keyboard for a field marked
+      // `data-autofocus` (iOS only does inside the tap; React's autoFocus comes too early).
+      dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus()
+    }
     if (!open && dialog.open) dialog.close()
   }, [open])
 
@@ -46,20 +52,28 @@ export function Sheet({ open, onClose, title, children, tall = false }: Props) {
       }}
       className={cx(
         'fixed inset-0 mx-auto mt-auto mb-0 w-full max-w-none overflow-y-auto bg-surface p-0 sm:my-auto sm:max-w-lg sm:rounded-3xl',
-        tall ? 'h-dvh max-h-dvh sm:h-[80dvh] sm:max-h-[92dvh]' : 'max-h-[92dvh] rounded-t-3xl',
+        tall
+          ? 'h-dvh max-h-dvh overflow-x-hidden sm:h-[80dvh] sm:max-h-[92dvh]'
+          : 'max-h-[92dvh] rounded-t-3xl',
       )}
     >
       {/* The content only exists while open, so a form starts fresh every time. */}
       {open && (
         <div className={cx('animate-sheet px-5 pb-6 sm:px-6', tall ? 'pt-3' : 'pt-4')}>
-          <div className={cx('flex items-center justify-between gap-3', tall ? 'mb-2' : 'mb-4')}>
-            <h2 id={titleId} className="text-xl font-semibold tracking-tight">
+          {tall ? (
+            <h2 id={titleId} className="sr-only">
               {title}
             </h2>
-            <IconButton label="Cerrar" onClick={onClose} className="-mr-2">
-              <X className="size-5" aria-hidden />
-            </IconButton>
-          </div>
+          ) : (
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 id={titleId} className="text-xl font-semibold tracking-tight">
+                {title}
+              </h2>
+              <IconButton label="Cerrar" onClick={onClose} className="-mr-2">
+                <X className="size-5" aria-hidden />
+              </IconButton>
+            </div>
+          )}
           {children}
         </div>
       )}

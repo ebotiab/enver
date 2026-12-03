@@ -9,7 +9,9 @@
 // - backend/src/enver/exercises.json: one entry per exercise that has its two pictures, with
 //   the source's id, the Spanish name from scripts/exercises-es.json, the English name, the
 //   muscles, equipment, level and category in Spanish (the tables below), and how it is done in
-//   2 to 4 short Spanish steps from scripts/exercises-steps-es.json.
+//   2 to 4 short Spanish steps from scripts/exercises-steps-es.json, and, for the exercises
+//   anyone does in a gym (scripts/exercises-common.json, by hand, the most common first), their
+//   place in that list (`common_rank`, 1 the first), which puts them first in a search.
 // - public/exercises/<id>/<n>.webp: the pictures, re-encoded by the Chrome Playwright uses
 //   (as scripts/icons.mjs draws the icons), so that it needs no image library. Pictures already
 //   there are kept; `--pictures` encodes them all again (see below).
@@ -34,6 +36,12 @@ const NAMES = JSON.parse(await readFile(new URL('./exercises-es.json', import.me
 const STEPS = JSON.parse(
   await readFile(new URL('./exercises-steps-es.json', import.meta.url), 'utf8'),
 )
+// The exercises anyone does in a gym, the most common first: a search shows them first and the
+// visor offers them before anything is typed (docs/exercise-catalog.md, "Common exercises").
+const COMMON = JSON.parse(
+  await readFile(new URL('./exercises-common.json', import.meta.url), 'utf8'),
+)
+if (new Set(COMMON).size !== COMMON.length) throw new Error('exercises-common.json repeats an id')
 // A step is one short sentence: they are read on a phone, between sets.
 const MIN_STEPS = 2
 const MAX_STEPS = 4
@@ -155,8 +163,12 @@ const catalog = shown.map((e) => {
     category: translate(CATEGORIES, e.category, 'category', e.id),
     images: e.images.map((_, n) => `/exercises/${e.id}/${n}.webp`),
     steps: steps(e.id),
+    common_rank: COMMON.includes(e.id) ? COMMON.indexOf(e.id) + 1 : null,
   }
 })
+const uncommon = COMMON.filter((id) => !catalog.some((e) => e.id === id))
+if (uncommon.length)
+  throw new Error(`exercises-common.json has exercises not in the catalog: ${uncommon.join(', ')}`)
 for (const [table, file] of [
   [NAMES, 'exercises-es.json'],
   [STEPS, 'exercises-steps-es.json'],

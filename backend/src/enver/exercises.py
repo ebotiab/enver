@@ -11,6 +11,9 @@ Rules it keeps:
 - An exercise's `id` is the source's and never changes: a routine links to it by `catalog_id`.
 - Muscles, equipment, level and category are in Spanish, from the script's fixed tables; the
   types below list every value, so a new one in the source fails here before it reaches anyone.
+- The exercises anyone does in a gym carry their place in a list kept by hand
+  (`frontend/scripts/exercises-common.json`, the most common first): a search puts them first,
+  so that "press" finds the bench press before the JM press.
 - How it is done is 2 to 4 Spanish sentences of at most 110 characters each, read on a phone
   between sets: the first is where it starts (the first picture), then the movement (the second)
   and the way back.
@@ -93,6 +96,9 @@ class CatalogExercise(BaseModel):
     #: How it is done, in order: where it starts (the first picture), the movement (the second)
     #: and the way back, with at most one key to doing it well.
     steps: Annotated[list[ExerciseStep], Field(min_length=2, max_length=4)]
+    #: Its place among the exercises anyone does in a gym (1 the most common), or null: a search
+    #: shows these first, and the visor offers them before anything is typed.
+    common_rank: Annotated[int, Field(ge=1)] | None
 
 
 @cache
@@ -133,6 +139,8 @@ _CATEGORY_ORDER: dict[ExerciseCategory, int] = {
     "estiramientos": 6,
 }
 _LEVEL_ORDER: dict[ExerciseLevel, int] = {"principiante": 0, "intermedio": 1, "avanzado": 2}
+#: Where an exercise that is not a common one goes: after all of those.
+_UNCOMMON = 1_000_000
 
 
 def search(
@@ -144,11 +152,14 @@ def search(
     accents and hyphens), that work `muscle` (as a main or a secondary one) and use `equipment`.
     An exercise for which the source names no equipment counts as one of "peso corporal".
 
-    The most likely first, for an agent building a routine: a Spanish name that starts with the
-    text, then one with a word that does; a main muscle before a secondary one; strength before
-    stretching (`_CATEGORY_ORDER`); a beginner's exercise before an expert's; then the shorter
-    name, which is the plainer exercise ("Sentadilla con barra" before "Sentadilla con barra con
-    pies separados")."""
+    The most likely first, for a person or an agent building a routine: a Spanish name whose first
+    word starts with the text's, then one with a word that does; a main muscle before a secondary
+    one; a common exercise before the rest, the most common first (`common_rank`: "press" gives
+    the bench press, not the JM press); strength before stretching (`_CATEGORY_ORDER`); a
+    beginner's exercise before an expert's; then the shorter name, which is the plainer exercise
+    ("Sentadilla con barra" before "Sentadilla con barra con pies separados"). The visor keeps
+    the same order (`frontend/src/features/training/catalog.ts`); `tests/exercise_search.json`
+    holds the cases both check."""
     query = _folded(text).strip()
     words = query.split()
 
@@ -163,11 +174,12 @@ def search(
             and (equipment is None or kit == equipment)
         )
 
-    def rank(exercise: CatalogExercise) -> tuple[int, int, int, int, int, str]:
+    def rank(exercise: CatalogExercise) -> tuple[int, int, int, int, int, int, str]:
         name = _folded(exercise.name)
-        if not words or name.startswith(query):
+        parts = name.split()
+        if not words or (parts and parts[0].startswith(words[0])):
             by_text = 0
-        elif any(part.startswith(words[0]) for part in name.split()):
+        elif any(part.startswith(words[0]) for part in parts):
             by_text = 1
         else:
             by_text = 2
@@ -175,6 +187,7 @@ def search(
         return (
             by_text,
             by_muscle,
+            exercise.common_rank or _UNCOMMON,
             _CATEGORY_ORDER[exercise.category],
             _LEVEL_ORDER[exercise.level],
             len(name),
