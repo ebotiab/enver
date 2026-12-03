@@ -1,6 +1,8 @@
 // The sets of the exercise on screen in the guided workout: each one with its reps and load already
 // filled in, ticked with one tap, and corrected only if needed with − and + or by typing. A set with
 // nothing to count (a hold of 40 s, no load) is only ticked, unless the person asks for the boxes.
+// Until the last session is known the boxes show "…" and cannot be used: a number corrected then
+// would start from one that is not the right one. Ticking works all the same.
 import { Check, Minus, Plus, Trophy } from 'lucide-react'
 import { useState } from 'react'
 
@@ -19,6 +21,8 @@ type Props = {
   done: number
   /** The heaviest load in the exercise's history: a set above it is a new best. */
   best: number | null
+  /** The last session is still on its way. */
+  waiting: boolean
   onTick: (number: number) => void
   onEdit: (number: number, change: Partial<SetDraft>) => void
   onAdd: () => void
@@ -28,10 +32,15 @@ type Props = {
 // other.
 const ROW = 'grid grid-cols-[3rem_1fr_1fr] items-center gap-x-4'
 
-export function GuidedSets({ sets, planned, done, best, onTick, onEdit, onAdd }: Props) {
+export function GuidedSets({ sets, planned, done, best, waiting, onTick, onEdit, onAdd }: Props) {
   const nothingToCount = sets.every((set) => set.reps === '' && set.load === '')
-  const [counting, setCounting] = useState(!nothingToCount)
-  const boxes = counting || !nothingToCount
+  const [counting, setCounting] = useState(false)
+  const boxes = waiting || counting || !nothingToCount
+  // Once a number is written, the boxes stay even if every one is emptied again.
+  const edit = (number: number, change: Partial<SetDraft>) => {
+    setCounting(true)
+    onEdit(number, change)
+  }
 
   return (
     <div className="grid gap-2">
@@ -75,7 +84,8 @@ export function GuidedSets({ sets, planned, done, best, onTick, onEdit, onAdd }:
                     step={REPS_STEP}
                     inputMode="numeric"
                     clean={cleanReps}
-                    onChange={(reps) => onEdit(number, { reps })}
+                    waiting={waiting}
+                    onChange={(reps) => edit(number, { reps })}
                   />
                   <Stepper
                     label={`Kg, ${name}`}
@@ -85,8 +95,9 @@ export function GuidedSets({ sets, planned, done, best, onTick, onEdit, onAdd }:
                     step={KG_STEP}
                     inputMode="decimal"
                     clean={cleanKg}
-                    onChange={(load) => onEdit(number, { load })}
-                    best={isBest(set.load, best)}
+                    waiting={waiting}
+                    onChange={(load) => edit(number, { load })}
+                    best={!waiting && isBest(set.load, best)}
                   />
                 </>
               )}
@@ -118,6 +129,7 @@ function Stepper({
   inputMode,
   clean,
   onChange,
+  waiting,
   best = false,
 }: {
   label: string
@@ -128,6 +140,7 @@ function Stepper({
   inputMode: 'numeric' | 'decimal'
   clean: (text: string) => string
   onChange: (value: string) => void
+  waiting: boolean
   /** A new best: a small sign in the corner, which leaves the row's height as it is. */
   best?: boolean
 }) {
@@ -142,18 +155,20 @@ function Stepper({
           <span className="sr-only">Mejor marca</span>
         </span>
       )}
-      <IconButton label={less} onClick={() => onChange(stepped(value, -step))}>
+      <IconButton label={less} disabled={waiting} onClick={() => onChange(stepped(value, -step))}>
         <Minus className="size-4" aria-hidden />
       </IconButton>
       <input
         aria-label={label}
         // Text, not a number input: a phone in Spanish types a decimal comma.
         inputMode={inputMode}
-        className="w-full min-w-0 bg-transparent py-2 text-center text-lg font-semibold tabular-nums text-ink outline-none"
-        value={value}
+        className="w-full min-w-0 bg-transparent py-2 text-center text-lg font-semibold tabular-nums text-ink outline-none placeholder:text-ink-faint"
+        value={waiting ? '' : value}
+        placeholder={waiting ? '…' : undefined}
+        disabled={waiting}
         onChange={(event) => onChange(clean(event.target.value))}
       />
-      <IconButton label={more} onClick={() => onChange(stepped(value, step))}>
+      <IconButton label={more} disabled={waiting} onClick={() => onChange(stepped(value, step))}>
         <Plus className="size-4" aria-hidden />
       </IconButton>
     </div>
