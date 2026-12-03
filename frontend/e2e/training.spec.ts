@@ -273,8 +273,14 @@ test.describe('the routines', () => {
     await expect(items.last()).toContainText('3 × 12')
   })
 
-  test('saves an edit by sending the whole routine', async ({ page }) => {
-    const api = await mockApi(page, { 'GET /api/routines': [gym, run] })
+  test('saves an edit by sending the whole routine, keeping its catalog links', async ({
+    page,
+  }) => {
+    // The press is linked to the exercise catalog: editing the routine must not unlink it.
+    const linkedPress = { ...press, catalog_id: 'Barbell_Bench_Press_-_Medium_Grip' }
+    const api = await mockApi(page, {
+      'GET /api/routines': [{ ...gym, exercises: [linkedPress, row] }, run],
+    })
     await page.goto('/deporte?v=rutinas')
     await page.getByRole('button', { name: 'Editar Fuerza A' }).click()
     const form = page.getByRole('dialog', { name: 'Editar rutina' })
@@ -307,8 +313,16 @@ test.describe('the routines', () => {
         pause_note: '',
         position: 0,
         exercises: [
-          press,
-          { name: 'Plancha', sets: null, reps: '30 s', load: '', rest_seconds: 45, notes: '' },
+          linkedPress,
+          {
+            name: 'Plancha',
+            sets: null,
+            reps: '30 s',
+            load: '',
+            rest_seconds: 45,
+            notes: '',
+            catalog_id: null,
+          },
         ],
       },
     ])
