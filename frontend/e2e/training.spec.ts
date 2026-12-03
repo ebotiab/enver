@@ -827,6 +827,8 @@ test.describe('the guided workout', () => {
     const api = await mockApi(page, { 'GET /api/routines': [{ ...gym, exercises: [press] }] })
     await page.goto('/deporte?entreno=1')
     const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    // Once the defaults are in: typing before they come is another matter.
+    await expect(screen.getByLabel('Kg, serie 1', { exact: true })).toHaveValue('40')
     await screen.getByLabel('Kg, serie 1', { exact: true }).fill('22,')
     await screen.getByLabel('Kg, serie 2', { exact: true }).fill(',')
     await screen.getByLabel('Repeticiones, serie 3', { exact: true }).fill('0')
