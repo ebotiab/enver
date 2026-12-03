@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 
 import {
   bestLoad,
+  cleanKg,
+  cleanReps,
   exercisesOf,
   isBest,
   lastSessionLabel,
+  lastSessionShort,
   lastTimeSets,
   loadPoints,
   plannedKg,
@@ -143,9 +146,25 @@ describe('correcting a set', () => {
     expect(stepped('10', 1)).toBe('11')
     expect(stepped('40', 2.5)).toBe('42,5')
     expect(stepped('42,5', -2.5)).toBe('40')
-    expect(stepped('1', -2.5)).toBe('0')
     expect(stepped('', 2.5)).toBe('2,5')
     expect(stepped('', -1)).toBe('')
+  })
+
+  it('empties a field brought down to zero: empty is saved as nothing, not zero', () => {
+    expect(stepped(stepped('', 1), -1)).toBe('')
+    expect(stepped(stepped('', 2.5), -2.5)).toBe('')
+    expect(stepped('1', -2.5)).toBe('')
+  })
+
+  it('never lets a field hold something that is not a number', () => {
+    expect(cleanKg('1,2,3')).toBe('1,23')
+    expect(cleanKg('42.5')).toBe('42.5')
+    expect(cleanKg('42,567')).toBe('42,56')
+    expect(cleanKg('abc')).toBe('')
+    expect(cleanKg(',5')).toBe('0,5')
+    expect(cleanKg('123456')).toBe('1234')
+    expect(cleanReps('8,5')).toBe('85')
+    expect(cleanReps('123456')).toBe('1234')
   })
 
   it('marks a load above every one in the history', () => {
@@ -159,6 +178,22 @@ describe('correcting a set', () => {
     expect(isBest('', best)).toBe(false)
     // Without history there is nothing to beat.
     expect(isBest('40', bestLoad([]))).toBe(false)
+  })
+})
+
+describe('lastSessionShort', () => {
+  it('says the day and the heaviest load, in a few words', () => {
+    const last = {
+      day: '2026-11-27',
+      sets: [
+        { reps: 10, load_kg: 37.5 },
+        { reps: 9, load_kg: 40 },
+      ],
+    }
+    expect(lastSessionShort(last, '2026-11-30')).toBe('27 nov · 40 kg')
+    expect(lastSessionShort({ ...last, sets: [{ reps: 10, load_kg: null }] }, '2026-11-30')).toBe(
+      '27 nov',
+    )
   })
 })
 
