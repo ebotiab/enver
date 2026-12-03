@@ -265,10 +265,20 @@ class ExerciseSearch(Arguments):
     equipment: ExerciseEquipment | None = Field(
         default=None, description="Only the exercises done with this equipment."
     )
+    steps: bool = Field(
+        default=False,
+        description="Also say how each exercise is done (2 to 4 short Spanish steps). Leave it "
+        "out to choose exercises, and ask for it narrowing the search to the ones to explain.",
+    )
+
+
+class FoundExercise(CatalogExercise):
+    #: How it is done, only when the search asked for it (`steps`).
+    steps: list[str] | None = None  # pyright: ignore[reportIncompatibleVariableOverride]
 
 
 class Exercises(BaseModel):
-    exercises: list[CatalogExercise]
+    exercises: list[FoundExercise]
     #: How many more exercises matched: narrow the search to see them.
     more: int
 
@@ -278,15 +288,22 @@ async def search_exercises(caller: Caller, arguments: ExerciseSearch) -> Exercis
     """Search the exercise catalog, which is the same for everyone: by words of the name (in
     Spanish or English, ignoring case and accents), by a muscle it works and by its equipment.
     Each exercise has its id, Spanish and English names, main and secondary muscles, equipment,
-    level, category and the paths of its two pictures (where it starts and where it ends). The
-    most likely come first: a name that starts with the text, the muscle as a main one,
+    level, category and the paths of its two pictures (where it starts and where it ends), and,
+    when asked with `steps`, how it is done in 2 to 4 short Spanish steps. The most likely come
+    first: a name that starts with the text, the muscle as a main one,
     strength before stretching, the plainer exercise. Equipment "peso corporal" includes the
     exercises that need none. At most 20: `more` says how many others matched.
     An exercise of a routine links to one by its id in `catalog_id` (`list_routines` shows the
     links); routines are created and changed through the API, not with these tools."""
     del caller  # The catalog holds nothing of anyone.
     found = exercises.search(arguments.text, arguments.muscle, arguments.equipment)
-    return Exercises(exercises=found[:MAX_EXERCISES], more=max(0, len(found) - MAX_EXERCISES))
+    # The steps are most of an exercise's weight: only when asked, so a search stays short.
+    leave_out = set() if arguments.steps else {"steps"}
+    shown = [
+        FoundExercise.model_validate(exercise.model_dump(exclude=leave_out))
+        for exercise in found[:MAX_EXERCISES]
+    ]
+    return Exercises(exercises=shown, more=max(0, len(found) - MAX_EXERCISES))
 
 
 class AssistantNotes(BaseModel):

@@ -7,8 +7,9 @@
 //
 // It writes:
 // - backend/src/enver/exercises.json: one entry per exercise that has its two pictures, with
-//   the source's id, the Spanish name from scripts/exercises-es.json, the English name, and the
-//   muscles, equipment, level and category in Spanish (the tables below).
+//   the source's id, the Spanish name from scripts/exercises-es.json, the English name, the
+//   muscles, equipment, level and category in Spanish (the tables below), and how it is done in
+//   2 to 4 short Spanish steps from scripts/exercises-steps-es.json.
 // - public/exercises/<id>/<n>.webp: the pictures, re-encoded by the Chrome Playwright uses
 //   (as scripts/icons.mjs draws the icons), so that it needs no image library. Pictures already
 //   there are kept; `--pictures` encodes them all again (see below).
@@ -28,6 +29,15 @@ const LOCAL = process.env.FREE_EXERCISE_DB
 const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url))
 const CATALOG = fileURLToPath(new URL('../../backend/src/enver/exercises.json', import.meta.url))
 const NAMES = JSON.parse(await readFile(new URL('./exercises-es.json', import.meta.url), 'utf8'))
+// How each exercise is done, written by hand in Spanish from the source's English steps and its
+// two pictures (docs/exercise-catalog.md, "How it is done").
+const STEPS = JSON.parse(
+  await readFile(new URL('./exercises-steps-es.json', import.meta.url), 'utf8'),
+)
+// A step is one short sentence: they are read on a phone, between sets.
+const MIN_STEPS = 2
+const MAX_STEPS = 4
+const MAX_STEP_LENGTH = 110
 
 // The pictures fit in this box, in pixels. The source's are mostly 850×567 photographs: at
 // 680 wide a picture filling a phone's width (390 CSS pixels) still has 1.7 pixels
@@ -81,6 +91,22 @@ const CATEGORIES = {
   strongman: 'strongman',
 }
 
+/** An exercise's steps, as written; steps that break the rules above stop the script. */
+function steps(id) {
+  const written = STEPS[id]
+  if (!Array.isArray(written)) throw new Error(`${id}: no steps in scripts/exercises-steps-es.json`)
+  if (written.length < MIN_STEPS || written.length > MAX_STEPS)
+    throw new Error(`${id}: ${written.length} steps, not ${MIN_STEPS} to ${MAX_STEPS}`)
+  for (const step of written) {
+    if (typeof step !== 'string' || step !== step.trim() || !step.endsWith('.'))
+      throw new Error(`${id}: a step must be a sentence ending in a full stop: "${step}"`)
+    if (step.length > MAX_STEP_LENGTH)
+      throw new Error(`${id}: a step of ${step.length} characters (at most ${MAX_STEP_LENGTH})`)
+  }
+  if (new Set(written).size !== written.length) throw new Error(`${id}: a step said twice`)
+  return written
+}
+
 /** One value through its table; a value the table does not have stops the script. */
 function translate(table, value, what, id) {
   if (!Object.hasOwn(table, value)) throw new Error(`${id}: no Spanish for the ${what} "${value}"`)
@@ -128,10 +154,16 @@ const catalog = shown.map((e) => {
     level: translate(LEVELS, e.level, 'level', e.id),
     category: translate(CATEGORIES, e.category, 'category', e.id),
     images: e.images.map((_, n) => `/exercises/${e.id}/${n}.webp`),
+    steps: steps(e.id),
   }
 })
-const unused = Object.keys(NAMES).filter((id) => !catalog.some((e) => e.id === id))
-if (unused.length) throw new Error(`Names for exercises not in the catalog: ${unused.join(', ')}`)
+for (const [table, file] of [
+  [NAMES, 'exercises-es.json'],
+  [STEPS, 'exercises-steps-es.json'],
+]) {
+  const unused = Object.keys(table).filter((id) => !catalog.some((e) => e.id === id))
+  if (unused.length) throw new Error(`${file} has exercises not in the catalog: ${unused.join(', ')}`)
+}
 // Routines link to the catalog by id: an id that goes away would leave their links pointing at
 // nothing, so a newer source that drops one stops here (docs/exercise-catalog.md).
 const previous = await readFile(CATALOG, 'utf8').then(JSON.parse, () => [])

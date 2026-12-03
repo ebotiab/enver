@@ -223,7 +223,9 @@ it there in the same pull request.
   - `src/**/*.test.ts`: unit tests (Vitest). `e2e/`: browser tests (Playwright); they answer `/api` themselves through `e2e/api.ts` (`mockApi`). They run against the development server, except `e2e/offline.spec.ts`: the Playwright project `installed` runs it against the build (`vite preview`), where the service worker exists.
   - `public/exercises/`: the exercise catalog's pictures (WebP), generated with the catalog by
     `scripts/exercises.mjs` (`make exercises`) from free-exercise-db at a pinned commit; the Spanish
-    names it uses are `scripts/exercises-es.json`, written by hand. Never edit the pictures or the
+    names and the steps of how each exercise is done (2 to 4 short sentences, with the style
+    rules in `docs/exercise-catalog.md`) are `scripts/exercises-es.json` and
+    `scripts/exercises-steps-es.json`, written by hand. Never edit the pictures or the
     catalog by hand; a test keeps the pictures under 25 MB.
   - `public/`: what a phone needs to install the visor as an app: the manifest, the mark (`icon.svg`) and the PNG icons and iPhone start-up images drawn from it by `scripts/icons.mjs` (`make icons`). `scripts/splash.json` lists the iPhone screens; `vite.config.ts` writes their `<link>` tags into `index.html`. Never edit the PNGs by hand.
 - `docs/`: `design.md` (goals, decisions and the rules the code keeps), `backups.md` (automatic copies and Neon's recovery), `exercise-catalog.md` (where the exercise catalog and its pictures come from, their licence and how to regenerate them), `agents-api.md` (using the API from a script or an agent, and connecting agents to the MCP server), `cloud-sessions.md` (working from a cloud session), `tour.md` and `screenshots/` (the app with made-up data).

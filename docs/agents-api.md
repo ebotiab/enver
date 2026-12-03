@@ -117,7 +117,7 @@ each tool goes through the same route and rules as the API: it acts as the key's
 | `get_shopping_list` | The shopping list of a week (`GET /api/shopping/{week}`). |
 | `search_recipes` | Recipes whose name or an ingredient contains a text, ignoring case and accents; at most 20. |
 | `list_routines` | The training routines, with their ids and each exercise's `catalog_id`. |
-| `search_exercises` | The exercise catalog (the same for everyone) by words of the name in Spanish or English, a muscle or the equipment; at most 20. Routines are created or changed through the API (`POST`/`PUT /api/routines`), linking an exercise by its `catalog_id`. |
+| `search_exercises` | The exercise catalog (the same for everyone) by words of the name in Spanish or English, a muscle or the equipment; at most 20. With `steps`, also how each one is done (2 to 4 short Spanish steps). Routines are created or changed through the API (`POST`/`PUT /api/routines`), linking an exercise by its `catalog_id`. |
 | `get_assistant_notes` | The person's notes for assistants, their serving size (`portion_factor`) and the list of their context notes. |
 | `read_note` | One context note, by its slug. |
 | `add_expense` | An expense, with `source: "agent"`; a category by its name. |
