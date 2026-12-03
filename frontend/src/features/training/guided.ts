@@ -106,6 +106,29 @@ export function progress(
   )
 }
 
+/** Where an exercise stands: every set ticked, some, or none. */
+export type ExerciseState = 'done' | 'started' | 'pending'
+
+export function exerciseState(
+  session: GuidedSession,
+  exercises: readonly Exercise[],
+  index: number,
+): ExerciseState {
+  const done = Math.min(doneIn(session, index), setsIn(session, exercises, index))
+  if (done > 0 && done >= setsIn(session, exercises, index)) return 'done'
+  return done > 0 ? 'started' : 'pending'
+}
+
+/** The exercises with every set ticked. */
+export function exercisesDone(session: GuidedSession, exercises: readonly Exercise[]): number {
+  return exercises.filter((_, index) => exerciseState(session, exercises, index) === 'done').length
+}
+
+/** The time since the workout started (until it ended), in whole seconds. */
+export function elapsed(session: GuidedSession, now: number): number {
+  return Math.max(0, Math.floor(((session.endedAt ?? now) - session.startedAt) / 1000))
+}
+
 /**
  * The sets of an exercise as they show: what the session kept for each one, or else the default
  * (`defaults`, by set); a set beyond the defaults repeats the one before it.

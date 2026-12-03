@@ -10,6 +10,11 @@
 //   network does not answer, so a new deploy always reaches a phone that is online, whatever
 //   version of this file the phone has.
 // - Whatever goes wrong in here ends in the network, never in a blank page.
+// - The exercise catalog's pictures (/exercises/…) are static files of the app too, but there are
+//   too many to store them all: each one is kept the first time it is asked for, up to a limit,
+//   so the pictures of a person's routines (asked ahead by src/offline/warmup.ts) are there
+//   without a connection. A picture never changes under the same name (docs/exercise-catalog.md),
+//   so the one kept is always right, and it outlives a new version of the app.
 //
 // It is built apart from the app (vite.config.ts, `serviceWorker`): this file is written to
 // /sw.js with the placeholders below filled in, and it must stay one self-contained script,
@@ -35,6 +40,11 @@ const SHELL = '/'
 const PATIENCE_MS = 3000
 
 const kept = new Set(FILES)
+
+/** Where the catalog's pictures are kept: not a version's cache, so a deploy leaves them. */
+const PICTURES = 'enver-pictures'
+/** How many pictures are kept at most: two for each exercise of a few routines, and more. */
+const PICTURES_KEPT = 300
 
 function isHtml(response: Response): boolean {
   return (response.headers.get('content-type') ?? '').includes('text/html')
@@ -100,6 +110,33 @@ async function file(request: Request, path: string): Promise<Response> {
   return stored ?? fetch(request)
 }
 
+function isPicture(path: string): boolean {
+  return path.startsWith('/exercises/') && path.endsWith('.webp')
+}
+
+/** Forgets the pictures kept first, beyond the limit. */
+async function trim(cache: Cache): Promise<void> {
+  const keys = await cache.keys()
+  await Promise.all(keys.slice(0, -PICTURES_KEPT).map((key) => cache.delete(key)))
+}
+
+/** A picture of the catalog: the one kept, or the network's, kept for the next time. */
+async function picture(request: Request, path: string): Promise<Response> {
+  const cache = await caches.open(PICTURES).catch(() => undefined)
+  const stored = await cache?.match(path).catch(() => undefined)
+  if (stored) return stored
+  const response = await fetch(request)
+  // Only a picture: the host answers a missing file with the page itself.
+  const type = response.headers.get('content-type') ?? ''
+  if (cache && response.ok && type.startsWith('image/')) {
+    await cache
+      .put(path, response.clone())
+      .then(() => trim(cache))
+      .catch(() => undefined)
+  }
+  return response
+}
+
 self.addEventListener('install', (event) => {
   // Take over as soon as everything is stored: an installed app is rarely closed, so a worker
   // that waited for it would wait for days.
@@ -118,4 +155,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/')) return
   if (request.mode === 'navigate') event.respondWith(open(request))
   else if (kept.has(url.pathname)) event.respondWith(file(request, url.pathname))
+  else if (isPicture(url.pathname)) {
+    event.respondWith(picture(request, url.pathname).catch(() => fetch(request)))
+  }
 })

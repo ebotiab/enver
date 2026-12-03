@@ -119,6 +119,18 @@ export function bestLoad(history: ExerciseProgress['history']): number | null {
   return history.length ? Math.max(...history.map((point) => point.load_kg)) : null
 }
 
+/** The heaviest load in an exercise's history and the first day it was lifted, or null. */
+export function bestMark(
+  history: ExerciseProgress['history'],
+): { load_kg: number; day: string } | null {
+  let best: { load_kg: number; day: string } | null = null
+  for (const point of history) {
+    if (best === null || point.load_kg > best.load_kg)
+      best = { load_kg: point.load_kg, day: point.day }
+  }
+  return best
+}
+
 /** Whether a set's load beats every load in the history: a new best. */
 export function isBest(load: string, best: number | null): boolean {
   const value = readNumber(load)
@@ -189,6 +201,14 @@ export function setsSummary(sets: readonly SetDone[]): string {
       return count === 1 ? what : `${count} × ${what}`
     })
     .join(', ')
+}
+
+/** "10 × 37,5 kg", "12 reps", "20 kg" or "": one set of a session, as short as it goes. */
+export function setLabel(set: SetDone): string {
+  if (set.reps != null && set.load_kg != null) return `${set.reps} × ${formatKg(set.load_kg)}`
+  if (set.reps != null) return set.reps === 1 ? '1 rep' : `${set.reps} reps`
+  if (set.load_kg != null) return formatKg(set.load_kg)
+  return ''
 }
 
 /** "Última vez, 27 nov: 4 × 10 reps con 40 kg". */

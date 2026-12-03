@@ -8,6 +8,9 @@ import {
   clearSession,
   doneSets,
   editSet,
+  elapsed,
+  exerciseState,
+  exercisesDone,
   finish,
   goTo,
   loadSession,
@@ -426,5 +429,30 @@ describe('a save already sent', () => {
     expect(loadSession(storage, 1, 1, T0)?.saveTried).toBeUndefined()
     storage.setItem('enver:entreno:1:1', JSON.stringify({ ...session, saveTried: 'sí' }))
     expect(loadSession(storage, 1, 1, T0)).toBeNull()
+  })
+})
+
+describe('where each exercise stands', () => {
+  const exercises = [exercise({ sets: 2 }), exercise({ sets: 3 }), exercise({ sets: 1 })]
+
+  it('is done with every set ticked, started with some, pending with none', () => {
+    let session = startSession(1, '2026-11-30', 0)
+    session = tickSet(session, exercises, 0, 2, 0)
+    session = tickSet(session, exercises, 1, 1, 0)
+    expect(exercises.map((_, index) => exerciseState(session, exercises, index))).toEqual([
+      'done',
+      'started',
+      'pending',
+    ])
+    expect(exercisesDone(session, exercises)).toBe(1)
+    // A set added beyond the plan has to be ticked too.
+    session = addSet(session, 0)
+    expect(exerciseState(session, exercises, 0)).toBe('started')
+  })
+
+  it('counts the time since the start, and stops at the end', () => {
+    const session = startSession(1, '2026-11-30', 1_000)
+    expect(elapsed(session, 1_000 + 65_400)).toBe(65)
+    expect(elapsed(finish(session, 11_000), 99_000)).toBe(10)
   })
 })

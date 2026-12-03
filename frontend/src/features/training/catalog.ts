@@ -291,3 +291,35 @@ export function nearest(catalog: readonly CatalogExercise[], name: string): Cata
 export function label(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
+
+/**
+ * The exercises whose two pictures are the same photograph (docs/exercise-catalog.md): showing
+ * them one after the other would look like nothing happens.
+ */
+const SAME_PICTURES: ReadonlySet<string> = new Set([
+  'Brachialis-SMR',
+  'One_Arm_Against_Wall',
+  'Reverse_Grip_Bent-Over_Rows',
+  'Seated_Floor_Hamstring_Stretch',
+  'Standing_Hamstring_and_Calf_Stretch',
+  'The_Straddle',
+])
+
+/**
+ * The pictures that show how an exercise moves, in the catalog's order: two to alternate, or
+ * one when there is only one worth showing. They are never called start and end: in a few the
+ * first is the end of the movement.
+ */
+export function motionPictures(exercise: CatalogExercise): string[] {
+  const pictures = [...new Set(exercise.images)].slice(0, 2)
+  return SAME_PICTURES.has(exercise.id) ? pictures.slice(0, 1) : pictures
+}
+
+/** The exercise of the catalog a routine's exercise is linked to, if the catalog has it. */
+export function linkedExercise(
+  catalog: readonly CatalogExercise[] | undefined,
+  catalogId: string | null | undefined,
+): CatalogExercise | undefined {
+  if (!catalogId || !catalog) return undefined
+  return catalog.find((exercise) => exercise.id === catalogId)
+}

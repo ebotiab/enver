@@ -315,3 +315,83 @@ test('asks the network for the page first, and uses the stored one only without 
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Página guardada' })).toBeVisible()
 })
+
+test('shows the pictures of a routine without a connection, after a visit with one', async ({
+  page,
+}) => {
+  const squat = {
+    id: 'Barbell_Squat',
+    name: 'Sentadilla con barra',
+    name_en: 'Barbell Squat',
+    primary_muscles: ['cuádriceps'],
+    secondary_muscles: [],
+    equipment: 'barra',
+    level: 'principiante',
+    category: 'fuerza',
+    images: ['/exercises/Barbell_Squat/0.webp', '/exercises/Barbell_Squat/1.webp'],
+    steps: ['Colócate.', 'Baja y sube.'],
+    common_rank: 2,
+  }
+  const routine = {
+    id: 1,
+    name: 'Piernas',
+    notes: '',
+    weekdays: [1],
+    target_minutes: 30,
+    paused: false,
+    pause_note: '',
+    position: 0,
+    exercises: [
+      {
+        name: 'Sentadilla',
+        catalog_id: squat.id,
+        sets: 3,
+        reps: '8',
+        load: '',
+        rest_seconds: 60,
+        notes: '',
+      },
+    ],
+  }
+  await page.route('**/_vercel/**', (route) => route.abort())
+  const api = await mockApi(page, {
+    ...ANSWERS,
+    'GET /api/routines': [routine],
+    'GET /api/exercises': [squat],
+  })
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Buenos días, Ada' })).toBeVisible()
+  await workerReady(page)
+  // Asked ahead and kept, though the workout was never opened.
+  await expect
+    .poll(() => stored(page), { timeout: 15_000 })
+    .toEqual(expect.arrayContaining(squat.images))
+  // Only the routine's: never the whole catalog.
+  expect((await stored(page)).filter((path) => path.startsWith('/exercises/'))).toEqual(
+    squat.images,
+  )
+  // The routine and the catalog are in the copy kept on the device too.
+  await expect.poll(() => kept(page)).toContain('Piernas')
+  await expect.poll(() => kept(page)).toContain('Baja y sube.')
+
+  await api.offline(true)
+  await page.goto('/deporte?entreno=1')
+  const screen = page.getByRole('dialog', { name: 'Entreno: Piernas' })
+  await expect(screen.getByRole('heading', { name: 'Sentadilla' })).toBeVisible()
+  const pictures = screen.locator('img[src^="/exercises/"]')
+  await expect(pictures).not.toHaveCount(0)
+  for (const picture of await pictures.all()) {
+    await expect
+      .poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth))
+      .toBeGreaterThan(0)
+  }
+
+  // Which pictures were kept tells the person's routines: signing out forgets them.
+  await api.offline(false)
+  await page.goto('/ajustes')
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click()
+  await expect(page.getByRole('form', { name: 'Iniciar sesión' })).toBeVisible()
+  await expect
+    .poll(async () => (await stored(page)).filter((path) => path.startsWith('/exercises/')))
+    .toEqual([])
+})
