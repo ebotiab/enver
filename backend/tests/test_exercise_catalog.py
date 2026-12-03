@@ -57,8 +57,44 @@ def test_the_search_ignores_case_and_accents_in_both_languages() -> None:
     by_muscle = exercises.search(muscle="pecho", equipment="mancuernas")
     assert by_muscle
     assert all(e.equipment == "mancuernas" for e in by_muscle)
-    main = ["pecho" in e.primary_muscles for e in by_muscle]
-    assert main == sorted(main, reverse=True)
+
+
+def test_the_search_ignores_hyphens() -> None:
+    for text in ("pull-up", "pull up", "pullup", "PULL-UPS"):
+        assert exercises.search(text)[0].id == "Pullups", text
+
+
+def ids(found: list[exercises.CatalogExercise], first: int) -> list[str]:
+    return [e.id for e in found[:first]]
+
+
+def test_the_search_puts_the_obvious_exercise_first() -> None:
+    # A name that starts with the text, and the plainer of those, comes before one that only
+    # contains it ("Jerk en sentadilla").
+    squats = exercises.search("sentadilla")
+    assert SQUAT in ids(squats, 5)
+    assert all(exercises.plain(e.name).startswith("sentadilla") for e in squats[:10])
+    assert exercises.search("press de banca")[0].id == BENCH
+    assert exercises.search("dominadas")[0].id == "Pullups"
+
+
+def test_a_search_by_muscle_puts_strength_before_stretching() -> None:
+    glutes = exercises.search(muscle="glúteos")
+    assert all(e.category == "fuerza" for e in glutes[:10])
+    assert all("glúteos" in e.primary_muscles for e in glutes[:10])
+    # Within the main muscle, stretches come after everything else.
+    main = [e for e in glutes if "glúteos" in e.primary_muscles]
+    kinds = [e.category == "estiramientos" for e in main]
+    assert kinds == sorted(kinds)
+
+
+def test_body_weight_includes_what_needs_no_equipment() -> None:
+    body = {e.id for e in exercises.search(equipment="peso corporal")}
+    no_kit = {e.id for e in exercises.catalog() if e.equipment is None}
+    assert len(no_kit) == 77
+    assert no_kit <= body
+    assert "Pushups" in body
+    assert "Barbell_Squat" not in body
 
 
 # GET /api/exercises --------------------------------------------------------------------------
@@ -74,8 +110,11 @@ async def test_the_catalog_is_served_to_whoever_signs_in(api: Api) -> None:
     assert bench["primary_muscles"] == ["pecho"]
     assert bench["equipment"] == "barra"
     assert bench["images"] == [f"/exercises/{BENCH}/0.webp", f"/exercises/{BENCH}/1.webp"]
-    assert answer.headers["cache-control"] == "no-store"
-    assert (await api.anonymous.get("/api/exercises")).status_code == 401
+    # The same for everyone and changed only by a deploy: the browser keeps it, privately.
+    assert answer.headers["cache-control"] == "private, max-age=86400"
+    refused = await api.anonymous.get("/api/exercises")
+    assert refused.status_code == 401
+    assert refused.headers["cache-control"] == "no-store"
 
 
 # Routines with linked exercises -------------------------------------------------------------

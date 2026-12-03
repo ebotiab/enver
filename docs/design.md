@@ -47,7 +47,7 @@ a manual to be used.
   security on top: worth adding if the app ever gets more than one writer of SQL.
 - **Catalogs are data.** Recipes, routines, categories and habits belong to the user. The only
   defaults in code are the starting spending categories (`defaults.py`) and the exercise catalog
-  (`exercises.py`, `docs/exercise-catalog.md`): public-domain exercises with their pictures, the
+  (`exercises.py`, `docs/exercise-catalog.md`): exercises from free-exercise-db with their pictures, the
   same for everyone, kept in code and never in a table, which a routine's exercise can link to
   without the link changing its name or its history. Demo content is a made-up backup
   (`demo.py`), never a real person's.

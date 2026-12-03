@@ -10,12 +10,33 @@ name.
 - **Source:** [free-exercise-db](https://github.com/yuhonas/free-exercise-db) by yuhonas: the
   exercises as JSON and their photographs.
 - **Commit:** `f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5` (27 September 2026).
-- **Licence:** [Unlicense](https://github.com/yuhonas/free-exercise-db/blob/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/LICENSE.md):
-  dedicated to the public domain, both the data and the pictures. Enver keeps the source's ids
-  and English names and adds Spanish names and Spanish values for muscles, equipment, level and
-  category.
+- **Licence:** the repository is published under the
+  [Unlicense](https://github.com/yuhonas/free-exercise-db/blob/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5/LICENSE.md),
+  a dedication to the public domain.
 
-The source has 876 exercises; the three without pictures are left out.
+Enver keeps the source's ids and English names and adds the Spanish names and the Spanish values
+for muscles, equipment, level and category. The source has 876 exercises; the three without
+pictures are left out.
+
+### What is known about the pictures
+
+- free-exercise-db is itself a reorganisation of
+  [wrkout/exercises.json](https://github.com/wrkout/exercises.json), as its README says.
+- A dedication like the Unlicense can only cover what its authors had the right to give.
+- Neither repository documents where the photographs come from, and that has been asked in
+  their own issues: in [free-exercise-db#2](https://github.com/yuhonas/free-exercise-db/issues/2)
+  the author answers that he does not know where the images come from or whether they are
+  royalty free, and that using them is at one's own risk;
+  [free-exercise-db#12](https://github.com/yuhonas/free-exercise-db/issues/12) and
+  [free-exercise-db#13](https://github.com/yuhonas/free-exercise-db/issues/13) (open) ask the
+  same, and in #13 the author talks about replacing them with placeholders;
+  [wrkout/exercises.json#305](https://github.com/wrkout/exercises.json/issues/305) (open) quotes
+  that project's contributing guide as saying the images were collected from the internet, and
+  a contributor there says he made them himself with 3D software.
+
+The data (names, muscles, equipment, levels) is facts about exercises plus Enver's own Spanish.
+The photographs are the part whose origin is not settled: replacing them would only mean new
+files under `frontend/public/exercises/` with the same paths.
 
 ## What is in the repository
 
@@ -26,9 +47,31 @@ The source has 876 exercises; the three without pictures are left out.
 | `backend/src/enver/exercises.json` | The catalog, generated: one exercise per line. `GET /api/exercises` serves it and the MCP tool `search_exercises` searches it (`src/enver/exercises.py`). |
 | `frontend/public/exercises/<id>/<n>.webp` | The pictures, generated: WebP, at most 680 pixels on their longest side, served by the visor at `/exercises/<id>/<n>.webp`. About 23 MB in all; a test keeps them under 25 MB. |
 
+## Running it
+
+`make exercises` keeps the pictures that are already there and only writes the catalog again,
+in a second: changing a Spanish name re-encodes nothing. It encodes the pictures that are
+missing, and `make exercises ARGS=--pictures` encodes them all again (after changing the size or
+the quality at the top of the script). It builds the new pictures in a folder of its own and
+writes the catalog last, so a run that stops halfway leaves the repository as it was (the
+leftover folder, ignored by git, is removed by the next run).
+
+## Caching
+
+Phones keep the pictures for 30 days without asking again (`Cache-Control` in `vercel.json`,
+the `frontend` service), which matters in a gym with poor coverage. A picture that changes
+keeps its address, so a phone that has the old one shows it until it expires. That is harmless
+when the same photograph is only re-encoded. When a picture must change at once, give the
+pictures new addresses (for example a folder `exercises/v2/` in the script and in the catalog's
+`images`), and the old ones stop being asked for.
+
+`GET /api/exercises` is the same for everyone and changes only with a deploy: the browser keeps
+it for a day, privately (`private`: no shared cache stores it, and it still needs a session).
+
 The generated files are never edited by hand: change the script or the Spanish names and run
-`make exercises` again (it needs the network to reach `raw.githubusercontent.com`, and the Chrome
-of Playwright; with `FREE_EXERCISE_DB=<a checkout of the source>` it reads from disk instead).
+`make exercises` again (it needs the network to reach `raw.githubusercontent.com`, and, to encode
+pictures, the Chrome of Playwright; with `FREE_EXERCISE_DB=<a checkout of the source>` it reads
+from disk instead).
 What it downloads is only data: the exercises' JSON and JPEG photographs, which Chrome decodes
 and encodes again as WebP.
 

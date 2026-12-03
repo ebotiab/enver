@@ -278,8 +278,10 @@ async def search_exercises(caller: Caller, arguments: ExerciseSearch) -> Exercis
     """Search the exercise catalog, which is the same for everyone: by words of the name (in
     Spanish or English, ignoring case and accents), by a muscle it works and by its equipment.
     Each exercise has its id, Spanish and English names, main and secondary muscles, equipment,
-    level, category and the paths of its two pictures (where it starts and where it ends). Those
-    with the muscle as a main one come first. At most 20: `more` says how many others matched.
+    level, category and the paths of its two pictures (where it starts and where it ends). The
+    most likely come first: a name that starts with the text, the muscle as a main one,
+    strength before stretching, the plainer exercise. Equipment "peso corporal" includes the
+    exercises that need none. At most 20: `more` says how many others matched.
     An exercise of a routine links to one by its id in `catalog_id` (`list_routines` shows the
     links); routines are created and changed through the API, not with these tools."""
     del caller  # The catalog holds nothing of anyone.

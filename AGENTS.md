@@ -254,7 +254,7 @@ code, and the multi-step ones print a summary of what passed and failed.
 | `make demo` | Creates (or refills) a local demo account with made-up data and prints how to sign in. |
 | `make screenshots` | Retakes `docs/screenshots/` from the demo account (needs `make demo` and `make dev` running). |
 | `make icons` | Redraws the installed app's icons and iPhone start-up images (`frontend/public/`) from `frontend/public/icon.svg`. Run it when the mark, the paper colours or `frontend/scripts/splash.json` change, and commit the result. |
-| `make exercises` | Regenerates the exercise catalog (`backend/src/enver/exercises.json`) and its pictures (`frontend/public/exercises/`) from free-exercise-db at the pinned commit. Needs the network; commit the result. |
+| `make exercises` | Regenerates the exercise catalog (`backend/src/enver/exercises.json`) from free-exercise-db at the pinned commit, keeping the pictures already in `frontend/public/exercises/` (`ARGS=--pictures` encodes them all again). Needs the network; commit the result. |
 | `make check` | Everything the CI checks. Must pass before a pull request. |
 | `make test` | pytest and Vitest. `make e2e` runs Playwright. |
 | `make coverage` | pytest with the backend lines no test runs. A report to read, with no threshold to pass. |

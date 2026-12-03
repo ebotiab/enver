@@ -1,20 +1,22 @@
 // The exercise catalog and its pictures: `make exercises`.
 //
-// Source: free-exercise-db (https://github.com/yuhonas/free-exercise-db), public domain
-// (Unlicense), at the commit pinned below, so that running this again gives the same catalog.
-// docs/exercise-catalog.md says where it comes from and how to move to a newer commit.
+// Source: free-exercise-db (https://github.com/yuhonas/free-exercise-db), under the Unlicense,
+// at the commit pinned below, so that running this again gives the same catalog.
+// docs/exercise-catalog.md says where it comes from, what is known of the pictures' origin, and
+// how to move to a newer commit.
 //
 // It writes:
 // - backend/src/enver/exercises.json: one entry per exercise that has its two pictures, with
 //   the source's id, the Spanish name from scripts/exercises-es.json, the English name, and the
 //   muscles, equipment, level and category in Spanish (the tables below).
 // - public/exercises/<id>/<n>.webp: the pictures, re-encoded by the Chrome Playwright uses
-//   (as scripts/icons.mjs draws the icons), so that it needs no image library.
+//   (as scripts/icons.mjs draws the icons), so that it needs no image library. Pictures already
+//   there are kept; `--pictures` encodes them all again (see below).
 //
 // What it downloads is data, never code: two JSON files' worth of text and JPEG pictures, which
 // Chrome decodes. Set FREE_EXERCISE_DB to a checkout of the source at the pinned commit to read
 // it from disk instead of the network.
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, link, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
 import { chromium } from '@playwright/test'
@@ -136,58 +138,91 @@ const previous = await readFile(CATALOG, 'utf8').then(JSON.parse, () => [])
 const dropped = previous.map((e) => e.id).filter((id) => !catalog.some((e) => e.id === id))
 if (dropped.length) throw new Error(`Exercises that would leave the catalog: ${dropped.join(', ')}`)
 
-const browser = await chromium.launch(
-  process.env.ENVER_CHROME_PATH ? { executablePath: process.env.ENVER_CHROME_PATH } : {},
-)
-let total = 0
-try {
-  const page = await browser.newPage()
-  /** A JPEG of the source as WebP, inside BOX, never enlarged. */
-  const encode = (jpeg) =>
-    page.evaluate(
-      async ({ data, box, quality }) => {
-        const picture = new Image()
-        picture.src = `data:image/jpeg;base64,${data}`
-        await picture.decode()
-        const scale = Math.min(1, box / picture.naturalWidth, box / picture.naturalHeight)
-        const canvas = document.createElement('canvas')
-        canvas.width = Math.round(picture.naturalWidth * scale)
-        canvas.height = Math.round(picture.naturalHeight * scale)
-        const context = canvas.getContext('2d')
-        context.imageSmoothingQuality = 'high'
-        context.drawImage(picture, 0, 0, canvas.width, canvas.height)
-        const url = canvas.toDataURL('image/webp', quality)
-        if (!url.startsWith('data:image/webp')) throw new Error('This browser cannot write WebP.')
-        return url.slice(url.indexOf(',') + 1)
-      },
-      { data: jpeg.toString('base64'), box: BOX, quality: QUALITY },
-    )
-
-  await rm(`${PUBLIC}exercises`, { recursive: true, force: true })
-  // A few downloads at a time; the encoding happens one by one in the page.
-  const queue = shown.flatMap((e) =>
-    e.images.map((path, n) => ({ id: e.id, path: `exercises/${path}`, n })),
+// The pictures are written to a folder of their own and take the place of public/exercises/ only
+// when every one is there, and the catalog is written last: a run that fails halfway leaves the
+// repository as it was. A picture already there is kept as it is (hard-linked into the new
+// folder), so changing a Spanish name re-encodes nothing; `--pictures` encodes them all again
+// (after changing BOX or QUALITY).
+const REENCODE = process.argv.includes('--pictures')
+const FINAL = `${PUBLIC}exercises`
+const NEXT = `${PUBLIC}.exercises-next`
+const OLD = `${PUBLIC}.exercises-old`
+const present = (path) =>
+  access(path).then(
+    () => true,
+    () => false,
   )
-  const downloads = queue.map((item, i) => ({ ...item, jpeg: i < 8 ? ahead(item.path) : null }))
-  for (const [i, item] of downloads.entries()) {
-    const next = downloads[i + 8]
-    if (next) next.jpeg = ahead(next.path)
-    const webp = Buffer.from(await encode(await item.jpeg), 'base64')
-    item.jpeg = null
-    await mkdir(`${PUBLIC}exercises/${item.id}`, { recursive: true })
-    await writeFile(`${PUBLIC}exercises/${item.id}/${item.n}.webp`, webp)
-    total += webp.length
-    if ((i + 1) % 200 === 0) console.log(`${i + 1} of ${queue.length} pictures`)
-  }
-} finally {
-  await browser.close()
+
+await rm(NEXT, { recursive: true, force: true })
+const pictures = shown.flatMap((e) =>
+  e.images.map((path, n) => ({ id: e.id, path: `exercises/${path}`, file: `${e.id}/${n}.webp` })),
+)
+const missing = []
+for (const picture of pictures) {
+  await mkdir(`${NEXT}/${picture.id}`, { recursive: true })
+  if (!REENCODE && (await present(`${FINAL}/${picture.file}`))) {
+    await link(`${FINAL}/${picture.file}`, `${NEXT}/${picture.file}`)
+  } else missing.push(picture)
 }
+
+if (missing.length) {
+  const browser = await chromium.launch(
+    process.env.ENVER_CHROME_PATH ? { executablePath: process.env.ENVER_CHROME_PATH } : {},
+  )
+  try {
+    const page = await browser.newPage()
+    /** A JPEG of the source as WebP, inside BOX, never enlarged. */
+    const encode = (jpeg) =>
+      page.evaluate(
+        async ({ data, box, quality }) => {
+          const picture = new Image()
+          picture.src = `data:image/jpeg;base64,${data}`
+          await picture.decode()
+          const scale = Math.min(1, box / picture.naturalWidth, box / picture.naturalHeight)
+          const canvas = document.createElement('canvas')
+          canvas.width = Math.round(picture.naturalWidth * scale)
+          canvas.height = Math.round(picture.naturalHeight * scale)
+          const context = canvas.getContext('2d')
+          context.imageSmoothingQuality = 'high'
+          context.drawImage(picture, 0, 0, canvas.width, canvas.height)
+          const url = canvas.toDataURL('image/webp', quality)
+          if (!url.startsWith('data:image/webp')) throw new Error('This browser cannot write WebP.')
+          return url.slice(url.indexOf(',') + 1)
+        },
+        { data: jpeg.toString('base64'), box: BOX, quality: QUALITY },
+      )
+
+    // A few downloads at a time; the encoding happens one by one in the page.
+    const downloads = missing.map((item, i) => ({ ...item, jpeg: i < 8 ? ahead(item.path) : null }))
+    for (const [i, item] of downloads.entries()) {
+      const next = downloads[i + 8]
+      if (next) next.jpeg = ahead(next.path)
+      const webp = Buffer.from(await encode(await item.jpeg), 'base64')
+      item.jpeg = null
+      await writeFile(`${NEXT}/${item.file}`, webp)
+      if ((i + 1) % 200 === 0) console.log(`${i + 1} of ${missing.length} pictures`)
+    }
+  } finally {
+    await browser.close()
+  }
+}
+
+let total = 0
+for (const picture of pictures) total += (await stat(`${NEXT}/${picture.file}`)).size
 if (total > MAX_TOTAL_BYTES) {
+  await rm(NEXT, { recursive: true, force: true })
   throw new Error(`The pictures take ${(total / 1e6).toFixed(1)} MB: lower QUALITY or BOX.`)
 }
+
+// Everything is ready: swap the folders, then write the catalog.
+await rm(OLD, { recursive: true, force: true })
+if (await present(FINAL)) await rename(FINAL, OLD)
+await rename(NEXT, FINAL)
+await rm(OLD, { recursive: true, force: true })
 // One exercise per line: a later change to the catalog reads as a diff of the exercises it touches.
-await writeFile(CATALOG, `[\n${catalog.map((e) => JSON.stringify(e)).join(',\n')}\n]\n`)
+await writeFile(`${CATALOG}.next`, `[\n${catalog.map((e) => JSON.stringify(e)).join(',\n')}\n]\n`)
+await rename(`${CATALOG}.next`, CATALOG)
 console.log(
   `Saved ${catalog.length} exercises to ${CATALOG} and their pictures ` +
-    `(${(total / 1e6).toFixed(1)} MB) to ${PUBLIC}exercises/`,
+    `(${(total / 1e6).toFixed(1)} MB, ${missing.length} encoded now) to ${FINAL}/`,
 )
