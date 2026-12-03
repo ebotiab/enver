@@ -29,6 +29,8 @@ type Props = {
   /** For a new workout: what it starts with instead of the routine's minutes and "done". */
   minutes?: number
   status?: Status
+  /** For a new workout: the sets already done, written down from the start. */
+  sets?: ExerciseSets[]
   onDone: () => void
 }
 
@@ -46,6 +48,7 @@ export function WorkoutForm({
   day,
   minutes: knownMinutes,
   status: knownStatus,
+  sets: knownSets,
   onDone,
 }: Props) {
   const routines = $api.useQuery('get', '/api/routines')
@@ -62,7 +65,7 @@ export function WorkoutForm({
   const [notes, setNotes] = useState(workout?.notes ?? '')
   // Null: the sets are not written down. Optional: a workout is logged without them too.
   const [sets, setSets] = useState<ExerciseSets[] | null>(() =>
-    workout?.sets?.length ? exercisesOf(workout.sets) : null,
+    workout?.sets?.length ? exercisesOf(workout.sets) : knownSets?.length ? knownSets : null,
   )
   const create = $api.useMutation('post', '/api/workouts')
   const update = $api.useMutation('put', '/api/workouts/{workout_id}')

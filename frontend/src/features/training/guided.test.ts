@@ -3,8 +3,11 @@ import { describe, expect, it } from 'vitest'
 import type { Exercise } from '../../api/client'
 import {
   DEFAULT_REST_SECONDS,
+  addSet,
   advanceRest,
   clearSession,
+  doneSets,
+  editSet,
   finish,
   goTo,
   loadSession,
@@ -12,6 +15,7 @@ import {
   restLeft,
   saveSession,
   setsOf,
+  shownSets,
   skipRest,
   startSession,
   tickSet,
@@ -26,6 +30,20 @@ function exercise(fields: Partial<Exercise> = {}): Exercise {
 const T0 = Date.parse('2026-11-30T10:00:00+01:00')
 const exercises = [exercise(), exercise({ name: 'Remo', sets: 2, rest_seconds: null })]
 
+/** A storage in memory, as the browser's would be. */
+function memory(): Storage {
+  const items = new Map<string, string>()
+  return {
+    get length() {
+      return items.size
+    },
+    clear: () => items.clear(),
+    getItem: (key) => items.get(key) ?? null,
+    key: (index) => [...items.keys()][index] ?? null,
+    removeItem: (key) => void items.delete(key),
+    setItem: (key, value) => void items.set(key, value),
+  }
+}
 /** A clock the test moves by hand: nothing ticks unless the test says so. */
 function clock(start: number) {
   let now = start
@@ -138,20 +156,6 @@ describe('finishing', () => {
 })
 
 describe('what is kept between visits', () => {
-  function memory(): Storage {
-    const items = new Map<string, string>()
-    return {
-      get length() {
-        return items.size
-      },
-      clear: () => items.clear(),
-      getItem: (key) => items.get(key) ?? null,
-      key: (index) => [...items.keys()][index] ?? null,
-      removeItem: (key) => void items.delete(key),
-      setItem: (key, value) => void items.set(key, value),
-    }
-  }
-
   it('keeps each routine apart', () => {
     const storage = memory()
     const gym = tickSet(startSession(1, '2026-11-30', T0), exercises, 0, 2, T0)
@@ -189,5 +193,120 @@ describe('what is kept between visits', () => {
     expect(() => saveSession(null, 7, session)).not.toThrow()
     expect(loadSession(null, 7, 1, T0)).toBeNull()
     expect(() => clearSession(null, 7, 1)).not.toThrow()
+  })
+})
+
+describe('the numbers of each set', () => {
+  const defaults = [
+    [
+      { reps: '10', load: '40' },
+      { reps: '10', load: '40' },
+      { reps: '8', load: '37,5' },
+    ],
+    [
+      { reps: '12', load: '' },
+      { reps: '12', load: '' },
+    ],
+  ]
+  const shown = (session: GuidedSession, index: number) =>
+    shownSets(session, exercises, index, defaults[index] ?? [])
+
+  it('shows the defaults until something is corrected', () => {
+    const session = startSession(1, '2026-11-30', T0)
+    expect(shown(session, 0)).toEqual(defaults[0])
+  })
+
+  it('logs the sets ticked with what they showed, without touching a number', () => {
+    let session = startSession(1, '2026-11-30', T0)
+    session = tickSet(session, exercises, 0, 3, T0, shown(session, 0))
+    session = tickSet(session, exercises, 1, 1, T0, shown(session, 1))
+    expect(doneSets(session, exercises, defaults)).toEqual([
+      { exercise: 'Press', sets: defaults[0] },
+      { exercise: 'Remo', sets: [{ reps: '12', load: '' }] },
+    ])
+    // A ticked set keeps its numbers even if the defaults change afterwards.
+    const later = [[{ reps: '5', load: '20' }], []]
+    expect(doneSets(session, exercises, later)[0]?.sets).toEqual(defaults[0])
+  })
+
+  it('takes a new load to the sets after it that are not ticked', () => {
+    let session = startSession(1, '2026-11-30', T0)
+    session = tickSet(session, exercises, 0, 1, T0, shown(session, 0))
+    session = editSet(session, exercises, 0, 2, { load: '42,5' }, shown(session, 0))
+    expect(shown(session, 0)).toEqual([
+      { reps: '10', load: '40' },
+      { reps: '10', load: '42,5' },
+      { reps: '8', load: '42,5' },
+    ])
+    // Reps stay where they are changed.
+    session = editSet(session, exercises, 0, 2, { reps: '9' }, shown(session, 0))
+    expect(shown(session, 0).map((set) => set.reps)).toEqual(['10', '9', '8'])
+    // A ticked set before it keeps its load.
+    session = editSet(session, exercises, 0, 1, { load: '45' }, shown(session, 0))
+    expect(shown(session, 0).map((set) => set.load)).toEqual(['45', '45', '45'])
+  })
+
+  it('leaves a ticked set alone when an earlier one changes its load', () => {
+    let session = startSession(1, '2026-11-30', T0)
+    session = tickSet(session, exercises, 0, 2, T0, shown(session, 0))
+    session = editSet(session, exercises, 0, 1, { load: '45' }, shown(session, 0))
+    expect(shown(session, 0).map((set) => set.load)).toEqual(['45', '40', '45'])
+  })
+
+  it('adds a set beyond the plan that repeats the one before', () => {
+    let session = addSet(startSession(1, '2026-11-30', T0), 1)
+    expect(progress(session, exercises)).toEqual({ done: 0, total: 6 })
+    expect(shown(session, 1)).toEqual([
+      { reps: '12', load: '' },
+      { reps: '12', load: '' },
+      { reps: '12', load: '' },
+    ])
+    session = tickSet(session, exercises, 1, 3, T0, shown(session, 1))
+    expect(doneSets(session, exercises, defaults)).toEqual([
+      { exercise: 'Remo', sets: shown(session, 1) },
+    ])
+  })
+
+  it('opens a workout saved before sets had numbers, with its sets ticked', () => {
+    const storage = memory()
+    // The shape kept on devices before this change: no entries, no extra sets.
+    const before = {
+      routineId: 1,
+      day: '2026-11-30',
+      startedAt: T0,
+      endedAt: null,
+      current: 1,
+      done: [3, 1],
+      restEndsAt: null,
+    }
+    storage.setItem('enver:entreno:7:1', JSON.stringify(before))
+    const session = loadSession(storage, 7, 1, T0)
+    expect(session).toEqual({ ...before, entries: [], extra: [] })
+    if (!session) return
+    expect(progress(session, exercises)).toEqual({ done: 4, total: 5 })
+    expect(doneSets(session, exercises, defaults)).toEqual([
+      { exercise: 'Press', sets: defaults[0] },
+      { exercise: 'Remo', sets: [{ reps: '12', load: '' }] },
+    ])
+  })
+
+  it('keeps the numbers through the device', () => {
+    const storage = memory()
+    let session = startSession(1, '2026-11-30', T0)
+    session = editSet(session, exercises, 0, 1, { reps: '', load: '' }, shown(session, 0))
+    session = tickSet(session, exercises, 0, 1, T0, shown(session, 0))
+    saveSession(storage, 7, session)
+    const kept = loadSession(storage, 7, 1, T0)
+    expect(kept).toEqual(session)
+    expect(kept && doneSets(kept, exercises, defaults)).toEqual([
+      { exercise: 'Press', sets: [{ reps: '', load: '' }] },
+    ])
+  })
+
+  it('refuses numbers kept in a shape it does not know', () => {
+    const storage = memory()
+    const bad = { ...startSession(1, '2026-11-30', T0), entries: [[{ reps: 10 }]] }
+    storage.setItem('enver:entreno:7:1', JSON.stringify(bad))
+    expect(loadSession(storage, 7, 1, T0)).toBeNull()
   })
 })
