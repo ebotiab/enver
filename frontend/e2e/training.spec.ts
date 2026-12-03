@@ -867,12 +867,124 @@ test.describe('the guided workout', () => {
     expect(posts).toBe(1)
   })
 
+  /**
+   * A server whose first save gets through but whose answer is lost, as in a gym with poor
+   * coverage. It counts the saves, keeps what was saved for the reads, and can refuse reads.
+   */
+  async function lossyServer(page: Page, api: Awaited<ReturnType<typeof mockApi>>) {
+    const server = { posts: 0, refuseReads: false }
+    await page.route('**/api/workouts?*', (route) =>
+      server.refuseReads ? route.abort('connectionreset') : route.fallback(),
+    )
+    await page.route('**/api/workouts', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      server.posts += 1
+      api.answer('GET /api/workouts', [{ id: 70, ...(route.request().postDataJSON() as object) }])
+      return route.abort('connectionreset')
+    })
+    return server
+  }
+
+  for (const [path, againFrom] of [
+    ['leaving and coming back', 'leave'],
+    ['going back to the workout', 'back'],
+    ['a reload', 'reload'],
+  ] as const) {
+    test(`does not save twice after a lost answer and ${path}`, async ({ page }) => {
+      const api = await mockApi(page, { 'GET /api/routines': [gym] })
+      const server = await lossyServer(page, api)
+      let screen = await doTheGym(page)
+      await screen.getByRole('button', { name: 'Guardar entreno' }).click()
+      await expect(screen.getByRole('alert')).toBeVisible()
+
+      if (againFrom === 'leave') {
+        await screen.getByRole('button', { name: 'Salir' }).click()
+        await page.goto('/deporte?v=rutinas')
+        await page.getByText('Fuerza A').click()
+        await page.getByRole('button', { name: 'Seguir' }).click()
+      } else if (againFrom === 'back') {
+        await screen.getByRole('button', { name: 'Volver al entreno' }).click()
+        await screen.getByRole('button', { name: 'Terminar' }).click()
+      } else {
+        await page.reload()
+        screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+      }
+      await screen.getByRole('button', { name: /Guardar entreno|Reintentar/ }).click()
+      await expect(screen).toBeHidden()
+      expect(server.posts).toBe(1)
+      // What is on screen now replaces the copy that got through.
+      expect(api.sent('PUT /api/workouts/70')).toMatchObject([
+        { started_at: STARTED, ended_at: ENDED, minutes: 47 },
+      ])
+    })
+  }
+
+  test('does not send again when it cannot tell whether the first save got there', async ({
+    page,
+  }) => {
+    const api = await mockApi(page, { 'GET /api/routines': [gym] })
+    const server = await lossyServer(page, api)
+    const screen = await doTheGym(page)
+    await screen.getByRole('button', { name: 'Guardar entreno' }).click()
+    await expect(screen.getByRole('alert')).toBeVisible()
+    server.refuseReads = true
+    await screen.getByRole('button', { name: 'Reintentar' }).click()
+    await expect(screen.getByRole('alert')).toHaveText(/No se ha guardado/)
+    await expect(screen.getByRole('button', { name: 'Reintentar' })).toBeEnabled()
+    expect(server.posts).toBe(1)
+    expect(api.sent('PUT /api/workouts/*')).toEqual([])
+  })
+
+  test('saves the details added after a failure into the copy that got there', async ({ page }) => {
+    const api = await mockApi(page, { 'GET /api/routines': [gym] })
+    await lossyServer(page, api)
+    const screen = await doTheGym(page)
+    await screen.getByRole('button', { name: 'Guardar entreno' }).click()
+    await expect(screen.getByRole('alert')).toBeVisible()
+    await screen.getByRole('button', { name: 'Añadir detalles' }).click()
+    await screen.getByRole('group', { name: 'Dolor' }).getByRole('radio', { name: '2' }).click()
+    await screen.getByLabel('Nota').fill('Rodilla bien')
+    await screen.getByRole('button', { name: 'Reintentar' }).click()
+    await expect(screen).toBeHidden()
+    expect(api.sent('PUT /api/workouts/70')).toMatchObject([{ pain: 2, notes: 'Rodilla bien' }])
+  })
+
+  test('says it is saving and holds the other buttons meanwhile', async ({ page }) => {
+    await mockApi(page, { 'GET /api/routines': [gym] })
+    let answer = () => {}
+    await page.route('**/api/workouts', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      await new Promise<void>((resolve) => (answer = resolve))
+      return route.fallback()
+    })
+    const screen = await doTheGym(page)
+    await screen.getByRole('button', { name: 'Guardar entreno' }).click()
+    await expect(screen.getByRole('button', { name: 'Guardando…' })).toBeDisabled()
+    await expect(screen.getByRole('button', { name: 'Volver al entreno' })).toBeDisabled()
+    await expect(screen.getByRole('button', { name: 'Descartar' })).toBeDisabled()
+    answer()
+    await expect(screen).toBeHidden()
+  })
+
+  test('says once that it was not saved, without a connection', async ({ page }) => {
+    const api = await mockApi(page, { 'GET /api/routines': [gym] })
+    const screen = await doTheGym(page)
+    await api.offline(true)
+    await screen.getByRole('button', { name: 'Guardar entreno' }).click()
+    await expect(screen.getByRole('alert')).toHaveText(/No se ha guardado/)
+    // Only the summary's own notice: no toast saying the same at the bottom.
+    await page.waitForTimeout(500)
+    const toast = await page.locator('[aria-live="polite"]').textContent()
+    expect(toast).not.toContain('guardado')
+  })
+
   test('does not offer to save an empty workout first', async ({ page }) => {
     const api = await mockApi(page, { 'GET /api/routines': [gym] })
     await page.goto('/deporte?entreno=1')
     const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
     await screen.getByRole('button', { name: 'Siguiente' }).click()
     await screen.getByRole('button', { name: 'Terminar' }).click()
+    await expect(screen.getByRole('heading', { name: 'Sin series marcadas' })).toBeVisible()
     // The big button goes back; saving is still there, as a second choice.
     const actions = screen.getByRole('group', { name: 'Acciones' }).getByRole('button')
     await expect(actions.first()).toHaveText('Volver al entreno')
@@ -1415,6 +1527,63 @@ test.describe('on a small phone', () => {
         expect(box?.height).toBeGreaterThanOrEqual(40)
       }
       expect(await screen.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0)
+    })
+  }
+
+  /** Whether an element is wholly above the summary's fixed buttons, and in view. */
+  async function clearOfTheButtons(page: Page, name: string) {
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    const element = await screen.getByRole('button', { name }).boundingBox()
+    const actions = await screen.getByRole('group', { name: 'Acciones' }).boundingBox()
+    expect(element && actions && element.y >= 0 && element.y + element.height <= actions.y).toBe(
+      true,
+    )
+  }
+
+  test('fits the closed summary at 375×553, also after a failed save', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 553 })
+    const api = await mockApi(page, { 'GET /api/routines': [gym] })
+    await page.route('**/api/workouts', (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({ status: 503, json: { detail: 'Unavailable' } })
+        : route.fallback(),
+    )
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    await screen.getByRole('button', { name: 'Serie 4', exact: true }).click()
+    await screen.getByRole('button', { name: 'Siguiente' }).click()
+    await screen.getByRole('button', { name: 'Terminar' }).click()
+    const scrolls = () => screen.evaluate((element) => element.scrollHeight - element.clientHeight)
+    expect(await scrolls()).toBeLessThanOrEqual(0)
+    await clearOfTheButtons(page, 'Añadir detalles')
+
+    await screen.getByRole('button', { name: 'Guardar entreno' }).click()
+    await expect(screen.getByRole('alert')).toBeVisible()
+    expect(await scrolls()).toBeLessThanOrEqual(0)
+    await clearOfTheButtons(page, 'Añadir detalles')
+    expect(api.sent('POST /api/workouts')).toEqual([])
+  })
+
+  for (const height of [667, 553]) {
+    test(`brings the details into view when they open (${height})`, async ({ page }) => {
+      await page.setViewportSize({ width: 375, height })
+      await mockApi(page, { 'GET /api/routines': [gym] })
+      await page.goto('/deporte?entreno=1')
+      const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+      await screen.getByRole('button', { name: 'Serie 4', exact: true }).click()
+      await screen.getByRole('button', { name: 'Siguiente' }).click()
+      await screen.getByRole('button', { name: 'Terminar' }).click()
+      await screen.getByRole('button', { name: 'Añadir detalles' }).click()
+      // The whole first row of the effort scale, above the fixed buttons.
+      for (const name of ['1', '6']) {
+        const option = screen
+          .getByRole('group', { name: 'Esfuerzo' })
+          .getByRole('radio', { name, exact: true })
+        await expect(option).toBeInViewport({ ratio: 1 })
+        const box = await option.boundingBox()
+        const actions = await screen.getByRole('group', { name: 'Acciones' }).boundingBox()
+        expect(box && actions && box.y + box.height <= actions.y).toBe(true)
+      }
     })
   }
 
