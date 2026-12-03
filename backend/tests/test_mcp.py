@@ -588,6 +588,15 @@ async def test_log_workout_logs_one_routine_with_its_sets(api: Api) -> None:
     assert (walk["day"], walk["routine_id"], walk["sets"]) == (today(), None, [])
 
 
+async def test_log_workout_without_a_day_logs_it_on_the_day_it_started(api: Api) -> None:
+    """A workout from 23:30 to 00:15 in Madrid is the day before, whatever day it is now."""
+    profile = (await api.ada.get("/api/profile")).json()
+    await api.ada.put("/api/profile", json={**profile, "timezone": "Europe/Madrid"})
+    late = {"started_at": "2026-11-29T22:30:00Z", "ended_at": "2026-11-29T23:15:00Z"}
+    workout = await use_tool(api.ada, "log_workout", {"title": "Carrera", **late})
+    assert (workout["day"], workout["minutes"]) == ("2026-11-29", 45)
+
+
 async def test_log_weight_corrects_the_day_and_keeps_its_waist(api: Api) -> None:
     await api.ada.put(f"/api/measurements/{DAY}", json={"waist_cm": 80, "note": "En ayunas"})
 

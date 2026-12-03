@@ -104,6 +104,7 @@ export function GuidedFinish({ routine, session, sets, done, total, onBack, onDo
             {Object.entries(STATUS_LABELS).map(([value, label]) => (
               <Option
                 key={value}
+                name="Resultado"
                 checked={status === value}
                 onClick={() => setStatus(value as Status)}
               >
@@ -172,42 +173,47 @@ function Figure({
 /** A row of options to tap, one chosen. */
 function Choice({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid gap-2">
-      <p className="text-sm font-medium text-ink-soft" aria-hidden>
-        {label}
-      </p>
-      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
-        {children}
-      </div>
-    </div>
+    <fieldset className="grid gap-2">
+      <legend className="mb-2 text-sm font-medium text-ink-soft">{label}</legend>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </fieldset>
   )
 }
 
+/** One option: a radio button drawn as a button, so that it is big enough to tap. */
 function Option({
+  name,
   checked,
   onClick,
   children,
   className,
 }: {
+  name: string
   checked: boolean
   onClick: () => void
   children: ReactNode
   className?: string
 }) {
   return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={checked}
-      onClick={onClick}
+    <label
       className={cx(
-        'min-h-11 min-w-11 rounded-xl border px-3 font-medium tabular-nums transition-colors',
+        'relative flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-xl border px-3 font-medium tabular-nums transition-colors has-focus-visible:outline-2 has-focus-visible:outline-accent',
         checked ? 'border-accent bg-accent text-on-accent' : 'border-line hover:border-accent',
         className,
       )}
     >
+      <input
+        type="radio"
+        name={name}
+        // Invisible over the whole box: the box is what is tapped.
+        className="absolute inset-0 m-0 cursor-pointer opacity-0"
+        checked={checked}
+        // A click, not a change: tapping the chosen one again must reach the scale too.
+        onClick={onClick}
+        onChange={() => undefined}
+      />
       {children}
-    </button>
+    </label>
   )
 }
 
@@ -227,14 +233,13 @@ function Scale({
 }) {
   const numbers = Array.from({ length: to - from + 1 }, (_, place) => from + place)
   return (
-    <div className="grid gap-2">
-      <p className="text-sm font-medium text-ink-soft" aria-hidden>
-        {label}
-      </p>
-      <div role="radiogroup" aria-label={label} className="grid grid-cols-6 gap-2">
+    <fieldset>
+      <legend className="mb-2 text-sm font-medium text-ink-soft">{label}</legend>
+      <div className="grid grid-cols-6 gap-2">
         {numbers.map((number) => (
           <Option
             key={number}
+            name={label}
             checked={value === number}
             onClick={() => onChange(value === number ? null : number)}
             className="px-0"
@@ -243,6 +248,6 @@ function Scale({
           </Option>
         ))}
       </div>
-    </div>
+    </fieldset>
   )
 }

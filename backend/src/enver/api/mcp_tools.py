@@ -455,7 +455,9 @@ class WorkoutLog(Arguments):
         description="How long it took. Left out with started_at and ended_at: the minutes between.",
     )
     started_at: AwareDatetime | None = Field(
-        default=None, description="When it started, with its time zone, only if the person said."
+        default=None,
+        description="When it started, with its time zone, only if the person said. Without "
+        "a day, the workout is logged on the day it started.",
     )
     ended_at: AwareDatetime | None = Field(
         default=None, description="When it ended, with its time zone, only if the person said."
@@ -479,9 +481,13 @@ async def log_workout(caller: Caller, arguments: WorkoutLog) -> Workout:
     never marks another routine as done, and never unpauses one. Sets are optional: write down
     only the reps and loads the person gave. Look at the day first: a workout already logged is
     not logged again."""
-    workout = WorkoutInput(
-        **arguments.model_dump(exclude={"day"}), day=await caller.day(arguments.day)
-    )
+    day = arguments.day
+    if day is None and arguments.started_at is not None:
+        # The day it started, where the person is: a run from 23:30 is that night's.
+        day = arguments.started_at.astimezone(
+            await profile.zone_for(caller.conn, caller.user.id)
+        ).date()
+    workout = WorkoutInput(**arguments.model_dump(exclude={"day"}), day=await caller.day(day))
     return await training.create_workout(workout, caller.user, caller.conn)
 
 

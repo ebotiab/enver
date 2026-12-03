@@ -744,7 +744,7 @@ test.describe('the guided workout', () => {
       '1280 kg',
     ])
     // The details are folded away: nothing to fill in.
-    await expect(summary.getByRole('radiogroup')).toHaveCount(0)
+    await expect(summary.getByRole('radio')).toHaveCount(0)
     await summary.getByRole('button', { name: 'Guardar entreno' }).click()
 
     await expect(screen).toBeHidden()
@@ -777,13 +777,10 @@ test.describe('the guided workout', () => {
     const api = await mockApi(page, { 'GET /api/routines': [gym] })
     const screen = await doTheGym(page)
     await screen.getByRole('button', { name: 'Añadir detalles' }).click()
-    await screen
-      .getByRole('radiogroup', { name: 'Esfuerzo' })
-      .getByRole('radio', { name: '8' })
-      .click()
-    const pain = screen.getByRole('radiogroup', { name: 'Dolor' })
+    await screen.getByRole('group', { name: 'Esfuerzo' }).getByRole('radio', { name: '8' }).click()
+    const pain = screen.getByRole('group', { name: 'Dolor' })
     await pain.getByRole('radio', { name: '3' }).click()
-    await expect(pain.getByRole('radio', { name: '3' })).toHaveAttribute('aria-checked', 'true')
+    await expect(pain.getByRole('radio', { name: '3' })).toBeChecked()
     // Another tap on the chosen number leaves it empty; then a different one.
     await pain.getByRole('radio', { name: '3' }).click()
     await pain.getByRole('radio', { name: '2' }).click()
@@ -1321,7 +1318,9 @@ test.describe('on a small phone', () => {
 
       // Opened, the scales are big enough to touch and still fit across.
       await screen.getByRole('button', { name: 'Añadir detalles' }).click()
-      for (const option of await screen.getByRole('radio').all()) {
+      const options = screen.locator('label').filter({ has: page.getByRole('radio') })
+      expect(await options.count()).toBe(3 + 10 + 11)
+      for (const option of await options.all()) {
         const box = await option.boundingBox()
         expect(box?.width).toBeGreaterThanOrEqual(40)
         expect(box?.height).toBeGreaterThanOrEqual(40)
