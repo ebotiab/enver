@@ -4,9 +4,9 @@
 // whoever wants them, folded away, and kept in the workout on the device like the rest. If saving
 // fails the workout stays on the device, and the same button tries again without saving it twice.
 import { ChevronDown, Clock, Dumbbell, ListChecks, Timer, type LucideIcon } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { $api, api, queryClient, type Routine, type Workout } from '../../api/client'
+import { api, queryClient, type Routine, type Workout } from '../../api/client'
 import { useProfile } from '../../app/session'
 import { cx } from '../../lib/cx'
 import { formatSpan } from '../../lib/dates'
@@ -36,6 +36,8 @@ type Props = {
   total: number
   /** A detail chosen: it goes into the workout kept on the device. */
   onDetails: (change: FinishDetails) => void
+  /** A save is about to be sent: the workout on the device remembers it. */
+  onTried: () => void
   onBack: () => void
   /** Saved or discarded: the workout is over. */
   onDone: () => void
@@ -48,77 +50,85 @@ export function GuidedFinish({
   done,
   total,
   onDetails,
+  onTried,
   onBack,
   onDone,
 }: Props) {
   const timeZone = useProfile().data?.timezone
-  const create = $api.useMutation('post', '/api/workouts')
-  const [checking, setChecking] = useState(false)
+  // Not a mutation of the shared cache: a failure here is said once, by the summary itself.
+  const [saving, setSaving] = useState<'idle' | 'saving' | 'failed'>('idle')
   const details = session.details ?? {}
   const status: Status = details.status ?? (done === total ? 'done' : 'adapted')
   // Open from the start when something was already chosen (a failed save, back from the workout).
   const [open, setOpen] = useState(
     details.effort != null || details.pain != null || Boolean(details.notes) || !!details.status,
   )
+  const detailsRef = useRef<HTMLDivElement>(null)
   const [discarding, setDiscarding] = useState(false)
   const ended = session.endedAt ?? session.startedAt
   const minutes = workedMinutes(session)
   const logged = loggedSets(sets)
   const kilos = Math.round(movedKg(logged))
-  const busy = create.isPending || checking
-  const startedAt = new Date(session.startedAt).toISOString()
+  const busy = saving === 'saving'
+  const failed = saving === 'failed'
 
-  function saved() {
-    toast('Entreno guardado')
-    onDone()
-  }
+  // Opened, the details come into view instead of staying under the fixed buttons.
+  useEffect(() => {
+    if (open) detailsRef.current?.scrollIntoView({ block: 'start' })
+  }, [open])
 
-  /** Whether the server already has this workout: a save whose answer was lost got there. */
-  async function alreadySaved(): Promise<boolean> {
-    try {
-      const { data } = await api.GET('/api/workouts', {
-        params: { query: { start: session.day, end: session.day } },
-      })
-      return (data ?? []).some(
+  /**
+   * The copy of this workout the server already has, if a save sent before got there with its
+   * answer lost on the way. Throws when the server does not answer: then nothing is sent, since
+   * it cannot be told whether that would make a second one.
+   */
+  async function savedBefore(): Promise<Workout | null> {
+    const { data, error } = await api.GET('/api/workouts', {
+      params: { query: { start: session.day, end: session.day } },
+    })
+    if (error || !data) throw new Error('No answer')
+    return (
+      data.find(
         (workout) =>
           workout.routine_id === routine.id &&
           workout.started_at != null &&
           Date.parse(workout.started_at) === session.startedAt,
-      )
-    } catch {
-      // No answer either: saving again will say so.
-      return false
-    }
+      ) ?? null
+    )
   }
 
   async function save() {
-    if (create.isError) {
-      setChecking(true)
-      const there = await alreadySaved()
-      setChecking(false)
-      if (there) {
-        void queryClient.invalidateQueries()
-        return saved()
-      }
+    setSaving('saving')
+    const body = {
+      routine_id: routine.id,
+      title: routine.name,
+      day: session.day,
+      status,
+      minutes,
+      started_at: new Date(session.startedAt).toISOString(),
+      ended_at: new Date(ended).toISOString(),
+      effort: details.effort ?? null,
+      pain: details.pain ?? null,
+      notes: (details.notes ?? '').trim(),
+      sets: logged,
     }
-    create.mutate(
-      {
-        body: {
-          routine_id: routine.id,
-          title: routine.name,
-          day: session.day,
-          status,
-          minutes,
-          started_at: startedAt,
-          ended_at: new Date(ended).toISOString(),
-          effort: details.effort ?? null,
-          pain: details.pain ?? null,
-          notes: (details.notes ?? '').trim(),
-          sets: logged,
-        },
-      },
-      { onSuccess: saved },
-    )
+    try {
+      // Once a save has been sent, look first: what is on screen now replaces what got there.
+      const before = session.saveTried ? await savedBefore() : null
+      if (!session.saveTried) onTried()
+      const { error } = before
+        ? await api.PUT('/api/workouts/{workout_id}', {
+            params: { path: { workout_id: before.id } },
+            body,
+          })
+        : await api.POST('/api/workouts', { body })
+      if (error) throw new Error('Refused')
+    } catch {
+      return setSaving('failed')
+    }
+    void queryClient.invalidateQueries()
+    toast('Entreno guardado')
+    onDone()
   }
 
   // With nothing ticked, saving is a second choice: the big button goes back to the workout.
@@ -130,13 +140,14 @@ export function GuidedFinish({
       disabled={busy}
       onClick={() => void save()}
     >
-      {create.isError ? 'Reintentar' : 'Guardar entreno'}
+      {busy ? 'Guardando…' : failed ? 'Reintentar' : 'Guardar entreno'}
     </Button>
   )
   const backButton = (
     <Button
       variant={empty ? 'primary' : 'outline'}
       className={cx(empty && 'min-h-14 text-xl')}
+      disabled={busy}
       onClick={onBack}
     >
       Volver al entreno
@@ -145,10 +156,12 @@ export function GuidedFinish({
 
   return (
     <>
-      <section className="grid content-start gap-4" aria-label="Resumen del entreno">
-        <h2 className="font-display text-2xl font-semibold tracking-tight">Entreno terminado</h2>
+      <section className="grid content-start gap-3" aria-label="Resumen del entreno">
+        <h2 className="font-display text-xl font-semibold tracking-tight">
+          {empty ? 'Sin series marcadas' : 'Entreno terminado'}
+        </h2>
         {/* An odd last figure takes the whole row: no gap is left. */}
-        <dl className="grid grid-cols-2 gap-3 [&>*:last-child:nth-child(odd)]:col-span-2">
+        <dl className="grid grid-cols-2 gap-2 [&>*:last-child:nth-child(odd)]:col-span-2">
           <Figure
             icon={Timer}
             label="Duración"
@@ -173,7 +186,7 @@ export function GuidedFinish({
           <ChevronDown className={cx('size-4 transition-transform', open && 'rotate-180')} />
         </Button>
         {open && (
-          <div className="grid gap-4 pb-2 text-base">
+          <div ref={detailsRef} className="grid scroll-mt-3 gap-4 pb-2 text-base">
             <Scale
               label="Esfuerzo"
               from={1}
@@ -213,18 +226,19 @@ export function GuidedFinish({
       {/* Always in sight, at the bottom, like the workout's own buttons. */}
       <fieldset
         aria-label="Acciones"
-        className="sticky bottom-0 -mx-4 grid gap-3 border-t border-line bg-paper px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
+        className="sticky bottom-0 -mx-4 grid gap-2 border-t border-line bg-paper px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       >
-        {create.isError && (
-          <p role="alert" className="text-base font-medium text-danger">
+        {failed && (
+          <p role="alert" className="text-sm leading-tight font-medium text-danger">
             No se ha guardado. Sigue en este dispositivo.
           </p>
         )}
         {empty ? backButton : saveButton}
-        <div className="grid grid-cols-2 gap-3 text-base">
+        <div className="grid grid-cols-2 gap-2 text-base">
           {empty ? saveButton : backButton}
           <Button
             variant="danger"
+            disabled={busy}
             onClick={() => {
               if (!discarding) return setDiscarding(true)
               onDone()
@@ -248,7 +262,7 @@ function sizeFor(value: string): string {
 /** One number of the summary: an icon, the number in big and a word under it. */
 function Figure({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
   return (
-    <Panel className="grid gap-1 px-3 py-3">
+    <Panel className="grid gap-0.5 px-3 py-2">
       <Icon className="order-1 size-6 text-accent" aria-hidden />
       <dt className="order-3 text-sm text-ink-soft">{label}</dt>
       <dd

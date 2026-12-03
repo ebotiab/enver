@@ -415,3 +415,16 @@ describe('a workout of seconds', () => {
     expect(underAMinute(finish(started, T0 + 60_000))).toBe(false)
   })
 })
+
+describe('a save already sent', () => {
+  it('is remembered on the device, and an older session reads as never sent', () => {
+    const storage = memory()
+    const session = startSession(1, '2026-11-30', T0)
+    saveSession(storage, 1, { ...session, saveTried: true })
+    expect(loadSession(storage, 1, 1, T0)?.saveTried).toBe(true)
+    saveSession(storage, 1, session)
+    expect(loadSession(storage, 1, 1, T0)?.saveTried).toBeUndefined()
+    storage.setItem('enver:entreno:1:1', JSON.stringify({ ...session, saveTried: 'sí' }))
+    expect(loadSession(storage, 1, 1, T0)).toBeNull()
+  })
+})
