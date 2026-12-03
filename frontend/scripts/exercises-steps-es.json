@@ -56,7 +56,7 @@
     "Vuelve al centro y toca el otro talón, sin apoyar los hombros entre toques."
   ],
   "Alternate_Incline_Dumbbell_Curl": [
-    "Siéntate en el banco inclinado con una mancuerna en cada mano y los brazos colgando estirados.",
+    "Siéntate en el banco inclinado con una mancuerna en cada mano, los brazos colgando y las palmas hacia dentro.",
     "Sube una mancuerna hacia el hombro girando la palma hacia arriba, sin mover el codo.",
     "Bájala despacio y sube la otra."
   ],
@@ -92,7 +92,7 @@
   ],
   "Alternating_Kettlebell_Row": [
     "Con dos kettlebells delante de los pies, flexiona un poco las rodillas, inclina el tronco y cógelas.",
-    "Tira de una hacia el abdomen juntando la escápula, sin levantar la otra del suelo.",
+    "Tira de una hacia el abdomen acercando la escápula a la columna, sin levantar la otra del suelo.",
     "Bájala despacio y tira de la otra, con la espalda recta."
   ],
   "Alternating_Renegade_Row": [
@@ -364,7 +364,7 @@
   "Bench_Press_-_Powerlifting": [
     "Túmbate en el banco con los ojos bajo la barra, los pies recogidos y la espalda arqueada.",
     "Junta las escápulas y saca la barra del rack con los brazos estirados, sin perder esa postura.",
-    "Baja la barra a la parte baja del pecho, con los codos pegados, y empuja hasta estirar los brazos."
+    "Baja la barra a la parte baja del pecho, con los codos a unos 45° del tronco, y empuja hasta arriba."
   ],
   "Bench_Press_-_With_Bands": [
     "Túmbate en el banco con la banda elástica pasada por debajo y un agarre en cada mano junto al pecho.",
@@ -417,7 +417,7 @@
     "Baja despacio hasta estirar el brazo, con la espalda recta, y cambia de brazo."
   ],
   "Bent_Over_Two-Arm_Long_Bar_Row": [
-    "Con un extremo de la barra fijo, inclina el tronco desde la cadera junto al extremo cargado.",
+    "Ponte con la barra entre los pies, de cara al extremo cargado, e inclina el tronco desde la cadera.",
     "Coge la barra con las dos manos junto a los discos y tira hacia el pecho, con los codos pegados.",
     "Baja despacio hasta estirar los brazos, con la espalda recta."
   ],
@@ -428,7 +428,7 @@
   ],
   "Bent_Over_Two-Dumbbell_Row_With_Palms_In": [
     "Con una mancuerna en cada mano y agarre neutro, flexiona un poco las rodillas e inclina el tronco.",
-    "Tira de las mancuernas hacia los costados, con las palmas enfrentadas, y junta las escápulas.",
+    "Tira de las mancuernas hacia los costados y junta las escápulas.",
     "Baja despacio hasta estirar los brazos, con la espalda recta."
   ],
   "Bent_Press": [
@@ -584,7 +584,7 @@
   ],
   "Cable_Incline_Triceps_Extension": [
     "Túmbate en el banco inclinado de espaldas a la polea alta y coge la barra con agarre prono estrecho.",
-    "Con la barra detrás de la cabeza, estira los codos y llévala hacia arriba y adelante sin mover los brazos.",
+    "Con la barra tras la cabeza, estira los codos y llévala hacia arriba y hacia delante sin mover los brazos.",
     "Vuelve despacio flexionando los codos hasta tener la barra junto a la frente."
   ],
   "Cable_Internal_Rotation": [
@@ -619,7 +619,7 @@
   ],
   "Cable_Rear_Delt_Fly": [
     "Ponte de pie entre las dos poleas altas y coge cada agarre con la mano contraria, con los cables cruzados.",
-    "Abre los brazos casi estirados hacia atrás y afuera hasta tenerlos en cruz.",
+    "Abre los brazos, casi estirados, hacia atrás y hacia fuera hasta tenerlos en cruz.",
     "Aguanta un instante y vuelve despacio a cruzarlos delante."
   ],
   "Cable_Reverse_Crunch": [
@@ -648,8 +648,8 @@
     "Vuelve despacio a erguir el tronco."
   ],
   "Cable_Seated_Lateral_Raise": [
-    "Siéntate en el borde del banco entre dos poleas bajas e inclina el tronco sobre los muslos.",
-    "Coge los agarres cruzados bajo las rodillas y abre los brazos a los lados hasta la altura de los hombros.",
+    "Siéntate en el borde del banco entre dos poleas bajas, inclina el tronco y coge los agarres cruzados.",
+    "Abre los brazos a los lados hasta la altura de los hombros, con los codos un poco flexionados.",
     "Baja despacio hasta volver a cruzar las manos bajo las rodillas."
   ],
   "Cable_Shoulder_Press": [
@@ -739,7 +739,7 @@
     "Aguanta un instante y baja despacio sin mover los brazos."
   ],
   "Chain_Press": [
-    "Túmbate en el banco plano con los agarres con cadenas junto al pecho y las palmas hacia los pies.",
+    "Túmbate en el banco plano con un agarre de cadena en cada mano junto al pecho y las palmas hacia los pies.",
     "Empuja hacia arriba hasta estirar los brazos, levantando las cadenas del suelo.",
     "Baja despacio hasta que los codos formen 90°."
   ],
@@ -837,7 +837,7 @@
     "Baja los hombros con control, sin perder la espalda recta."
   ],
   "Clean_and_Jerk": [
-    "Agáchate ante la barra con agarre prono por fuera de las piernas, la espalda recta y los hombros delante.",
+    "Agáchate ante la barra con agarre prono por fuera de las piernas, la espalda recta y los hombros por delante.",
     "Sube la barra con fuerza, métete debajo y recíbela sobre los hombros en sentadilla.",
     "Ponte de pie, flexiona un poco las rodillas y empuja la barra arriba abriendo las piernas en zancada.",
     "Junta los pies con los brazos estirados y baja la barra con control."
@@ -845,7 +845,7 @@
   "Clean_and_Press": [
     "Agáchate ante la barra con agarre prono algo más ancho que los hombros y la espalda recta.",
     "Sube la barra estirando las piernas y la cadera y, al pasar las rodillas, tira de ella hasta los hombros.",
-    "Recíbela sobre los hombros con los codos adelante y empújala por encima de la cabeza hasta estirar los brazos.",
+    "Recíbela en los hombros con los codos hacia delante y empújala sobre la cabeza hasta estirar los brazos.",
     "Bájala con control a los hombros y luego al suelo."
   ],
   "Clean_from_Blocks": [
@@ -973,13 +973,13 @@
   "Deadlift_with_Bands": [
     "Pasa las bandas elásticas por la barra y písalas, con los pies a la anchura de la cadera bajo la barra.",
     "Agáchate y coge la barra con agarre prono a la anchura de los hombros, con la espalda recta y el pecho alto.",
-    "Sube empujando con los talones y, al pasar las rodillas, lleva la cadera adelante hasta quedar de pie.",
+    "Sube empujando con los talones y, al pasar las rodillas, lleva la cadera hacia delante hasta quedar de pie.",
     "Baja la barra con control al suelo."
   ],
   "Deadlift_with_Chains": [
     "Ponte de pie con la barra sobre la mitad de los pies y las cadenas colgando de sus extremos.",
     "Agáchate y coge la barra con agarre prono a la anchura de los hombros, con la espalda recta y el pecho alto.",
-    "Sube empujando con los talones y, al pasar las rodillas, lleva la cadera adelante hasta quedar de pie.",
+    "Sube empujando con los talones y, al pasar las rodillas, lleva la cadera hacia delante hasta quedar de pie.",
     "Baja la barra con control al suelo."
   ],
   "Decline_Barbell_Bench_Press": [
@@ -990,7 +990,7 @@
   "Decline_Close-Grip_Bench_To_Skull_Crusher": [
     "Sujeta los pies en el banco declinado, túmbate y sostén la barra con agarre estrecho y los brazos estirados.",
     "Baja la barra a la parte baja del pecho, con los codos pegados al cuerpo, y vuelve a estirar los brazos.",
-    "Ahora flexiona solo los codos y baja la barra hacia la frente sin mover los brazos.",
+    "Ahora flexiona solo los codos y baja la barra hacia la frente, sin mover la parte de arriba de los brazos.",
     "Estira los codos para volver arriba y alterna los dos movimientos."
   ],
   "Decline_Crunch": [
@@ -1041,7 +1041,7 @@
   "Deficit_Deadlift": [
     "Ponte de pie sobre unos discos, con la barra sobre la mitad de los pies y los pies a la anchura de la cadera.",
     "Agáchate y coge la barra con agarre prono a la anchura de los hombros, con la espalda recta y el pecho alto.",
-    "Sube empujando con los talones y, al pasar las rodillas, lleva la cadera adelante hasta quedar de pie.",
+    "Sube empujando con los talones y, al pasar las rodillas, lleva la cadera hacia delante hasta quedar de pie.",
     "Baja la barra con control al suelo."
   ],
   "Depth_Jump_Leap": [
@@ -1071,17 +1071,17 @@
   ],
   "Double_Kettlebell_Alternating_Hang_Clean": [
     "Ponte de pie con las piernas abiertas y una kettlebell en cada mano, colgando entre las piernas.",
-    "Lleva la cadera atrás y súbela con fuerza para subir una kettlebell al hombro.",
+    "Lleva la cadera atrás y extiéndela con fuerza para subir una kettlebell al hombro.",
     "Bájala mientras subes la otra al hombro en un solo movimiento, y sigue alternando."
   ],
   "Double_Kettlebell_Jerk": [
-    "Ponte de pie con una kettlebell en cada mano apoyada en los hombros.",
+    "Ponte de pie con una kettlebell en cada mano, apoyadas en los hombros.",
     "Flexiona un poco las rodillas con el tronco recto y estíralas de golpe, como un pequeño salto.",
     "Aprovecha el impulso para estirar los brazos y vuelve a flexionar las rodillas para recibirlas arriba.",
     "Ponte de pie con los brazos estirados y baja las kettlebells a los hombros."
   ],
   "Double_Kettlebell_Push_Press": [
-    "Ponte de pie con una kettlebell en cada mano apoyada en los hombros.",
+    "Ponte de pie con una kettlebell en cada mano, apoyadas en los hombros.",
     "Flexiona un poco las rodillas y estíralas de golpe.",
     "Aprovecha el impulso de las piernas para estirar los brazos arriba y baja las kettlebells a los hombros."
   ],
@@ -1165,7 +1165,7 @@
   ],
   "Dumbbell_Lunges": [
     "Ponte de pie con una mancuerna en cada mano a los lados del cuerpo.",
-    "Da un paso largo adelante y baja hasta que la rodilla de atrás casi toque el suelo.",
+    "Da un paso largo hacia delante y baja hasta que la rodilla de atrás casi toque el suelo.",
     "Empuja con el talón de delante para volver al inicio, con el tronco recto, y cambia de pierna."
   ],
   "Dumbbell_Lying_One-Arm_Rear_Lateral_Raise": [
@@ -1225,7 +1225,7 @@
   ],
   "Dumbbell_Seated_Box_Jump": [
     "Siéntate en el banco con el cajón delante y una mancuerna sujeta contra el pecho con las dos manos.",
-    "Apoya bien los pies, inclínate adelante y salta hacia el cajón estirando cadera y rodillas.",
+    "Apoya bien los pies, inclínate hacia delante y salta hacia el cajón estirando cadera y rodillas.",
     "Cae sobre el cajón con los dos pies flexionando las rodillas, baja y vuelve a sentarte."
   ],
   "Dumbbell_Seated_One-Leg_Calf_Raise": [
@@ -1245,7 +1245,7 @@
   ],
   "Dumbbell_Side_Bend": [
     "Ponte de pie con los pies a la anchura de los hombros, la mancuerna en una mano y la otra en la cintura.",
-    "Inclina el tronco hacia el lado de la mancuerna, sin girarlo ni echarlo adelante.",
+    "Inclina el tronco hacia el lado de la mancuerna, sin girarlo ni echarlo hacia delante.",
     "Sube e inclínate hacia el lado contrario, y cambia de mano al terminar."
   ],
   "Dumbbell_Squat": [
@@ -1335,7 +1335,7 @@
     "Baja despacio al inicio y cambia de lado al terminar."
   ],
   "External_Rotation": [
-    "De lado en el banco, pega el codo de arriba al costado, a 90°, con la mancuerna delante del abdomen.",
+    "Túmbate de lado en el banco con el codo de arriba pegado al costado, a 90°, y la mancuerna ante el abdomen.",
     "Gira el antebrazo hacia arriba sin separar el codo del cuerpo.",
     "Baja despacio y cambia de brazo al terminar."
   ],
@@ -1393,7 +1393,7 @@
   ],
   "Floor_Glute-Ham_Raise": [
     "Arrodíllate con los brazos cruzados sobre el pecho y otra persona que te sujete los tobillos contra el suelo.",
-    "Baja el tronco adelante estirando las rodillas, con la cadera y la espalda rectas.",
+    "Baja el tronco hacia delante estirando las rodillas, con la cadera y la espalda rectas.",
     "Apoya las manos al llegar al suelo y empújate lo justo para subir tirando con los isquiotibiales."
   ],
   "Floor_Press": [
@@ -1418,7 +1418,7 @@
   ],
   "Forward_Drag_with_Press": [
     "De espaldas al trineo, coge el extremo de una cinta en cada mano, a la altura del pecho.",
-    "Inclínate adelante y da un paso largo empujando con las piernas para arrastrar el trineo.",
+    "Inclínate hacia delante y da un paso largo empujando con las piernas para arrastrar el trineo.",
     "Al terminar cada paso, estira los brazos al frente y vuelve a llevar las manos al pecho."
   ],
   "Frankenstein_Squat": [
@@ -1550,7 +1550,7 @@
   ],
   "Groin_and_Back_Stretch": [
     "Siéntate en el suelo con las rodillas flexionadas, los pies juntos y las manos entrelazadas tras la cabeza.",
-    "Inclínate adelante y abajo, llevando los codos por dentro de los muslos.",
+    "Inclínate hacia delante y abajo, llevando los codos por dentro de los muslos.",
     "Aguanta un instante y vuelve arriba con la cabeza alta y la espalda recta."
   ],
   "Groiners": [
@@ -1592,13 +1592,13 @@
   "Hang_Clean": [
     "Coge la barra con agarre prono a la anchura de los hombros e inclínate hasta dejarla a mitad del muslo.",
     "Estira de golpe cadera, rodillas y tobillos y encoge los hombros para subir la barra.",
-    "Mete los codos por debajo y recibe la barra sobre los hombros, flexionando las rodillas.",
+    "Pasa los codos por debajo de la barra hacia delante y recíbela sobre los hombros, flexionando las rodillas.",
     "Ponte de pie empujando con los talones, con el tronco recto y los codos altos."
   ],
   "Hang_Clean_-_Below_the_Knees": [
     "Coge la barra con agarre prono a la anchura de los hombros e inclínate hasta dejarla bajo las rodillas.",
     "Estira de golpe cadera, rodillas y tobillos, encoge los hombros y tira con los codos altos y abiertos.",
-    "Mete los codos por debajo y recibe la barra sobre los hombros, flexionando las rodillas.",
+    "Pasa los codos por debajo de la barra hacia delante y recíbela sobre los hombros, flexionando las rodillas.",
     "Ponte de pie empujando con los talones, con el tronco recto y los codos altos."
   ],
   "Hang_Snatch": [
@@ -1875,7 +1875,7 @@
     "Ponte de pie con la barra apoyada en los hombros, el tronco recto y los pies un poco separados en zancada.",
     "Flexiona un poco las rodillas y empuja con fuerza con las piernas para lanzar la barra arriba.",
     "Avanza el pie delantero a una zancada completa mientras recibes la barra con los brazos estirados.",
-    "Ponte de pie con la barra sobre la cabeza."
+    "Junta los pies con la barra sobre la cabeza."
   ],
   "Jerk_Dip_Squat": [
     "Ponte de pie con la barra apoyada en los hombros, rozando el cuello, y los pies bajo la cadera.",
@@ -1975,8 +1975,8 @@
   ],
   "Kipping_Muscle_Up": [
     "Cuélgate de las anillas con agarre falso, con la base de las palmas sobre ellas.",
-    "Balancea las piernas atrás y luego adelante y arriba, echando el pecho atrás mientras tiras.",
-    "Arriba, lleva las anillas a las axilas, echando los hombros adelante y los codos atrás.",
+    "Balancea las piernas atrás y luego hacia delante y arriba, echando el pecho atrás mientras tiras.",
+    "Arriba, lleva las anillas a las axilas, echando los hombros hacia delante y los codos atrás.",
     "Empuja hasta estirar los brazos sobre las anillas y baja con control."
   ],
   "Knee_Across_The_Body": [
@@ -2002,8 +2002,8 @@
   ],
   "Kneeling_Arm_Drill": [
     "Arrodíllate con un pie delante y la otra rodilla en el suelo, apretando el talón delantero.",
-    "Balancea los brazos adelante y atrás desde los hombros, con los codos flexionados, como al correr.",
-    "Acelera de trote a sprint, llevando la mano rápido adelante al pasar la cadera, y cambia de pierna."
+    "Balancea los brazos hacia delante y hacia atrás desde los hombros, con los codos flexionados, como al correr.",
+    "Acelera de trote a sprint, llevando la mano rápido hacia delante al pasar la cadera, y cambia de pierna."
   ],
   "Kneeling_Cable_Crunch_With_Alternating_Oblique_Twists": [
     "Arrodíllate frente a la polea alta y sujeta la cuerda con las manos junto a las orejas.",
@@ -2028,7 +2028,7 @@
   ],
   "Kneeling_Hip_Flexor": [
     "Arrodíllate con un pie delante, la rodilla a 90°, y la otra pierna atrás con el empeine en el suelo.",
-    "Lleva el peso adelante hasta notar el estiramiento en la cadera de la pierna de atrás.",
+    "Lleva el peso hacia delante hasta notar el estiramiento en la cadera de la pierna de atrás.",
     "Mantén unos segundos y cambia de lado."
   ],
   "Kneeling_Jump_Squat": [
@@ -2070,7 +2070,7 @@
     "Baja saltando al otro lado y sigue de un lado a otro."
   ],
   "Lateral_Cone_Hops": [
-    "Ponte de pie junto al primer cono de una fila, de lado a ella.",
+    "Ponte de pie de lado junto al primer cono de una fila.",
     "Flexiona un poco las rodillas y salta de lado por encima del cono.",
     "Amortigua la caída y enlaza enseguida con el salto al siguiente cono."
   ],
@@ -2080,7 +2080,7 @@
     "Aguanta un instante y baja despacio, sin mover el tronco."
   ],
   "Latissimus_Dorsi-SMR": [
-    "Túmbate de lado con el rodillo bajo la espalda, justo detrás de la axila, y los pies en el suelo.",
+    "Túmbate de lado con el rodillo bajo el costado, justo debajo de la axila, y los pies en el suelo.",
     "Lleva el brazo de ese lado por encima de la cabeza, sin apoyar el tronco en el suelo.",
     "Rueda despacio de la axila a la mitad del costado.",
     "Detente unos segundos en los puntos que duelan y cambia de lado."
@@ -2186,7 +2186,7 @@
   ],
   "Looking_At_Ceiling": [
     "Arrodíllate y sujeta los talones con las manos.",
-    "Empuja la cadera adelante y echa la cabeza atrás, mirando al techo, hasta notar el estiramiento.",
+    "Empuja la cadera hacia delante y echa la cabeza atrás, mirando al techo, hasta notar el estiramiento.",
     "Mantén unos segundos y vuelve despacio."
   ],
   "Low_Cable_Crossover": [
@@ -2217,7 +2217,7 @@
   ],
   "Lunge_Pass_Through": [
     "De pie con el tronco recto, sujeta la kettlebell con una mano.",
-    "Da un paso adelante y baja en zancada hasta que la rodilla de atrás casi toque el suelo.",
+    "Da un paso hacia delante y baja en zancada hasta que la rodilla de atrás casi toque el suelo.",
     "Pasa la kettlebell por debajo de la pierna delantera a la otra mano.",
     "Vuelve empujando con el talón delantero y alterna de pierna."
   ],
@@ -2473,7 +2473,7 @@
   "On_Your_Side_Quad_Stretch": [
     "Túmbate de lado con la rodilla de abajo flexionada a 90° delante del cuerpo.",
     "Flexiona la rodilla de arriba y coge el pie con la mano de ese lado.",
-    "Lleva la cadera adelante y el pie atrás contra la mano hasta notar el estiramiento delante del muslo.",
+    "Lleva la cadera hacia delante y el pie atrás contra la mano hasta notar el estiramiento delante del muslo.",
     "Mantén unos segundos y cambia de lado."
   ],
   "One-Arm_Dumbbell_Row": [
@@ -2536,7 +2536,7 @@
   ],
   "One-Arm_Kettlebell_Row": [
     "Con la kettlebell delante de los pies, flexiona un poco las rodillas e inclina el tronco desde la cadera.",
-    "Cógela con una mano, la otra en el muslo, y tira hacia el abdomen juntando la escápula, con la espalda recta.",
+    "Cógela con una mano, la otra en el muslo, y tira hacia el abdomen acercando la escápula a la columna.",
     "Bájala despacio hasta estirar el brazo y, al terminar, cambia de brazo."
   ],
   "One-Arm_Kettlebell_Snatch": [
@@ -2566,7 +2566,7 @@
   "One-Arm_Long_Bar_Row": [
     "Ponte junto al extremo cargado de la barra, fijada en un landmine, y cógela con una mano junto al disco.",
     "Flexiona las rodillas y echa la cadera atrás, con el pecho alto y el brazo estirado.",
-    "Tira hacia el costado juntando la escápula, baja despacio y, al terminar, cambia de brazo."
+    "Tira hacia el costado acercando la escápula a la columna, baja despacio y, al terminar, cambia de brazo."
   ],
   "One-Arm_Medicine_Ball_Slam": [
     "Ponte de pie con un pie adelantado y el balón medicinal en la mano del lado de la pierna de atrás.",
@@ -2651,9 +2651,9 @@
     "Mantén unos segundos y cambia de lado."
   ],
   "One_Knee_To_Chest": [
-    "Túmbate boca arriba, estira una pierna y lleva la otra rodilla al pecho.",
-    "Sujétala por detrás de la rodilla y tira suave hacia la nariz hasta notar el estiramiento en el glúteo.",
-    "Mantén unos segundos y cambia de pierna."
+    "Túmbate boca arriba con las rodillas flexionadas y los pies apoyados en el suelo.",
+    "Estira una pierna y lleva la otra rodilla al pecho, sujetándola con las dos manos.",
+    "Tira con suavidad hasta notar el estiramiento en el glúteo, mantén unos segundos y cambia de pierna."
   ],
   "One_Leg_Barbell_Squat": [
     "De espaldas a un banco, con la barra apoyada en los hombros, apoya el empeine de un pie en el banco.",
@@ -2951,12 +2951,12 @@
   ],
   "Quick_Leap": [
     "Ponte de pie frente a un cajón bajo, a unos 30 cm de su borde.",
-    "Salta al cajón con los dos pies y cae con las rodillas flexionadas y los pies planos.",
+    "Salta al cajón con los dos pies y cae con las rodillas flexionadas, apoyando toda la planta.",
     "Nada más caer, salta hacia arriba estirando todo el cuerpo y llevando los brazos arriba.",
     "Cae al suelo flexionando las rodillas para amortiguar."
   ],
   "Rack_Delivery": [
-    "Sujeta la barra a la altura del pecho con los brazos en cruz, codos a la altura de los hombros.",
+    "Sujeta la barra a la altura del pecho con los codos abiertos a los lados, a la altura de los hombros.",
     "Gira los codos por debajo y alrededor de la barra hasta llevarlos delante.",
     "Deja la barra apoyada sobre los hombros, aflojando el agarre y con la barra pegada al cuerpo."
   ],
@@ -3050,7 +3050,7 @@
   ],
   "Reverse_Grip_Bent-Over_Rows": [
     "Coge la barra con agarre supino, a la anchura de los hombros, y flexiona un poco las rodillas.",
-    "Inclina el tronco desde la cadera casi hasta quedar paralelo al suelo, con la espalda recta.",
+    "Inclina el tronco desde la cadera unos 45°, con la espalda recta y la barra colgando de los brazos estirados.",
     "Tira de la barra hacia el abdomen con los codos pegados al cuerpo y baja despacio."
   ],
   "Reverse_Grip_Triceps_Pushdown": [
@@ -3153,7 +3153,7 @@
   "Rowing_Stationary": [
     "Siéntate en el remo con los pies sujetos y coge el agarre con los brazos estirados y las rodillas flexionadas.",
     "Empuja con las piernas y, al estirarlas, tira del agarre hasta la parte alta del abdomen.",
-    "Estira los brazos, flexiona las rodillas y desliza el cuerpo adelante para volver al inicio."
+    "Estira los brazos, flexiona las rodillas y desliza el cuerpo hacia delante para volver al inicio."
   ],
   "Runners_Stretch": [
     "Ponte de pie y lleva una pierna un paso atrás.",
@@ -3192,8 +3192,8 @@
     "En el aire, cambia las piernas de posición y cae en zancada con la otra pierna delante."
   ],
   "Seated_Band_Hamstring_Curl": [
-    "Siéntate en un banco con una banda elástica anclada abajo delante y pasada por detrás de los tobillos.",
-    "Empieza con las piernas estiradas y flexiona las rodillas llevando los pies bajo el banco.",
+    "Siéntate en un banco con las piernas estiradas y una banda elástica anclada delante, tras los tobillos.",
+    "Flexiona las rodillas hasta llevar los pies bajo el banco.",
     "Aguanta un instante y vuelve despacio a estirar las piernas."
   ],
   "Seated_Barbell_Military_Press": [
@@ -3202,7 +3202,7 @@
     "Baja despacio hasta la altura de la barbilla, con la espalda recta contra el respaldo."
   ],
   "Seated_Barbell_Twist": [
-    "Siéntate en el extremo del banco con la barra apoyada detrás del cuello y agarre prono abierto.",
+    "Siéntate en el extremo del banco con la barra en la parte alta de la espalda y agarre prono abierto.",
     "Con los pies y la cadera quietos, gira el tronco hacia un lado.",
     "Vuelve despacio al centro y gira hacia el otro lado, sin forzar el giro."
   ],
@@ -3230,7 +3230,7 @@
   "Seated_Cable_Rows": [
     "Siéntate en la máquina con los pies en el apoyo, las rodillas un poco flexionadas y el agarre en las manos.",
     "Con la espalda recta, tira del agarre hasta el abdomen, juntando las escápulas.",
-    "Vuelve despacio hasta estirar los brazos, sin echar el tronco adelante."
+    "Vuelve despacio hasta estirar los brazos, sin echar el tronco hacia delante."
   ],
   "Seated_Cable_Shoulder_Press": [
     "Siéntate en la máquina con un agarre de polea en cada mano junto a los hombros, codos a 90°.",
@@ -3264,12 +3264,12 @@
   ],
   "Seated_Dumbbell_Palms-Down_Wrist_Curl": [
     "Siéntate en el borde del banco con una mancuerna en cada mano, palmas abajo, y los antebrazos en los muslos.",
-    "Deja las muñecas fuera de las rodillas y sube el dorso de las manos todo lo que puedas.",
+    "Con las muñecas más allá de las rodillas, sube el dorso de las manos todo lo que puedas.",
     "Baja despacio, moviendo solo las muñecas."
   ],
   "Seated_Dumbbell_Palms-Up_Wrist_Curl": [
     "Siéntate en el borde del banco con una mancuerna en cada mano, palmas arriba, y los antebrazos en los muslos.",
-    "Deja las muñecas fuera de las rodillas y sube las mancuernas flexionando las muñecas.",
+    "Con las muñecas más allá de las rodillas, sube las mancuernas flexionando las muñecas.",
     "Baja despacio, moviendo solo las muñecas."
   ],
   "Seated_Dumbbell_Press": [
@@ -3289,25 +3289,25 @@
   ],
   "Seated_Front_Deltoid": [
     "Siéntate en el suelo con las rodillas flexionadas y estira los brazos atrás hacia otra persona, palmas abajo.",
-    "La otra persona te sujeta las muñecas; intenta llevar los brazos adelante mientras te lo impide.",
+    "La otra persona te sujeta las muñecas; intenta llevar los brazos hacia delante mientras te lo impide.",
     "Relaja los brazos y deja que los lleve atrás despacio hasta notar el estiramiento delante del hombro.",
     "Mantén unos segundos y avísale cuando sea suficiente."
   ],
   "Seated_Glute": [
     "Siéntate en el suelo, cruza un tobillo sobre la otra rodilla flexionada y apoya las manos detrás.",
-    "Otra persona, detrás, te sujeta los hombros; empuja el tronco hacia atrás mientras te lo impide.",
-    "Relájate y deja que te empuje adelante despacio hasta notar el estiramiento en el glúteo.",
+    "Con otra persona detrás sujetándote los hombros, empuja hacia atrás contra sus manos unos segundos.",
+    "Relájate y deja que te empuje despacio hacia delante hasta notar el estiramiento en el glúteo.",
     "Mantén unos segundos y cambia de pierna."
   ],
   "Seated_Good_Mornings": [
     "Siéntate en un cajón dentro del rack con la barra apoyada en los hombros y los pies bien apoyados.",
-    "Con la espalda recta, inclina el tronco adelante desde la cadera hasta casi quedar paralelo al suelo.",
+    "Con la espalda recta, inclina el tronco hacia delante desde la cadera hasta casi quedar paralelo al suelo.",
     "Sube despacio hasta erguir el tronco, sin redondear la espalda."
   ],
   "Seated_Hamstring": [
     "Siéntate en el suelo con las piernas estiradas y otra persona detrás con las manos en los hombros.",
-    "Inclínate adelante y empuja el tronco hacia atrás mientras te lo impide.",
-    "Relájate y deja que te empuje adelante despacio hasta notar el estiramiento detrás de los muslos.",
+    "Inclínate hacia delante y empuja hacia atrás contra sus manos unos segundos.",
+    "Relájate y deja que te empuje despacio hacia delante hasta notar el estiramiento detrás de los muslos.",
     "Mantén unos segundos y avísale cuando sea suficiente."
   ],
   "Seated_Hamstring_and_Calf_Stretch": [
@@ -3332,13 +3332,13 @@
   ],
   "Seated_One-Arm_Dumbbell_Palms-Down_Wrist_Curl": [
     "Siéntate en el banco e inclínate con el antebrazo sobre el muslo y una mancuerna en la mano, palma abajo.",
-    "Deja la muñeca fuera de la rodilla, baja la mancuerna y súbela todo lo que puedas.",
-    "Mueve solo la muñeca y cambia de brazo al terminar."
+    "Con la muñeca más allá de la rodilla, sube la mancuerna extendiendo la muñeca todo lo que puedas.",
+    "Bájala despacio, moviendo solo la muñeca, y cambia de brazo al terminar."
   ],
   "Seated_One-Arm_Dumbbell_Palms-Up_Wrist_Curl": [
     "Siéntate en el banco e inclínate con el antebrazo sobre el muslo y una mancuerna en la mano, palma arriba.",
-    "Deja la muñeca fuera de la rodilla, baja la mancuerna y súbela flexionando la muñeca.",
-    "Mueve solo la muñeca y cambia de brazo al terminar."
+    "Con la muñeca más allá de la rodilla, sube la mancuerna flexionando la muñeca todo lo que puedas.",
+    "Bájala despacio, moviendo solo la muñeca, y cambia de brazo al terminar."
   ],
   "Seated_One-arm_Cable_Pulley_Rows": [
     "Siéntate en la máquina con los pies en el apoyo y coge el agarre con una mano, con el brazo estirado.",
@@ -3353,13 +3353,13 @@
   ],
   "Seated_Palm-Up_Barbell_Wrist_Curl": [
     "Siéntate con la barra en agarre supino, a la anchura de los hombros, y los antebrazos sobre los muslos.",
-    "Deja las muñecas fuera de las rodillas, baja la barra y súbela flexionando las muñecas.",
-    "Baja despacio, moviendo solo las muñecas."
+    "Con las muñecas más allá de las rodillas, sube la barra flexionando solo las muñecas.",
+    "Bájala despacio hasta extender las muñecas del todo, sin mover los antebrazos."
   ],
   "Seated_Palms-Down_Barbell_Wrist_Curl": [
     "Siéntate con la barra en agarre prono, a la anchura de los hombros, y los antebrazos sobre los muslos.",
-    "Deja las muñecas fuera de las rodillas, baja la barra y sube el dorso de las manos todo lo que puedas.",
-    "Baja despacio, moviendo solo las muñecas."
+    "Con las muñecas más allá de las rodillas, sube el dorso de las manos todo lo que puedas.",
+    "Bájala despacio, moviendo solo las muñecas."
   ],
   "Seated_Side_Lateral_Raise": [
     "Siéntate en el extremo del banco con una mancuerna en cada mano, brazos estirados a los lados.",
@@ -3373,8 +3373,8 @@
   ],
   "Seated_Two-Arm_Palms-Up_Low-Pulley_Wrist_Curl": [
     "Siéntate frente a la polea baja con los antebrazos sobre los muslos y la barra en agarre supino.",
-    "Deja las muñecas fuera de las rodillas, baja la barra y súbela flexionando las muñecas.",
-    "Baja despacio, moviendo solo las muñecas, sin que las placas lleguen a apoyarse."
+    "Con las muñecas más allá de las rodillas, sube la barra flexionando solo las muñecas.",
+    "Bájala despacio hasta extender las muñecas del todo, sin que las placas lleguen a apoyarse."
   ],
   "See-Saw_Press_Alternating_Side_Press": [
     "Ponte de pie con una mancuerna en cada mano a la altura de los hombros, palmas hacia ti.",
@@ -3478,7 +3478,7 @@
   ],
   "Single-Arm_Linear_Jammer": [
     "Sujeta el extremo de la barra del landmine junto al hombro con una mano y separa bien las piernas.",
-    "Empuja la barra arriba y adelante hasta estirar el brazo, extendiendo con fuerza la cadera y las rodillas.",
+    "Empuja la barra hacia arriba y hacia delante hasta estirar el brazo, extendiendo cadera y rodillas.",
     "Baja con control al hombro y cambia de brazo."
   ],
   "Single-Arm_Push-Up": [
@@ -3487,7 +3487,7 @@
     "Empuja hasta estirar el brazo con el cuerpo recto y cambia de brazo."
   ],
   "Single-Cone_Sprint_Drill": [
-    "Ponte de pie junto al cono con un brazo adelante y otro atrás.",
+    "Ponte de pie junto al cono con un brazo delante y otro detrás.",
     "Corre alrededor del cono con pasos muy cortos y rápidos, subiendo las rodillas.",
     "Mueve los brazos con fuerza al ritmo de los pies."
   ],
@@ -3670,7 +3670,7 @@
   "Smith_Machine_Stiff-Legged_Deadlift": [
     "Ponte de pie con la barra del multipower en las manos, con agarre prono a la anchura de los hombros.",
     "Con las piernas casi estiradas, inclina el tronco desde la cadera y baja la barra hasta las espinillas.",
-    "Sube llevando la cadera adelante, con la espalda recta todo el recorrido."
+    "Sube llevando la cadera hacia delante, con la espalda recta todo el recorrido."
   ],
   "Smith_Machine_Upright_Row": [
     "Ponte de pie frente a la barra del multipower y cógela con agarre prono a la anchura de los hombros.",
@@ -3697,7 +3697,7 @@
   "Snatch_Deadlift": [
     "Agáchate ante la barra con los pies bajo la cadera y cógela con agarre prono muy abierto.",
     "Empuja con los talones y sube la barra sin cambiar el ángulo de la espalda hasta pasar las rodillas.",
-    "Lleva entonces la cadera adelante hasta ponerte de pie, con los brazos estirados.",
+    "Lleva entonces la cadera hacia delante hasta ponerte de pie, con los brazos estirados.",
     "Baja la barra despacio al suelo por el mismo camino."
   ],
   "Snatch_Pull": [
@@ -3751,13 +3751,13 @@
   "Spinal_Stretch": [
     "Siéntate en una silla con la espalda recta, los pies en el suelo y las manos entrelazadas tras la cabeza.",
     "Gira el tronco hacia un lado todo lo que puedas, sin mover la cadera.",
-    "Inclínate adelante girando y baja un codo hacia el suelo por dentro de la rodilla.",
+    "Inclínate hacia delante girando y baja un codo hacia el suelo por dentro de la rodilla.",
     "Vuelve arriba despacio y cambia de lado."
   ],
   "Split_Clean": [
     "Agáchate ante la barra con la espalda recta y cógela con agarre prono justo por fuera de las piernas.",
     "Empuja con los talones y, al pasar las rodillas, extiende con fuerza la cadera, las rodillas y los tobillos.",
-    "Encoge los hombros, tira con los codos altos y métete debajo con un pie adelante y otro atrás.",
+    "Encoge los hombros, tira con los codos altos y métete debajo con un pie delante y otro detrás.",
     "Recibe la barra sobre los hombros y ponte de pie juntando los pies."
   ],
   "Split_Jerk": [
@@ -3783,7 +3783,7 @@
     "Sube empujando con el talón de delante, con la rodilla en la línea del pie, y cambia de pierna al terminar."
   ],
   "Split_Squats": [
-    "Ponte de pie y salta a una zancada, con un pie adelante, otro atrás y las rodillas flexionadas.",
+    "Ponte de pie y salta a una zancada, con un pie delante, otro detrás y las rodillas flexionadas.",
     "Nada más bajar, salta de nuevo y cambia las piernas en el aire.",
     "Sigue alternando las piernas sin pausa, ayudándote con los brazos."
   ],
@@ -3880,7 +3880,7 @@
     "Baja despacio hasta notar el estiramiento en los gemelos."
   ],
   "Standing_Concentration_Curl": [
-    "Coge una mancuerna con una mano e inclina el tronco adelante, con el brazo colgando vertical.",
+    "Coge una mancuerna con una mano e inclina el tronco hacia delante, con el brazo colgando vertical.",
     "Sube la mancuerna flexionando el codo, sin mover el brazo, y aprieta el bíceps arriba.",
     "Bájala despacio hasta estirar el brazo y, al terminar, cambia de brazo."
   ],
@@ -3931,7 +3931,7 @@
   ],
   "Standing_Hamstring_and_Calf_Stretch": [
     "Pasa una banda elástica por la planta de un pie y adelanta ese pie con la pierna estirada.",
-    "Flexiona la pierna de atrás, levanta la punta del pie de delante e inclina el tronco adelante.",
+    "Flexiona la pierna de atrás, levanta la punta del pie de delante e inclina el tronco hacia delante.",
     "Tira de la banda hasta notar el estiramiento detrás de la pierna, mantén unos segundos y cambia de pierna."
   ],
   "Standing_Hip_Circles": [
@@ -3941,7 +3941,7 @@
   ],
   "Standing_Hip_Flexors": [
     "Ponte de pie con un pie adelantado y el otro atrás.",
-    "Flexiona las dos rodillas, levanta el talón de atrás y empuja la cadera adelante.",
+    "Flexiona las dos rodillas, levanta el talón de atrás y empuja la cadera hacia delante.",
     "Mantén unos segundos notando el estiramiento delante de la cadera y cambia de lado."
   ],
   "Standing_Inner-Biceps_Curl": [
@@ -4007,7 +4007,7 @@
   "Standing_Palm-In_One-Arm_Dumbbell_Press": [
     "Ponte de pie con una mancuerna junto al hombro, agarre neutro, y sujeta un banco con la otra mano.",
     "Empuja la mancuerna hacia arriba hasta estirar el brazo, sin girar la muñeca.",
-    "Baja despacio hasta que el codo quede a 90° y cambia de brazo."
+    "Baja despacio hasta que el codo quede a 90° y, al terminar, cambia de brazo."
   ],
   "Standing_Palms-In_Dumbbell_Press": [
     "Ponte de pie con los pies a la anchura de los hombros y una mancuerna junto a cada hombro, agarre neutro.",
@@ -4174,7 +4174,7 @@
     "Sube empujando con el talón de delante, con el pecho alto, y cambia de pierna."
   ],
   "Svend_Press": [
-    "Ponte de pie y aprieta 2 discos entre las palmas a la altura del pecho, con los dedos hacia delante.",
+    "Ponte de pie y aprieta dos discos entre las palmas a la altura del pecho, con los dedos hacia delante.",
     "Estira los brazos al frente sin dejar de apretar los discos.",
     "Aguanta un instante y vuelve despacio al pecho."
   ],
@@ -4236,7 +4236,7 @@
   ],
   "Tricep_Side_Stretch": [
     "Ponte de pie y cruza un brazo estirado por delante del pecho.",
-    "Sujeta el codo con la otra mano y tira hacia el pecho hasta notar el estiramiento detrás del brazo.",
+    "Sujeta el codo con la otra mano y tira hacia el pecho hasta notar el estiramiento detrás del hombro.",
     "Mantén unos segundos y cambia de brazo."
   ],
   "Triceps_Overhead_Extension_with_Rope": [
@@ -4275,7 +4275,7 @@
     "Aprieta arriba y baja despacio hasta estirar los brazos."
   ],
   "Two-Arm_Kettlebell_Clean": [
-    "Pon 2 kettlebells entre los pies, inclina el tronco desde la cadera y coge una con cada mano.",
+    "Pon dos kettlebells entre los pies, inclina el tronco desde la cadera y coge una con cada mano.",
     "Estira la cadera y las piernas con fuerza y sube las kettlebells pegadas al cuerpo hasta los hombros.",
     "Gira las muñecas para recibirlas sobre los antebrazos y bájalas de nuevo entre los pies."
   ],
@@ -4312,17 +4312,17 @@
   ],
   "Upright_Barbell_Row": [
     "Ponte de pie con la barra apoyada en los muslos, agarre prono algo más cerrado que los hombros.",
-    "Sube la barra pegada al cuerpo hasta la barbilla, llevando los codos hacia arriba y afuera.",
+    "Sube la barra pegada al cuerpo hasta la barbilla, llevando los codos hacia arriba y hacia fuera.",
     "Aguanta un instante arriba y baja despacio hasta estirar los brazos."
   ],
   "Upright_Cable_Row": [
     "Ponte de pie frente a la polea baja con la barra en los muslos, agarre prono algo más cerrado que los hombros.",
-    "Sube la barra pegada al cuerpo hasta la barbilla, llevando los codos hacia arriba y afuera.",
+    "Sube la barra pegada al cuerpo hasta la barbilla, llevando los codos hacia arriba y hacia fuera.",
     "Aguanta un instante arriba y baja despacio hasta estirar los brazos."
   ],
   "Upright_Row_-_With_Bands": [
     "Pisa el centro de la banda elástica con los pies juntos y coge los agarres con agarre prono, sobre los muslos.",
-    "Sube los agarres pegados al cuerpo hasta la barbilla, llevando los codos hacia arriba y afuera.",
+    "Sube los agarres pegados al cuerpo hasta la barbilla, llevando los codos hacia arriba y hacia fuera.",
     "Aguanta un instante arriba y baja despacio hasta estirar los brazos."
   ],
   "Upward_Stretch": [
@@ -4392,7 +4392,7 @@
     "Baja despacio sin apoyar del todo la espalda, con las manos quietas junto a la cabeza."
   ],
   "Weighted_Squat": [
-    "Ponte de pie sobre 2 bancos con un cinturón de lastre y el disco colgando entre las piernas.",
+    "Ponte de pie sobre dos bancos con un cinturón de lastre y el disco colgando entre las piernas.",
     "Estira los brazos al frente y baja flexionando las rodillas hasta que los muslos queden paralelos al suelo.",
     "Sube empujando con los talones, con la espalda recta."
   ],
