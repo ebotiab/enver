@@ -144,13 +144,15 @@ export function formatClock(instant: string | number, timeZone?: string | null):
   })
 }
 
-/** "18:05 – 18:51": from one instant to another, where the person is. */
+/** "18:05 – 18:51": from one instant to another, where the person is; "18:05" within a minute. */
 export function formatSpan(
   start: string | number,
   end: string | number,
   timeZone?: string | null,
 ): string {
-  return `${formatClock(start, timeZone)} – ${formatClock(end, timeZone)}`
+  const from = formatClock(start, timeZone)
+  const to = formatClock(end, timeZone)
+  return from === to ? from : `${from} – ${to}`
 }
 
 /** "14:00" from the API's "14:00:00". */

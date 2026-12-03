@@ -8,6 +8,7 @@ import {
   formatMonth,
   formatMonthName,
   formatRelativeDay,
+  formatSpan,
   formatTime,
   formatWeek,
   isoWeekday,
@@ -83,5 +84,19 @@ describe('dates', () => {
     expect(formatRelativeDay('2026-12-01', '2026-11-30')).toBe('Mañana')
     expect(formatRelativeDay('2026-11-29', '2026-11-30')).toBe('Ayer')
     expect(formatRelativeDay('2026-12-04', '2026-11-30')).toBe('vie 4 dic')
+  })
+})
+
+describe('formatSpan', () => {
+  it('gives the hours from one instant to another where the person is', () => {
+    expect(formatSpan('2026-11-30T17:05:00Z', '2026-11-30T17:51:00Z', 'Europe/Madrid')).toBe(
+      '18:05 – 18:51',
+    )
+  })
+
+  it('gives one time when both fall in the same minute', () => {
+    expect(formatSpan('2026-11-30T17:05:00Z', '2026-11-30T17:05:40Z', 'Europe/Madrid')).toBe(
+      '18:05',
+    )
   })
 })

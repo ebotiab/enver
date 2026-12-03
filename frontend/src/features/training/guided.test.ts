@@ -12,6 +12,8 @@ import {
   goTo,
   loadSession,
   loggedSets,
+  underAMinute,
+  withDetails,
   movedKg,
   progress,
   restLeft,
@@ -378,5 +380,38 @@ describe('the sets saved', () => {
         { exercise: 'Remo', reps: 12, load_kg: null },
       ]),
     ).toBe(740)
+  })
+})
+
+describe('the details of the summary', () => {
+  it('are kept on the device with the rest of the workout', () => {
+    const storage = memory()
+    const session = withDetails(withDetails(startSession(1, '2026-11-30', T0), { effort: 7 }), {
+      notes: 'Bien',
+      status: 'adapted',
+    })
+    saveSession(storage, 1, session)
+    expect(loadSession(storage, 1, 1, T0)?.details).toEqual({
+      effort: 7,
+      notes: 'Bien',
+      status: 'adapted',
+    })
+  })
+
+  it('leave an older session without them readable, and refuse ones that are not', () => {
+    const storage = memory()
+    const { details: _, ...old } = withDetails(startSession(1, '2026-11-30', T0), { effort: 7 })
+    storage.setItem('enver:entreno:1:1', JSON.stringify(old))
+    expect(loadSession(storage, 1, 1, T0)?.details).toBeUndefined()
+    storage.setItem('enver:entreno:1:1', JSON.stringify({ ...old, details: { effort: 'mucho' } }))
+    expect(loadSession(storage, 1, 1, T0)).toBeNull()
+  })
+})
+
+describe('a workout of seconds', () => {
+  it('is under a minute until a minute has passed', () => {
+    const started = startSession(1, '2026-11-30', T0)
+    expect(underAMinute(finish(started, T0 + 59_000))).toBe(true)
+    expect(underAMinute(finish(started, T0 + 60_000))).toBe(false)
   })
 })

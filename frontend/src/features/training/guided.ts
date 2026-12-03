@@ -7,7 +7,7 @@
 // `lastTimeSets`). The session keeps only what is not that default: each field corrected (only that
 // field, so a default that arrives later still fills the other), and what a set showed when it was
 // ticked, so a set done keeps its numbers even if the default changes.
-import type { Exercise, WorkoutSet } from '../../api/client'
+import type { Exercise, Workout, WorkoutSet } from '../../api/client'
 import { secondsLeft } from '../../lib/countdown'
 import { toSets, type ExerciseSets, type SetDraft } from './progress'
 
@@ -38,6 +38,19 @@ export type GuidedSession = {
   entries: (KeptSet[] | null)[]
   /** Sets added beyond the plan, by exercise. Missing in a workout saved before they existed. */
   extra: number[]
+  /**
+   * What was chosen in the summary's details, so that a failed save, leaving or going back to
+   * the workout loses none of it. Missing until something is chosen, and in older sessions.
+   */
+  details?: FinishDetails
+}
+
+/** The details of the summary; a field missing is its default. */
+export type FinishDetails = {
+  status?: Workout['status']
+  effort?: number | null
+  pain?: number | null
+  notes?: string
 }
 
 /** What is kept of one set: the fields that are not the default. */
@@ -237,6 +250,16 @@ export function finish(session: GuidedSession, now: number): GuidedSession {
   return { ...session, endedAt: session.endedAt ?? now, restEndsAt: null }
 }
 
+/** The details changed, the rest kept. */
+export function withDetails(session: GuidedSession, change: FinishDetails): GuidedSession {
+  return { ...session, details: { ...session.details, ...change } }
+}
+
+/** Whether the workout lasted less than a minute: the summary says "<1 min", not "1 min". */
+export function underAMinute(session: GuidedSession): boolean {
+  return (session.endedAt ?? session.startedAt) - session.startedAt < 60_000
+}
+
 /** The real minutes from start to finish, at least one. */
 export function workedMinutes(session: GuidedSession): number {
   const end = session.endedAt ?? session.startedAt
@@ -302,9 +325,25 @@ function isKeptSet(value: unknown): value is KeptSet {
 /** What is kept on the device, in its shape of today or of before sets had numbers. */
 type Kept = Omit<GuidedSession, 'entries' | 'extra'> & Partial<GuidedSession>
 
+function isDetails(value: unknown): boolean {
+  if (value === undefined) return true
+  if (typeof value !== 'object' || value === null) return false
+  const details = value as Record<string, unknown>
+  const score = (field: unknown) =>
+    field === undefined || field === null || (typeof field === 'number' && Number.isInteger(field))
+  return (
+    (details.status === undefined ||
+      ['done', 'adapted', 'skipped'].includes(details.status as string)) &&
+    score(details.effort) &&
+    score(details.pain) &&
+    (details.notes === undefined || typeof details.notes === 'string')
+  )
+}
+
 function isSession(value: unknown): value is Kept {
   if (typeof value !== 'object' || value === null) return false
   const session = value as Record<string, unknown>
+  if (!isDetails(session.details)) return false
   const entries = session.entries
   const extra = session.extra
   return (

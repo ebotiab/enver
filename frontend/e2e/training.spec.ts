@@ -745,7 +745,7 @@ test.describe('the guided workout', () => {
     ])
     // The details are folded away: nothing to fill in.
     await expect(summary.getByRole('radio')).toHaveCount(0)
-    await summary.getByRole('button', { name: 'Guardar entreno' }).click()
+    await screen.getByRole('button', { name: 'Guardar entreno' }).click()
 
     await expect(screen).toBeHidden()
     expect(api.sent('POST /api/workouts')).toEqual([
@@ -803,8 +803,14 @@ test.describe('the guided workout', () => {
         : route.fallback(),
     )
     const screen = await doTheGym(page)
+    // The details chosen before the failure are not lost with it.
+    await screen.getByRole('button', { name: 'Añadir detalles' }).click()
+    await screen.getByRole('group', { name: 'Esfuerzo' }).getByRole('radio', { name: '7' }).click()
+    await screen.getByLabel('Nota').fill('Sin cobertura')
     await screen.getByRole('button', { name: 'Guardar entreno' }).click()
-    await expect(screen.getByRole('alert')).toHaveText('No se ha guardado. Sigue en este móvil.')
+    await expect(screen.getByRole('alert')).toHaveText(
+      'No se ha guardado. Sigue en este dispositivo.',
+    )
     await expect(screen.getByRole('button', { name: 'Reintentar' })).toBeVisible()
 
     // Leaving and coming back goes straight to the summary.
@@ -815,12 +821,78 @@ test.describe('the guided workout', () => {
     await page.getByRole('button', { name: 'Seguir' }).click()
     await expect(screen.getByRole('heading', { name: 'Entreno terminado' })).toBeVisible()
 
+    await expect(
+      screen.getByRole('group', { name: 'Esfuerzo' }).getByRole('radio', { name: '7' }),
+    ).toBeChecked()
+    await expect(screen.getByLabel('Nota')).toHaveValue('Sin cobertura')
+
     refuse = false
     await screen.getByRole('button', { name: 'Guardar entreno' }).click()
     await expect(screen).toBeHidden()
+    await expect(page.getByText('Entreno guardado')).toBeVisible()
     expect(api.sent('POST /api/workouts')).toMatchObject([
-      { started_at: STARTED, ended_at: ENDED, minutes: 47 },
+      { started_at: STARTED, ended_at: ENDED, minutes: 47, effort: 7, notes: 'Sin cobertura' },
     ])
+  })
+
+  test('keeps the details when going back to the workout and finishing again', async ({ page }) => {
+    const api = await mockApi(page, { 'GET /api/routines': [gym] })
+    const screen = await doTheGym(page)
+    await screen.getByRole('button', { name: 'Añadir detalles' }).click()
+    await screen.getByRole('group', { name: 'Dolor' }).getByRole('radio', { name: '4' }).click()
+    await screen.getByRole('radio', { name: 'Adaptado' }).click()
+    await screen.getByRole('button', { name: 'Volver al entreno' }).click()
+    await screen.getByRole('button', { name: 'Terminar' }).click()
+    await screen.getByRole('button', { name: 'Guardar entreno' }).click()
+    await expect(screen).toBeHidden()
+    expect(api.sent('POST /api/workouts')).toMatchObject([{ pain: 4, status: 'adapted' }])
+  })
+
+  test('does not save twice a workout whose answer was lost', async ({ page }) => {
+    const api = await mockApi(page, { 'GET /api/routines': [gym] })
+    let posts = 0
+    // The first save reaches the server, but its answer never comes back.
+    await page.route('**/api/workouts', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      posts += 1
+      const saved = { id: 70, ...(route.request().postDataJSON() as object) }
+      api.answer('GET /api/workouts', [saved])
+      return route.abort('connectionreset')
+    })
+    const screen = await doTheGym(page)
+    await screen.getByRole('button', { name: 'Guardar entreno' }).click()
+    await screen.getByRole('button', { name: 'Reintentar' }).click()
+    await expect(screen).toBeHidden()
+    await expect(page.getByText('Entreno guardado')).toBeVisible()
+    expect(posts).toBe(1)
+  })
+
+  test('does not offer to save an empty workout first', async ({ page }) => {
+    const api = await mockApi(page, { 'GET /api/routines': [gym] })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    await screen.getByRole('button', { name: 'Siguiente' }).click()
+    await screen.getByRole('button', { name: 'Terminar' }).click()
+    // The big button goes back; saving is still there, as a second choice.
+    const actions = screen.getByRole('group', { name: 'Acciones' }).getByRole('button')
+    await expect(actions.first()).toHaveText('Volver al entreno')
+    await expect(screen.getByRole('button', { name: 'Guardar entreno' })).toBeVisible()
+    await actions.first().click()
+    await expect(screen.getByRole('button', { name: 'Marcar serie 1' })).toBeVisible()
+    expect(api.sent('POST /api/workouts')).toEqual([])
+  })
+
+  test('reads well for a workout of a few seconds', async ({ page }) => {
+    await mockApi(page, { 'GET /api/routines': [gym] })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    await screen.getByRole('button', { name: 'Marcar serie 1' }).click()
+    await page.clock.setFixedTime(later(20))
+    await screen.getByRole('button', { name: 'Siguiente' }).click()
+    await screen.getByRole('button', { name: 'Terminar' }).click()
+    await expect(screen.getByRole('definition')).toHaveText(['<1 min', '10:00', '1/7', '320 kg'])
+    // The header does not repeat the sets the summary shows.
+    await expect(screen.getByText('1 de 7 series')).toHaveCount(0)
   })
 
   test('saves loads left half typed and zeros as nothing, never blocking', async ({ page }) => {
@@ -1302,9 +1374,13 @@ test.describe('on a small phone', () => {
     expect((await screen.getByRole('listitem').nth(1).boundingBox())?.height).toBe(rowBox?.height)
   })
 
-  for (const scheme of ['light', 'dark'] as const) {
-    test(`shows the summary and its button without scrolling (${scheme})`, async ({ page }) => {
-      await page.setViewportSize({ width: 375, height: 667 })
+  for (const [scheme, height] of [
+    ['light', 667],
+    ['dark', 667],
+    ['light', 553],
+  ] as const) {
+    test(`keeps the summary's save button in reach (${scheme}, ${height})`, async ({ page }) => {
+      await page.setViewportSize({ width: 375, height })
       await page.emulateMedia({ colorScheme: scheme })
       await mockApi(page, { 'GET /api/routines': [gym] })
       await page.goto('/deporte?entreno=1')
@@ -1314,20 +1390,23 @@ test.describe('on a small phone', () => {
       await page.clock.setFixedTime(new Date(NOW.getTime() + 125 * 60_000))
       await screen.getByRole('button', { name: 'Terminar' }).click()
 
-      for (const figure of await screen.getByRole('definition').all()) {
-        await expect(figure).toBeInViewport({ ratio: 1 })
+      const save = screen.getByRole('button', { name: 'Guardar entreno' })
+      if (height === 667) {
+        for (const figure of await screen.getByRole('definition').all()) {
+          await expect(figure).toBeInViewport({ ratio: 1 })
+        }
       }
-      await expect(screen.getByRole('button', { name: 'Guardar entreno' })).toBeInViewport({
-        ratio: 1,
-      })
-      await expect(screen.getByRole('button', { name: 'Añadir detalles' })).toBeInViewport({
-        ratio: 1,
-      })
+      await expect(save).toBeInViewport({ ratio: 1 })
+      await expect(screen.getByRole('button', { name: 'Añadir detalles' })).toBeVisible()
       const overflow = await screen.evaluate((element) => element.scrollWidth - element.clientWidth)
       expect(overflow).toBe(0)
 
-      // Opened, the scales are big enough to touch and still fit across.
+      // Opened, the details come effort first, the save button stays in reach, and the scales
+      // are big enough to touch and still fit across.
       await screen.getByRole('button', { name: 'Añadir detalles' }).click()
+      await expect(screen.getByRole('group').first()).toHaveAccessibleName('Esfuerzo')
+      await screen.getByLabel('Nota').scrollIntoViewIfNeeded()
+      await expect(save).toBeInViewport({ ratio: 1 })
       const options = screen.locator('label').filter({ has: page.getByRole('radio') })
       expect(await options.count()).toBe(3 + 10 + 11)
       for (const option of await options.all()) {
@@ -1338,6 +1417,38 @@ test.describe('on a small phone', () => {
       expect(await screen.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0)
     })
   }
+
+  test('fits big totals in their figure and leaves no gap with three', async ({ page }) => {
+    const heavy = { ...press, sets: 8, reps: '10', load: '199,5 kg' }
+    await mockApi(page, { 'GET /api/routines': [{ ...gym, exercises: [heavy, row] }] })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    await screen.getByRole('button', { name: 'Serie 8', exact: true }).click()
+    await screen.getByRole('button', { name: 'Siguiente' }).click()
+    await screen.getByRole('button', { name: 'Terminar' }).click()
+    const kilos = screen.getByRole('definition').filter({ hasText: 'kg' })
+    // Whole kilos in the summary: 8 × 10 × 199,5.
+    await expect(kilos).toHaveText('15.960 kg')
+    expect(await kilos.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0)
+
+    // Without loads there are three figures: the last one takes the whole row.
+    await screen.getByRole('button', { name: 'Volver al entreno' }).click()
+    await screen.getByRole('button', { name: 'Anterior' }).click()
+    await screen.getByRole('button', { name: 'Serie 1', exact: true }).click()
+    await screen.getByRole('button', { name: 'Siguiente' }).click()
+    await screen.getByRole('button', { name: 'Serie 1', exact: true }).click()
+    await screen.getByRole('button', { name: 'Terminar' }).click()
+    await expect(screen.getByRole('definition')).toHaveCount(3)
+    const grid = await screen
+      .getByRole('definition')
+      .first()
+      .evaluate((dd) => {
+        const list = dd.closest('dl') as HTMLElement
+        const last = list.lastElementChild as HTMLElement
+        return { list: list.clientWidth, last: last.offsetWidth }
+      })
+    expect(grid.last).toBe(grid.list)
+  })
 
   test('fits the sets of a workout in 375 px', async ({ page }) => {
     await mockApi(page, {
