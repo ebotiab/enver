@@ -231,7 +231,7 @@
     "Aprieta arriba y baja despacio hasta estirar del todo los brazos."
   ],
   "Barbell_Deadlift": [
-    "Flexiona las rodillas y coge la barra con agarre prono a la anchura de los hombros.",
+    "Ponte con los pies bajo la barra, flexiona las rodillas y cógela con agarre prono y la espalda recta.",
     "Sube empujando con las piernas y estirando el tronco a la vez, con la barra pegada al cuerpo.",
     "Saca pecho arriba y baja despacio por el mismo camino, sin redondear la espalda."
   ],
@@ -448,7 +448,7 @@
   ],
   "Board_Press": [
     "Túmbate en el banco con los pies recogidos, la espalda arqueada y las escápulas juntas.",
-    "Saca la barra del rack y que otra persona te sostenga las tablas sobre el pecho.",
+    "Saca la barra del rack mientras otra persona te sostiene las tablas sobre el pecho.",
     "Baja la barra hasta tocar las tablas y empuja hasta estirar los brazos."
   ],
   "Body-Up": [
@@ -849,7 +849,7 @@
     "Bájala con control a los hombros y luego al suelo."
   ],
   "Clean_from_Blocks": [
-    "Agáchate ante la barra apoyada en dos cajones, con agarre prono por fuera de las piernas y la espalda recta.",
+    "Agáchate ante la barra apoyada en dos bloques, con agarre prono por fuera de las piernas y la espalda recta.",
     "Estira con fuerza la cadera y las rodillas, encoge los hombros y tira de la barra con los codos altos.",
     "Métete bajo la barra, recíbela sobre los hombros en sentadilla y ponte de pie."
   ],
@@ -885,7 +885,7 @@
     "Aprieta arriba un instante y baja despacio, sin balancear el tronco."
   ],
   "Close-Grip_Front_Lat_Pulldown": [
-    "Siéntate en el jalón con los muslos bajo los rodillos y coge la barra con agarre prono estrecho.",
+    "Siéntate en la polea alta con los muslos bajo los rodillos y coge la barra con agarre prono estrecho.",
     "Tira de la barra hasta la parte alta del pecho, llevando los codos hacia abajo y atrás.",
     "Sube despacio hasta estirar los brazos, con el pecho alto."
   ],
@@ -1309,7 +1309,7 @@
     "Empuja con la pierna de delante para volver arriba y alterna las piernas."
   ],
   "Elevated_Cable_Rows": [
-    "Siéntate en el remo sobre una plataforma, con los pies apoyados y las rodillas un poco flexionadas.",
+    "Siéntate frente a la polea baja sobre una plataforma, con los pies apoyados y las rodillas algo flexionadas.",
     "Coge el agarre en V con los brazos estirados y el tronco recto.",
     "Tira hacia el abdomen juntando las escápulas y sacando pecho, y vuelve despacio estirando los brazos."
   ],
@@ -1757,7 +1757,7 @@
     "Aguanta un instante y baja despacio."
   ],
   "Incline_Inner_Biceps_Curl": [
-    "Siéntate en el banco con una mancuerna en cada mano, brazos colgando y palmas hacia fuera.",
+    "Siéntate en el banco inclinado con el respaldo casi vertical, una mancuerna en cada mano y palmas hacia fuera.",
     "Flexiona los codos y sube las mancuernas hacia fuera, hasta los lados de los hombros.",
     "Aguanta un instante y baja despacio por el mismo camino."
   ],
@@ -2043,7 +2043,7 @@
     "Aguanta un instante, vuelve despacio y cambia de brazo."
   ],
   "Kneeling_Squat": [
-    "Arrodíllate bajo la barra del rack, apóyala en la parte alta de la espalda y desbloquéala.",
+    "Arrodíllate bajo la barra del rack, apóyala en la parte alta de la espalda y sácala de los soportes.",
     "Con la vista al frente, lleva la cadera atrás hasta tocar los gemelos con los glúteos.",
     "Sube la cadera hasta dejar el tronco recto, con las escápulas juntas."
   ],
@@ -2323,7 +2323,7 @@
     "Aguanta un instante arriba y baja despacio."
   ],
   "Lying_Supine_Dumbbell_Curl": [
-    "Túmbate boca arriba en el banco plano y deja colgar los brazos hacia el suelo, con agarre neutro.",
+    "Túmbate boca arriba en el banco plano y deja colgar los brazos, con las mancuernas en agarre neutro.",
     "Sin mover los brazos, flexiona los codos y gira las muñecas hasta que las palmas miren arriba.",
     "Aprieta arriba y baja muy despacio hasta estirar los brazos."
   ],
@@ -2625,7 +2625,7 @@
     "Baja despacio hasta que el codo toque el suelo y, al terminar, cambia de brazo."
   ],
   "One_Arm_Lat_Pulldown": [
-    "Siéntate en el jalón con los muslos bajo el rodillo y coge el agarre con una mano, el brazo estirado.",
+    "Siéntate en la polea alta con los muslos bajo el rodillo y coge el agarre con una mano, el brazo estirado.",
     "Tira hacia abajo flexionando el codo hasta llevarlo al costado.",
     "Aguanta un instante y sube despacio, sin soltar del todo el peso; al terminar, cambia de brazo."
   ],
@@ -2861,9 +2861,9 @@
     "Baja despacio hasta casi estirar los brazos."
   ],
   "Press_Sit-Up": [
-    "Túmbate en el banco declinado con los pies sujetos y una mancuerna en cada mano a la altura del pecho.",
-    "Sube el tronco hasta quedar casi vertical mientras empujas las mancuernas sobre la cabeza.",
-    "Baja despacio el tronco y las mancuernas a la vez hasta volver al inicio."
+    "Túmbate en el banco declinado con los pies sujetos y la barra sobre el pecho, cogida con las dos manos.",
+    "Sube el tronco hasta quedar casi vertical mientras empujas la barra sobre la cabeza.",
+    "Baja despacio el tronco y la barra a la vez hasta volver al inicio."
   ],
   "Prone_Manual_Hamstring": [
     "Túmbate boca abajo con las piernas estiradas y pide a otra persona que sujete un talón.",
@@ -3228,7 +3228,7 @@
     "Mantén unos segundos y avísale cuando sea suficiente."
   ],
   "Seated_Cable_Rows": [
-    "Siéntate en la máquina con los pies en el apoyo, las rodillas un poco flexionadas y el agarre en las manos.",
+    "Siéntate frente a la polea baja con los pies en el apoyo, las rodillas algo flexionadas y el agarre cogido.",
     "Con la espalda recta, tira del agarre hasta el abdomen, juntando las escápulas.",
     "Vuelve despacio hasta estirar los brazos, sin echar el tronco hacia delante."
   ],
@@ -3341,7 +3341,7 @@
     "Bájala despacio, moviendo solo la muñeca, y cambia de brazo al terminar."
   ],
   "Seated_One-arm_Cable_Pulley_Rows": [
-    "Siéntate en la máquina con los pies en el apoyo y coge el agarre con una mano, con el brazo estirado.",
+    "Siéntate frente a la polea baja con los pies en el apoyo y coge el agarre con una mano, con el brazo estirado.",
     "Con la espalda recta, tira del agarre hasta el costado, llevando el codo atrás.",
     "Vuelve despacio a estirar el brazo y cambia de brazo al terminar."
   ],
@@ -4021,7 +4021,7 @@
   ],
   "Standing_Pelvic_Tilt": [
     "Ponte de pie con los pies a la anchura de la cadera y las rodillas un poco flexionadas.",
-    "Apoya las manos en la cadera y llévala hacia delante y hacia atrás unas veces.",
+    "Apoya las manos en la cadera y bascula la pelvis despacio hacia delante y hacia atrás.",
     "Mantén unos segundos la pelvis basculada hacia delante, con el coxis metido."
   ],
   "Standing_Rope_Crunch": [
@@ -4216,7 +4216,7 @@
   ],
   "Torso_Rotation": [
     "Ponte de pie con el fitball sujeto con las dos manos al frente y los brazos estirados.",
-    "Gira el tronco hacia un lado siguiendo el balón con la mirada, sin mover la cadera.",
+    "Gira el tronco hacia un lado siguiendo el fitball con la mirada, sin mover la cadera.",
     "Vuelve al centro y gira hacia el otro lado."
   ],
   "Trail_Running_Walking": [
@@ -4296,7 +4296,7 @@
     "Bájalas despacio hasta estirar los brazos."
   ],
   "Underhand_Cable_Pulldowns": [
-    "Siéntate en el jalón con los muslos bajo los rodillos y coge la barra con agarre supino y las manos juntas.",
+    "Siéntate en la polea alta con los muslos bajo los rodillos y coge la barra con agarre supino estrecho.",
     "Saca pecho y tira de la barra hasta la parte alta del pecho, llevando los codos abajo.",
     "Aprieta un instante y sube despacio hasta estirar los brazos."
   ],
@@ -4331,7 +4331,7 @@
     "Mantén unos segundos y baja los brazos despacio."
   ],
   "V-Bar_Pulldown": [
-    "Siéntate en el jalón con los muslos bajo los rodillos y coge la barra en V con agarre neutro.",
+    "Siéntate en la polea alta con los muslos bajo los rodillos y coge la barra en V con agarre neutro.",
     "Echa el tronco un poco atrás, saca pecho y tira de la barra hasta la parte alta del pecho.",
     "Aprieta la espalda un instante y sube despacio hasta estirar los brazos."
   ],
@@ -4353,7 +4353,7 @@
   ],
   "Weighted_Ball_Hyperextension": [
     "Túmbate boca abajo sobre el fitball con la cadera encima y las puntas de los pies en el suelo, separadas.",
-    "Sujeta un disco contra el pecho y deja caer el tronco sobre el balón.",
+    "Sujeta un disco contra el pecho y deja caer el tronco sobre el fitball.",
     "Sube el tronco hasta alinearlo con las piernas, aguanta un instante y baja despacio."
   ],
   "Weighted_Ball_Side_Bend": [
@@ -4367,7 +4367,7 @@
     "Empuja hasta estirar los brazos."
   ],
   "Weighted_Crunches": [
-    "Túmbate boca arriba con las piernas en alto, rodillas a 90°, y el peso en las manos con los brazos estirados.",
+    "Túmbate boca arriba con las piernas en alto, rodillas a 90°, y estira los brazos con un disco o un balón.",
     "Despega los hombros del suelo apretando el abdomen y sube el peso hacia los pies.",
     "Aguanta un instante arriba y baja despacio, con la zona lumbar en el suelo."
   ],
@@ -4412,12 +4412,12 @@
     "Vuelve por el mismo arco hasta tener la barra sobre el pecho."
   ],
   "Wide-Grip_Lat_Pulldown": [
-    "Siéntate en el jalón con los muslos bajo los rodillos y coge la barra con agarre prono abierto.",
+    "Siéntate en la polea alta con los muslos bajo los rodillos y coge la barra con agarre prono abierto.",
     "Echa el tronco un poco atrás y tira de la barra hasta la parte alta del pecho, llevando los codos abajo.",
     "Aprieta la espalda un instante y sube despacio hasta estirar los brazos."
   ],
   "Wide-Grip_Pulldown_Behind_The_Neck": [
-    "Siéntate en el jalón con los muslos bajo los rodillos y coge la barra con agarre prono abierto.",
+    "Siéntate en la polea alta con los muslos bajo los rodillos y coge la barra con agarre prono abierto.",
     "Inclina un poco la cabeza hacia delante y tira de la barra hasta la nuca, llevando los codos abajo.",
     "Sube despacio hasta estirar los brazos."
   ],

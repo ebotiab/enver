@@ -47,6 +47,42 @@ def test_the_steps_are_spanish_without_filler() -> None:
             assert not FILLER.search(step), (exercise.id, step)
 
 
+#: The word the steps use for each piece of equipment the catalog names (the glossary of
+#: docs/exercise-catalog.md). "máquina", "otro" and "peso corporal" name nothing to hold.
+EQUIPMENT_WORD = {
+    "barra": r"\bbarra",
+    "barra Z": r"\bbarra",
+    "mancuernas": r"mancuerna",
+    "kettlebell": r"kettlebell",
+    "polea": r"polea",
+    "bandas elásticas": r"\bbanda",
+    "fitball": r"fitball",
+    "balón medicinal": r"balón",
+    "rodillo de espuma": r"rodillo",
+}
+#: Exercises whose steps rightly never name their catalog equipment.
+EQUIPMENT_EXCEPTIONS = {
+    # The source says "barra", but both photos show a weight plate, and so do the steps.
+    "Car_Drivers",
+    "Weighted_Sissy_Squat",
+    # A seated chest-press machine whose cables are inside it: the steps say "la máquina".
+    "Cable_Chest_Press",
+}
+
+
+def test_the_steps_name_the_equipment_the_catalog_says() -> None:
+    """Steps that never name their exercise's equipment usually describe another one (an
+    exercise with a bar written as if with dumbbells)."""
+    for exercise in exercises.catalog():
+        word = EQUIPMENT_WORD.get(exercise.equipment or "")
+        if word is None or exercise.id in EQUIPMENT_EXCEPTIONS:
+            continue
+        assert any(re.search(word, step, re.IGNORECASE) for step in exercise.steps), (
+            exercise.id,
+            exercise.equipment,
+        )
+
+
 def test_the_catalog_carries_the_steps_as_written() -> None:
     """The catalog is generated: a change to the written steps needs `make exercises`."""
     written = json.loads(WRITTEN.read_text(encoding="utf-8"))
