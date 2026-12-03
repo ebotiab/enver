@@ -41,4 +41,13 @@ describe('the training log', () => {
       'mar 24 nov, No hecho',
     )
   })
+
+  it('says when a workout was done, where the person is, if it has its times', () => {
+    const timed = workout(1, '2026-11-30', {
+      started_at: '2026-11-30T17:05:00Z',
+      ended_at: '2026-11-30T17:51:00Z',
+      minutes: 46,
+    })
+    expect(workoutDetail(timed, 'Europe/Madrid')).toBe('lun 30 nov, 18:05 – 18:51, Hecho, 46 min')
+  })
 })

@@ -135,6 +135,24 @@ export function formatMoment(timestamp: string, timeZone?: string | null): strin
   })
 }
 
+/** "18:05": the time of an instant (an ISO timestamp or ms) where the person is. */
+export function formatClock(instant: string | number, timeZone?: string | null): string {
+  return new Date(instant).toLocaleTimeString(LOCALE, {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: timeZone ?? undefined,
+  })
+}
+
+/** "18:05 – 18:51": from one instant to another, where the person is. */
+export function formatSpan(
+  start: string | number,
+  end: string | number,
+  timeZone?: string | null,
+): string {
+  return `${formatClock(start, timeZone)} – ${formatClock(end, timeZone)}`
+}
+
 /** "14:00" from the API's "14:00:00". */
 export function formatTime(time: string): string {
   return time.slice(0, 5)

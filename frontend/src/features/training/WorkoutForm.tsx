@@ -1,7 +1,9 @@
+import { Clock } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 
 import { $api, type Routine, type Workout } from '../../api/client'
-import { today } from '../../lib/dates'
+import { useProfile } from '../../app/session'
+import { formatSpan, today } from '../../lib/dates'
 import { Button } from '../../ui/Button'
 import { DeleteButton } from '../../ui/DeleteButton'
 import { FormActions, SelectField, TextAreaField, TextField } from '../../ui/Field'
@@ -26,11 +28,6 @@ type Props = {
   /** For a new workout: the routine it follows, which names it and suggests its minutes. */
   routine?: Pick<Routine, 'id' | 'name' | 'target_minutes'>
   day?: string
-  /** For a new workout: what it starts with instead of the routine's minutes and "done". */
-  minutes?: number
-  status?: Status
-  /** For a new workout: the sets already done, written down from the start. */
-  sets?: ExerciseSets[]
   onDone: () => void
 }
 
@@ -42,30 +39,21 @@ function optionalInt(text: string): number | null {
  * What was done on a day. Each routine is logged on its own: logging the gym session says
  * nothing about the knee routine, and the other way round.
  */
-export function WorkoutForm({
-  workout,
-  routine,
-  day,
-  minutes: knownMinutes,
-  status: knownStatus,
-  sets: knownSets,
-  onDone,
-}: Props) {
+export function WorkoutForm({ workout, routine, day, onDone }: Props) {
+  const timeZone = useProfile().data?.timezone
   const routines = $api.useQuery('get', '/api/routines')
   const guidelines = $api.useQuery('get', '/api/guidelines')
   const [routineId, setRoutineId] = useState(String(workout?.routine_id ?? routine?.id ?? ''))
   const [title, setTitle] = useState(workout?.title ?? routine?.name ?? '')
   const [date, setDate] = useState(workout?.day ?? day ?? today())
-  const [status, setStatus] = useState<Status>(workout?.status ?? knownStatus ?? 'done')
-  const [minutes, setMinutes] = useState(
-    String(workout?.minutes ?? knownMinutes ?? routine?.target_minutes ?? ''),
-  )
+  const [status, setStatus] = useState<Status>(workout?.status ?? 'done')
+  const [minutes, setMinutes] = useState(String(workout?.minutes ?? routine?.target_minutes ?? ''))
   const [effort, setEffort] = useState(String(workout?.effort ?? ''))
   const [pain, setPain] = useState(String(workout?.pain ?? ''))
   const [notes, setNotes] = useState(workout?.notes ?? '')
   // Null: the sets are not written down. Optional: a workout is logged without them too.
   const [sets, setSets] = useState<ExerciseSets[] | null>(() =>
-    workout?.sets?.length ? exercisesOf(workout.sets) : knownSets?.length ? knownSets : null,
+    workout?.sets?.length ? exercisesOf(workout.sets) : null,
   )
   const create = $api.useMutation('post', '/api/workouts')
   const update = $api.useMutation('put', '/api/workouts/{workout_id}')
@@ -112,6 +100,9 @@ export function WorkoutForm({
       pain: optionalInt(pain),
       notes,
       sets: sets ? toSets(sets) : [],
+      // The whole workout is replaced: the times it came with go back, or they would be lost.
+      started_at: workout?.started_at ?? null,
+      ended_at: workout?.ended_at ?? null,
     }
     if (workout) {
       update.mutate({ params: { path: { workout_id: workout.id } }, body }, { onSuccess: onDone })
@@ -132,6 +123,15 @@ export function WorkoutForm({
           </option>
         ))}
       </SelectField>
+      {workout?.started_at && workout.ended_at && (
+        <p className="flex items-center gap-2 text-ink-soft">
+          <Clock className="size-4" aria-hidden />
+          <span>
+            <span className="sr-only">Horario: </span>
+            {formatSpan(workout.started_at, workout.ended_at, timeZone)}
+          </span>
+        </p>
+      )}
       <GuidelineNotes guidelines={toKeepInMind} label="Indicaciones para este entreno" />
       <TextField
         label="Qué has hecho"

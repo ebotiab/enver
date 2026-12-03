@@ -1,11 +1,18 @@
 """Training: routines with their exercises, the workouts done and body measurements."""
 
 import datetime as dt
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 import asyncpg
 from fastapi import APIRouter, HTTPException, Query, status
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from ..auth.deps import CurrentUser
 from ..progress import SetDone, exercise_key, load_history, sessions_by_exercise
@@ -195,6 +202,21 @@ class WorkoutInput(BaseModel):
     #: The sets done, in order, by exercise. Optional: a workout can be logged without them. Like
     #: the rest of the workout, they are replaced whole: send them back when changing it.
     sets: list[WorkoutSet] = Field(default_factory=list, max_length=300)
+    #: When it started and ended, if known (the guided workout knows both). Optional, with a time
+    #: zone. Like the rest, replaced whole: send them back when changing the workout.
+    started_at: AwareDatetime | None = None
+    ended_at: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def _times(self) -> Self:
+        if self.started_at is not None and self.ended_at is not None:
+            if self.ended_at < self.started_at:
+                raise ValueError("ended_at cannot be before started_at")
+            if self.minutes is None:
+                # The minutes between them, unless they were given.
+                worked = (self.ended_at - self.started_at).total_seconds() / 60
+                self.minutes = min(1440, round(worked))
+        return self
 
 
 class Workout(WorkoutInput):
@@ -206,7 +228,8 @@ async def workouts_between(
 ) -> list[Workout]:
     rows = await conn.fetch(
         """
-        SELECT id, routine_id, day, title, status, minutes, effort, pain, notes
+        SELECT id, routine_id, day, title, status, minutes, effort, pain, notes, started_at,
+               ended_at
         FROM workouts
         WHERE user_id = $1 AND day BETWEEN $2 AND $3
         ORDER BY day DESC, id DESC
@@ -273,8 +296,11 @@ async def create_workout(workout: WorkoutInput, user: CurrentUser, conn: Connect
         workout_id = await fetch_id(
             conn,
             """
-            INSERT INTO workouts (user_id, routine_id, day, title, status, minutes, effort, pain, notes)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            INSERT INTO workouts (
+                user_id, routine_id, day, title, status, minutes, effort, pain, notes, started_at,
+                ended_at
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
             RETURNING id
             """,
             user.id,
@@ -286,6 +312,8 @@ async def create_workout(workout: WorkoutInput, user: CurrentUser, conn: Connect
             workout.effort,
             workout.pain,
             workout.notes,
+            workout.started_at,
+            workout.ended_at,
         )
         await replace_sets(conn, workout_id, workout.sets)
     return Workout(id=workout_id, **workout.model_dump())
@@ -302,7 +330,7 @@ async def update_workout(
             """
             UPDATE workouts
             SET routine_id = $3, day = $4, title = $5, status = $6, minutes = $7, effort = $8,
-                pain = $9, notes = $10
+                pain = $9, notes = $10, started_at = $11, ended_at = $12
             WHERE id = $1 AND user_id = $2
             RETURNING id
             """,
@@ -316,6 +344,8 @@ async def update_workout(
             workout.effort,
             workout.pain,
             workout.notes,
+            workout.started_at,
+            workout.ended_at,
         )
         if updated is None:
             raise not_found("Workout")

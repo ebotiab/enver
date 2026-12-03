@@ -3910,6 +3910,10 @@ export interface components {
             notes: string;
             /** Sets */
             sets?: components["schemas"]["WorkoutSet"][];
+            /** Started At */
+            started_at?: string | null;
+            /** Ended At */
+            ended_at?: string | null;
             /** Id */
             id: number;
         };
@@ -3943,6 +3947,10 @@ export interface components {
             notes: string;
             /** Sets */
             sets?: components["schemas"]["WorkoutSet"][];
+            /** Started At */
+            started_at?: string | null;
+            /** Ended At */
+            ended_at?: string | null;
         };
         /**
          * WorkoutSet
