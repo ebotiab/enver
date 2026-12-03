@@ -23,7 +23,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from .. import exercises
 from ..auth.users import User
-from ..exercises import CatalogExercise, Equipment, Muscle
+from ..exercises import CatalogExercise, ExerciseEquipment, ExerciseMuscle
 from ..recurrence import Repeat
 from . import agenda, finance, meals, notes, profile, today, training
 from .agenda import Event, EventInput, Task, TaskInput
@@ -259,10 +259,10 @@ class ExerciseSearch(Arguments):
         "accents: 'press banca', 'sentadilla', 'curl'. Leave it out to search by muscle or "
         "equipment only.",
     )
-    muscle: Muscle | None = Field(
+    muscle: ExerciseMuscle | None = Field(
         default=None, description="Only the exercises that work this muscle, main or secondary."
     )
-    equipment: Equipment | None = Field(
+    equipment: ExerciseEquipment | None = Field(
         default=None, description="Only the exercises done with this equipment."
     )
 
@@ -280,7 +280,8 @@ async def search_exercises(caller: Caller, arguments: ExerciseSearch) -> Exercis
     Each exercise has its id, Spanish and English names, main and secondary muscles, equipment,
     level, category and the paths of its two pictures (where it starts and where it ends). Those
     with the muscle as a main one come first. At most 20: `more` says how many others matched.
-    An exercise of a routine links to one by putting its id in `catalog_id`."""
+    An exercise of a routine links to one by its id in `catalog_id` (`list_routines` shows the
+    links); routines are created and changed through the API, not with these tools."""
     del caller  # The catalog holds nothing of anyone.
     found = exercises.search(arguments.text, arguments.muscle, arguments.equipment)
     return Exercises(exercises=found[:MAX_EXERCISES], more=max(0, len(found) - MAX_EXERCISES))

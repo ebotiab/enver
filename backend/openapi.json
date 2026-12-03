@@ -4446,7 +4446,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/enver__api__finance__Category"
+                    "$ref": "#/components/schemas/Category"
                   },
                   "type": "array",
                   "title": "Response List Categories Api Categories Get"
@@ -4486,7 +4486,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/enver__api__finance__Category"
+                  "$ref": "#/components/schemas/Category"
                 }
               }
             }
@@ -4556,7 +4556,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/enver__api__finance__Category"
+                  "$ref": "#/components/schemas/Category"
                 }
               }
             }
@@ -6303,7 +6303,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Backup-Output"
+                  "$ref": "#/components/schemas/Backup"
                 }
               }
             }
@@ -6354,7 +6354,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Backup-Input"
+                "$ref": "#/components/schemas/Backup"
               }
             }
           }
@@ -6882,7 +6882,7 @@
         ],
         "title": "AutomaticBackups"
       },
-      "Backup-Input": {
+      "Backup": {
         "properties": {
           "format": {
             "type": "string",
@@ -7055,231 +7055,7 @@
           },
           "categories": {
             "items": {
-              "$ref": "#/components/schemas/Category-Input"
-            },
-            "type": "array",
-            "title": "Categories"
-          },
-          "transactions": {
-            "items": {
-              "$ref": "#/components/schemas/TransactionInput"
-            },
-            "type": "array",
-            "title": "Transactions"
-          },
-          "fixed_expenses": {
-            "items": {
-              "$ref": "#/components/schemas/FixedExpenseInput"
-            },
-            "type": "array",
-            "title": "Fixed Expenses"
-          },
-          "planned_incomes": {
-            "items": {
-              "$ref": "#/components/schemas/PlannedIncomeInput"
-            },
-            "type": "array",
-            "title": "Planned Incomes"
-          },
-          "savings_goals": {
-            "items": {
-              "$ref": "#/components/schemas/SavingsGoalInput"
-            },
-            "type": "array",
-            "title": "Savings Goals"
-          },
-          "notes": {
-            "items": {
-              "$ref": "#/components/schemas/NoteInput"
-            },
-            "type": "array",
-            "title": "Notes"
-          },
-          "flat_items": {
-            "items": {
-              "$ref": "#/components/schemas/FlatItemInput"
-            },
-            "type": "array",
-            "title": "Flat Items"
-          }
-        },
-        "type": "object",
-        "title": "Backup"
-      },
-      "Backup-Output": {
-        "properties": {
-          "format": {
-            "type": "string",
-            "const": "enver",
-            "title": "Format",
-            "default": "enver"
-          },
-          "version": {
-            "type": "integer",
-            "const": 1,
-            "title": "Version",
-            "default": 1
-          },
-          "exported_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Exported At"
-          },
-          "profile": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ProfileInput"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "tasks": {
-            "items": {
-              "$ref": "#/components/schemas/TaskRecord"
-            },
-            "type": "array",
-            "title": "Tasks"
-          },
-          "events": {
-            "items": {
-              "$ref": "#/components/schemas/EventRecord"
-            },
-            "type": "array",
-            "title": "Events"
-          },
-          "habits": {
-            "items": {
-              "$ref": "#/components/schemas/HabitRecord"
-            },
-            "type": "array",
-            "title": "Habits"
-          },
-          "routines": {
-            "items": {
-              "$ref": "#/components/schemas/Routine"
-            },
-            "type": "array",
-            "title": "Routines"
-          },
-          "workouts": {
-            "items": {
-              "$ref": "#/components/schemas/WorkoutInput"
-            },
-            "type": "array",
-            "title": "Workouts"
-          },
-          "measurements": {
-            "items": {
-              "$ref": "#/components/schemas/Measurement"
-            },
-            "type": "array",
-            "title": "Measurements"
-          },
-          "guidelines": {
-            "items": {
-              "$ref": "#/components/schemas/GuidelineRecord"
-            },
-            "type": "array",
-            "title": "Guidelines"
-          },
-          "recipes": {
-            "items": {
-              "$ref": "#/components/schemas/Recipe"
-            },
-            "type": "array",
-            "title": "Recipes"
-          },
-          "meals": {
-            "items": {
-              "$ref": "#/components/schemas/MealRecord"
-            },
-            "type": "array",
-            "title": "Meals"
-          },
-          "menu_templates": {
-            "items": {
-              "$ref": "#/components/schemas/MenuTemplateRecord"
-            },
-            "type": "array",
-            "title": "Menu Templates"
-          },
-          "pantry": {
-            "items": {
-              "$ref": "#/components/schemas/PantryItemInput"
-            },
-            "type": "array",
-            "title": "Pantry"
-          },
-          "shopping_checks": {
-            "items": {
-              "$ref": "#/components/schemas/ShoppingCheckRecord"
-            },
-            "type": "array",
-            "title": "Shopping Checks"
-          },
-          "shopping_extras": {
-            "items": {
-              "$ref": "#/components/schemas/ShoppingExtraRecord"
-            },
-            "type": "array",
-            "title": "Shopping Extras"
-          },
-          "shopping_sections": {
-            "items": {
-              "$ref": "#/components/schemas/ShoppingSectionRecord"
-            },
-            "type": "array",
-            "title": "Shopping Sections"
-          },
-          "shopping_assignments": {
-            "items": {
-              "$ref": "#/components/schemas/ShoppingAssignmentRecord"
-            },
-            "type": "array",
-            "title": "Shopping Assignments"
-          },
-          "shopping_sections_given": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Shopping Sections Given"
-          },
-          "pantry_reviewed_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pantry Reviewed At"
-          },
-          "accounts": {
-            "items": {
-              "$ref": "#/components/schemas/AccountRecord"
-            },
-            "type": "array",
-            "title": "Accounts"
-          },
-          "categories": {
-            "items": {
-              "$ref": "#/components/schemas/enver__api__finance__Category"
+              "$ref": "#/components/schemas/Category"
             },
             "type": "array",
             "title": "Categories"
@@ -7365,14 +7141,14 @@
           },
           "primary_muscles": {
             "items": {
-              "$ref": "#/components/schemas/Muscle"
+              "$ref": "#/components/schemas/ExerciseMuscle"
             },
             "type": "array",
             "title": "Primary Muscles"
           },
           "secondary_muscles": {
             "items": {
-              "$ref": "#/components/schemas/Muscle"
+              "$ref": "#/components/schemas/ExerciseMuscle"
             },
             "type": "array",
             "title": "Secondary Muscles"
@@ -7380,7 +7156,7 @@
           "equipment": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Equipment"
+                "$ref": "#/components/schemas/ExerciseEquipment"
               },
               {
                 "type": "null"
@@ -7388,10 +7164,10 @@
             ]
           },
           "level": {
-            "$ref": "#/components/schemas/Level"
+            "$ref": "#/components/schemas/ExerciseLevel"
           },
           "category": {
-            "$ref": "#/components/schemas/enver__exercises__Category"
+            "$ref": "#/components/schemas/ExerciseCategory"
           },
           "images": {
             "items": {
@@ -7416,7 +7192,7 @@
         "title": "CatalogExercise",
         "description": "An exercise of the catalog, with its pictures: where it starts and where it ends."
       },
-      "Category-Input": {
+      "Category": {
         "properties": {
           "name": {
             "type": "string",
@@ -7770,23 +7546,6 @@
         "type": "object",
         "title": "DayRoutine",
         "description": "The hours of a working day, Monday to Friday. Local times; `null`, not set.\n\nWith a meal's hour set, Hoy places that meal at it on a working day; without, at a rough\nhour as before."
-      },
-      "Equipment": {
-        "type": "string",
-        "enum": [
-          "balón medicinal",
-          "bandas elásticas",
-          "barra",
-          "barra Z",
-          "fitball",
-          "kettlebell",
-          "mancuernas",
-          "máquina",
-          "otro",
-          "peso corporal",
-          "polea",
-          "rodillo de espuma"
-        ]
       },
       "Event": {
         "properties": {
@@ -8224,6 +7983,65 @@
           "name"
         ],
         "title": "Exercise"
+      },
+      "ExerciseCategory": {
+        "type": "string",
+        "enum": [
+          "cardio",
+          "estiramientos",
+          "fuerza",
+          "halterofilia",
+          "pliometría",
+          "powerlifting",
+          "strongman"
+        ]
+      },
+      "ExerciseEquipment": {
+        "type": "string",
+        "enum": [
+          "balón medicinal",
+          "bandas elásticas",
+          "barra",
+          "barra Z",
+          "fitball",
+          "kettlebell",
+          "mancuernas",
+          "máquina",
+          "otro",
+          "peso corporal",
+          "polea",
+          "rodillo de espuma"
+        ]
+      },
+      "ExerciseLevel": {
+        "type": "string",
+        "enum": [
+          "principiante",
+          "intermedio",
+          "avanzado"
+        ]
+      },
+      "ExerciseMuscle": {
+        "type": "string",
+        "enum": [
+          "abdominales",
+          "abductores",
+          "aductores",
+          "antebrazos",
+          "bíceps",
+          "cuello",
+          "cuádriceps",
+          "dorsales",
+          "espalda media",
+          "gemelos",
+          "glúteos",
+          "hombros",
+          "isquiotibiales",
+          "lumbares",
+          "pecho",
+          "trapecios",
+          "tríceps"
+        ]
       },
       "ExerciseProgress": {
         "properties": {
@@ -9276,14 +9094,6 @@
         ],
         "title": "LastSession"
       },
-      "Level": {
-        "type": "string",
-        "enum": [
-          "principiante",
-          "intermedio",
-          "avanzado"
-        ]
-      },
       "LoadPoint": {
         "properties": {
           "day": {
@@ -9758,28 +9568,6 @@
           "available_cents"
         ],
         "title": "MonthSpending"
-      },
-      "Muscle": {
-        "type": "string",
-        "enum": [
-          "abdominales",
-          "abductores",
-          "aductores",
-          "antebrazos",
-          "bíceps",
-          "cuello",
-          "cuádriceps",
-          "dorsales",
-          "espalda media",
-          "gemelos",
-          "glúteos",
-          "hombros",
-          "isquiotibiales",
-          "lumbares",
-          "pecho",
-          "trapecios",
-          "tríceps"
-        ]
       },
       "Name": {
         "type": "string",
@@ -13096,51 +12884,6 @@
         ],
         "title": "ImportResult"
       },
-      "enver__api__finance__Category": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "maxLength": 80,
-            "minLength": 1,
-            "title": "Name"
-          },
-          "monthly_budget_cents": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 10000000000000.0,
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Monthly Budget Cents"
-          },
-          "position": {
-            "type": "integer",
-            "maximum": 10000.0,
-            "minimum": 0.0,
-            "title": "Position",
-            "default": 0
-          },
-          "archived": {
-            "type": "boolean",
-            "title": "Archived",
-            "default": false
-          },
-          "id": {
-            "type": "integer",
-            "title": "Id"
-          }
-        },
-        "type": "object",
-        "required": [
-          "name",
-          "id"
-        ],
-        "title": "Category"
-      },
       "enver__api__finance__ImportResult": {
         "properties": {
           "imported": {
@@ -13153,18 +12896,6 @@
           "imported"
         ],
         "title": "ImportResult"
-      },
-      "enver__exercises__Category": {
-        "type": "string",
-        "enum": [
-          "cardio",
-          "estiramientos",
-          "fuerza",
-          "halterofilia",
-          "pliometría",
-          "powerlifting",
-          "strongman"
-        ]
       }
     },
     "securitySchemes": {

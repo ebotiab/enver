@@ -39,7 +39,16 @@ describe('how a routine reads', () => {
 
 describe('editing the exercises of a routine', () => {
   it('goes to the form and back without changing', () => {
-    expect(fromDraft(toDraft(squat, 1))).toEqual(squat)
+    expect(fromDraft(toDraft(squat, 1))).toEqual({ ...squat, catalog_id: null })
+  })
+
+  it('keeps the link to the exercise catalog when the routine is edited', () => {
+    const linked = { ...squat, catalog_id: 'Barbell_Squat' }
+    expect(fromDraft(toDraft(linked, 1))).toEqual(linked)
+    expect(fromDraft({ ...toDraft(linked, 1), name: 'Sentadilla trasera' })).toEqual({
+      ...linked,
+      name: 'Sentadilla trasera',
+    })
   })
 
   it('sends empty numbers as none and trims the text', () => {
@@ -50,6 +59,7 @@ describe('editing the exercises of a routine', () => {
       load: '',
       rest_seconds: null,
       notes: '',
+      catalog_id: null,
     })
   })
 

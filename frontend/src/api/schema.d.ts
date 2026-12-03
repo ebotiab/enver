@@ -1910,7 +1910,7 @@ export interface components {
             backups: components["schemas"]["StoredBackup"][];
         };
         /** Backup */
-        "Backup-Input": {
+        Backup: {
             /**
              * Format
              * @default enver
@@ -1963,75 +1963,7 @@ export interface components {
             /** Accounts */
             accounts?: components["schemas"]["AccountRecord"][];
             /** Categories */
-            categories?: components["schemas"]["Category-Input"][];
-            /** Transactions */
-            transactions?: components["schemas"]["TransactionInput"][];
-            /** Fixed Expenses */
-            fixed_expenses?: components["schemas"]["FixedExpenseInput"][];
-            /** Planned Incomes */
-            planned_incomes?: components["schemas"]["PlannedIncomeInput"][];
-            /** Savings Goals */
-            savings_goals?: components["schemas"]["SavingsGoalInput"][];
-            /** Notes */
-            notes?: components["schemas"]["NoteInput"][];
-            /** Flat Items */
-            flat_items?: components["schemas"]["FlatItemInput"][];
-        };
-        /** Backup */
-        "Backup-Output": {
-            /**
-             * Format
-             * @default enver
-             * @constant
-             */
-            format: "enver";
-            /**
-             * Version
-             * @default 1
-             * @constant
-             */
-            version: 1;
-            /** Exported At */
-            exported_at?: string | null;
-            profile?: components["schemas"]["ProfileInput"] | null;
-            /** Tasks */
-            tasks?: components["schemas"]["TaskRecord"][];
-            /** Events */
-            events?: components["schemas"]["EventRecord"][];
-            /** Habits */
-            habits?: components["schemas"]["HabitRecord"][];
-            /** Routines */
-            routines?: components["schemas"]["Routine"][];
-            /** Workouts */
-            workouts?: components["schemas"]["WorkoutInput"][];
-            /** Measurements */
-            measurements?: components["schemas"]["Measurement"][];
-            /** Guidelines */
-            guidelines?: components["schemas"]["GuidelineRecord"][];
-            /** Recipes */
-            recipes?: components["schemas"]["Recipe"][];
-            /** Meals */
-            meals?: components["schemas"]["MealRecord"][];
-            /** Menu Templates */
-            menu_templates?: components["schemas"]["MenuTemplateRecord"][];
-            /** Pantry */
-            pantry?: components["schemas"]["PantryItemInput"][];
-            /** Shopping Checks */
-            shopping_checks?: components["schemas"]["ShoppingCheckRecord"][];
-            /** Shopping Extras */
-            shopping_extras?: components["schemas"]["ShoppingExtraRecord"][];
-            /** Shopping Sections */
-            shopping_sections?: components["schemas"]["ShoppingSectionRecord"][];
-            /** Shopping Assignments */
-            shopping_assignments?: components["schemas"]["ShoppingAssignmentRecord"][];
-            /** Shopping Sections Given */
-            shopping_sections_given?: boolean | null;
-            /** Pantry Reviewed At */
-            pantry_reviewed_at?: string | null;
-            /** Accounts */
-            accounts?: components["schemas"]["AccountRecord"][];
-            /** Categories */
-            categories?: components["schemas"]["enver__api__finance__Category"][];
+            categories?: components["schemas"]["Category"][];
             /** Transactions */
             transactions?: components["schemas"]["TransactionInput"][];
             /** Fixed Expenses */
@@ -2067,17 +1999,17 @@ export interface components {
             /** Name En */
             name_en: string;
             /** Primary Muscles */
-            primary_muscles: components["schemas"]["Muscle"][];
+            primary_muscles: components["schemas"]["ExerciseMuscle"][];
             /** Secondary Muscles */
-            secondary_muscles: components["schemas"]["Muscle"][];
-            equipment: components["schemas"]["Equipment"] | null;
-            level: components["schemas"]["Level"];
-            category: components["schemas"]["enver__exercises__Category"];
+            secondary_muscles: components["schemas"]["ExerciseMuscle"][];
+            equipment: components["schemas"]["ExerciseEquipment"] | null;
+            level: components["schemas"]["ExerciseLevel"];
+            category: components["schemas"]["ExerciseCategory"];
             /** Images */
             images: string[];
         };
         /** Category */
-        "Category-Input": {
+        Category: {
             /** Name */
             name: string;
             /** Monthly Budget Cents */
@@ -2186,8 +2118,6 @@ export interface components {
             /** Bed */
             bed?: string | null;
         };
-        /** @enum {string} */
-        Equipment: "balón medicinal" | "bandas elásticas" | "barra" | "barra Z" | "fitball" | "kettlebell" | "mancuernas" | "máquina" | "otro" | "peso corporal" | "polea" | "rodillo de espuma";
         /**
          * Event
          * @description An event; in a list of days, one occurrence of it (which may be moved past the series'
@@ -2340,6 +2270,14 @@ export interface components {
              */
             notes: string;
         };
+        /** @enum {string} */
+        ExerciseCategory: "cardio" | "estiramientos" | "fuerza" | "halterofilia" | "pliometría" | "powerlifting" | "strongman";
+        /** @enum {string} */
+        ExerciseEquipment: "balón medicinal" | "bandas elásticas" | "barra" | "barra Z" | "fitball" | "kettlebell" | "mancuernas" | "máquina" | "otro" | "peso corporal" | "polea" | "rodillo de espuma";
+        /** @enum {string} */
+        ExerciseLevel: "principiante" | "intermedio" | "avanzado";
+        /** @enum {string} */
+        ExerciseMuscle: "abdominales" | "abductores" | "aductores" | "antebrazos" | "bíceps" | "cuello" | "cuádriceps" | "dorsales" | "espalda media" | "gemelos" | "glúteos" | "hombros" | "isquiotibiales" | "lumbares" | "pecho" | "trapecios" | "tríceps";
         /** ExerciseProgress */
         ExerciseProgress: {
             /** Exercise */
@@ -2743,8 +2681,6 @@ export interface components {
             /** Sets */
             sets: components["schemas"]["SetSummary"][];
         };
-        /** @enum {string} */
-        Level: "principiante" | "intermedio" | "avanzado";
         /** LoadPoint */
         LoadPoint: {
             /**
@@ -2952,8 +2888,6 @@ export interface components {
             /** Available Cents */
             available_cents: number | null;
         };
-        /** @enum {string} */
-        Muscle: "abdominales" | "abductores" | "aductores" | "antebrazos" | "bíceps" | "cuello" | "cuádriceps" | "dorsales" | "espalda media" | "gemelos" | "glúteos" | "hombros" | "isquiotibiales" | "lumbares" | "pecho" | "trapecios" | "tríceps";
         Name: string;
         /** NetWorthPoint */
         NetWorthPoint: {
@@ -4124,32 +4058,11 @@ export interface components {
                 [key: string]: number;
             };
         };
-        /** Category */
-        enver__api__finance__Category: {
-            /** Name */
-            name: string;
-            /** Monthly Budget Cents */
-            monthly_budget_cents?: number | null;
-            /**
-             * Position
-             * @default 0
-             */
-            position: number;
-            /**
-             * Archived
-             * @default false
-             */
-            archived: boolean;
-            /** Id */
-            id: number;
-        };
         /** ImportResult */
         enver__api__finance__ImportResult: {
             /** Imported */
             imported: number;
         };
-        /** @enum {string} */
-        enver__exercises__Category: "cardio" | "estiramientos" | "fuerza" | "halterofilia" | "pliometría" | "powerlifting" | "strongman";
     };
     responses: never;
     parameters: never;
@@ -6865,7 +6778,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["enver__api__finance__Category"][];
+                    "application/json": components["schemas"]["Category"][];
                 };
             };
         };
@@ -6889,7 +6802,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["enver__api__finance__Category"];
+                    "application/json": components["schemas"]["Category"];
                 };
             };
             /** @description Validation Error */
@@ -6924,7 +6837,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["enver__api__finance__Category"];
+                    "application/json": components["schemas"]["Category"];
                 };
             };
             /** @description Validation Error */
@@ -8003,7 +7916,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Backup-Output"];
+                    "application/json": components["schemas"]["Backup"];
                 };
             };
         };
@@ -8020,7 +7933,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Backup-Input"];
+                "application/json": components["schemas"]["Backup"];
             };
         };
         responses: {

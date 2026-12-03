@@ -21,7 +21,7 @@ from pydantic import BaseModel, TypeAdapter
 
 CATALOG = Path(__file__).with_name("exercises.json")
 
-type Muscle = Literal[
+type ExerciseMuscle = Literal[
     "abdominales",
     "abductores",
     "aductores",
@@ -40,7 +40,7 @@ type Muscle = Literal[
     "trapecios",
     "tríceps",
 ]
-type Equipment = Literal[
+type ExerciseEquipment = Literal[
     "balón medicinal",
     "bandas elásticas",
     "barra",
@@ -54,8 +54,8 @@ type Equipment = Literal[
     "polea",
     "rodillo de espuma",
 ]
-type Level = Literal["principiante", "intermedio", "avanzado"]
-type Category = Literal[
+type ExerciseLevel = Literal["principiante", "intermedio", "avanzado"]
+type ExerciseCategory = Literal[
     "cardio",
     "estiramientos",
     "fuerza",
@@ -75,12 +75,12 @@ class CatalogExercise(BaseModel):
     name: str
     #: The source's English name, to search by it too.
     name_en: str
-    primary_muscles: list[Muscle]
-    secondary_muscles: list[Muscle]
+    primary_muscles: list[ExerciseMuscle]
+    secondary_muscles: list[ExerciseMuscle]
     #: Null when it needs nothing in particular.
-    equipment: Equipment | None
-    level: Level
-    category: Category
+    equipment: ExerciseEquipment | None
+    level: ExerciseLevel
+    category: ExerciseCategory
     #: The pictures' paths in the visor (`/exercises/<id>/<n>.webp`), in order.
     images: list[str]
 
@@ -108,7 +108,7 @@ def plain(text: str) -> str:
 
 
 def search(
-    text: str = "", muscle: Muscle | None = None, equipment: Equipment | None = None
+    text: str = "", muscle: ExerciseMuscle | None = None, equipment: ExerciseEquipment | None = None
 ) -> list[CatalogExercise]:
     """The exercises whose Spanish or English name contains every word of `text` (ignoring case
     and accents), that work `muscle` (as a main or a secondary one) and use `equipment`. Those

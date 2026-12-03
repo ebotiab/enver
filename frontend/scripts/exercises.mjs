@@ -88,11 +88,24 @@ function translate(table, value, what, id) {
 async function source(path) {
   if (LOCAL) return readFile(`${LOCAL}/${path}`)
   for (let attempt = 1; ; attempt++) {
-    const response = await fetch(RAW + path)
-    if (response.ok) return Buffer.from(await response.arrayBuffer())
-    if (attempt === 4) throw new Error(`${path}: ${response.status}`)
+    let failure
+    try {
+      const response = await fetch(RAW + path)
+      if (response.ok) return Buffer.from(await response.arrayBuffer())
+      failure = `HTTP ${response.status}`
+    } catch (error) {
+      failure = error.message
+    }
+    if (attempt === 4) throw new Error(`Could not download ${path}: ${failure}`)
     await new Promise((resolve) => setTimeout(resolve, 1000 * attempt))
   }
+}
+
+/** A download started ahead of its turn: its failure waits until it is awaited. */
+function ahead(path) {
+  const download = source(path)
+  download.catch(() => {})
+  return download
 }
 
 const exercises = JSON.parse((await source('dist/exercises.json')).toString('utf8'))
@@ -117,6 +130,11 @@ const catalog = shown.map((e) => {
 })
 const unused = Object.keys(NAMES).filter((id) => !catalog.some((e) => e.id === id))
 if (unused.length) throw new Error(`Names for exercises not in the catalog: ${unused.join(', ')}`)
+// Routines link to the catalog by id: an id that goes away would leave their links pointing at
+// nothing, so a newer source that drops one stops here (docs/exercise-catalog.md).
+const previous = await readFile(CATALOG, 'utf8').then(JSON.parse, () => [])
+const dropped = previous.map((e) => e.id).filter((id) => !catalog.some((e) => e.id === id))
+if (dropped.length) throw new Error(`Exercises that would leave the catalog: ${dropped.join(', ')}`)
 
 const browser = await chromium.launch(
   process.env.ENVER_CHROME_PATH ? { executablePath: process.env.ENVER_CHROME_PATH } : {},
@@ -150,10 +168,10 @@ try {
   const queue = shown.flatMap((e) =>
     e.images.map((path, n) => ({ id: e.id, path: `exercises/${path}`, n })),
   )
-  const downloads = queue.map((item, i) => ({ ...item, jpeg: i < 8 ? source(item.path) : null }))
+  const downloads = queue.map((item, i) => ({ ...item, jpeg: i < 8 ? ahead(item.path) : null }))
   for (const [i, item] of downloads.entries()) {
-    const ahead = downloads[i + 8]
-    if (ahead) ahead.jpeg = source(ahead.path)
+    const next = downloads[i + 8]
+    if (next) next.jpeg = ahead(next.path)
     const webp = Buffer.from(await encode(await item.jpeg), 'base64')
     item.jpeg = null
     await mkdir(`${PUBLIC}exercises/${item.id}`, { recursive: true })

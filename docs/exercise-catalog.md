@@ -36,6 +36,9 @@ and encodes again as WebP.
 
 Change `COMMIT` in the script and run it. It stops if the source brings a muscle, an equipment, a
 level or a category its tables do not have, or an exercise without a Spanish name: add them
-(`src/enver/exercises.py` lists the same values as types). An id the source removes would leave
-routines linked to it refused on their next save, so check `git diff` of the catalog for removed
-ids before merging.
+(`src/enver/exercises.py` lists the same values as types). It also stops if an exercise of the
+current catalog would go away: routines may link to it, and saving one would then be refused.
+Decide what to do with those links before going further.
+
+Chrome's WebP encoder changes between versions: running the script again with another Chrome
+gives the same catalog, but pictures that are not byte for byte the same (and a large diff).

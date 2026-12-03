@@ -88,6 +88,14 @@ curl -s "${auth[@]}" -X POST "$ENVER_URL/api/workouts" -d \
   '{"routine_id": 1, "day": "2026-12-01", "title": "Fuerza de tren superior", "minutes": 46, "effort": 7,
     "sets": [{"exercise": "Press militar", "reps": 10, "load_kg": 12}]}'
 
+# A routine whose exercises are linked to the exercise catalog (GET /api/exercises: the same for
+# everyone, with each exercise's id, Spanish name, muscles, equipment and pictures). "catalog_id"
+# is optional and an id the catalog lacks is refused (422); the name stays the routine's own.
+curl -s "${auth[@]}" -X POST "$ENVER_URL/api/routines" -d \
+  '{"name": "Fuerza A", "weekdays": [1, 4], "exercises": [
+     {"name": "Press de banca", "catalog_id": "Barbell_Bench_Press_-_Medium_Grip", "sets": 4, "reps": "8"},
+     {"name": "Sentadilla con barra", "catalog_id": "Barbell_Squat", "sets": 4, "reps": "8"}]}'
+
 # A guideline to keep in view while training, about one routine, until further notice
 # ("ends_on": null). GET /api/guidelines says which are in force ("state": "current").
 curl -s "${auth[@]}" -X POST "$ENVER_URL/api/guidelines" -d \
@@ -108,7 +116,8 @@ each tool goes through the same route and rules as the API: it acts as the key's
 | `get_menu` | The menu of a week, Monday to Sunday. |
 | `get_shopping_list` | The shopping list of a week (`GET /api/shopping/{week}`). |
 | `search_recipes` | Recipes whose name or an ingredient contains a text, ignoring case and accents; at most 20. |
-| `list_routines` | The training routines, with their ids. |
+| `list_routines` | The training routines, with their ids and each exercise's `catalog_id`. |
+| `search_exercises` | The exercise catalog (the same for everyone) by words of the name in Spanish or English, a muscle or the equipment; at most 20. Routines are created or changed through the API (`POST`/`PUT /api/routines`), linking an exercise by its `catalog_id`. |
 | `get_assistant_notes` | The person's notes for assistants, their serving size (`portion_factor`) and the list of their context notes. |
 | `read_note` | One context note, by its slug. |
 | `add_expense` | An expense, with `source: "agent"`; a category by its name. |
