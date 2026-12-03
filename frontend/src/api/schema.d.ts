@@ -2007,6 +2007,8 @@ export interface components {
             category: components["schemas"]["ExerciseCategory"];
             /** Images */
             images: string[];
+            /** Steps */
+            steps: components["schemas"]["ExerciseStep"][];
         };
         /** Category */
         Category: {
@@ -2286,6 +2288,7 @@ export interface components {
             /** History */
             history: components["schemas"]["LoadPoint"][];
         };
+        ExerciseStep: string;
         /**
          * ExpectedIncome
          * @description Planned income in a month it falls in: expected, not collected.
