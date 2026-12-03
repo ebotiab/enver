@@ -6,7 +6,7 @@
 // it, stays at the very top; the filters take one row until one is opened; the first results come
 // right under them; "use it as typed" waits after the third result, never at the end of a list.
 import { BicepsFlexed, ChevronDown, CircleX, Dumbbell, PenLine, Search, X } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useId, useMemo, useState, type ReactNode } from 'react'
 
 import type { CatalogExercise } from '../../api/client'
 import { cx } from '../../lib/cx'
@@ -51,8 +51,11 @@ function Picker({ initial, onPick, onOwn, onClose }: Omit<Props, 'open'>) {
   const found = useMemo(() => {
     if (!catalog.data) return []
     const all = search(catalog.data, typed, muscle, equipment)
-    // Nothing asked yet: the common exercises, to choose by their picture without typing.
-    return typed === '' && !filtered ? all.filter((exercise) => exercise.common_rank) : all
+    if (typed !== '' || filtered) return all
+    // Nothing asked yet: the common exercises, to choose by their picture without typing (all
+    // of them, in a search's order, from a catalog kept from before they were marked).
+    const common = all.filter((exercise) => exercise.common_rank)
+    return common.length > 0 ? common : all
   }, [catalog.data, typed, muscle, equipment, filtered])
   const visible = found.slice(0, shown)
 
@@ -143,12 +146,17 @@ function Picker({ initial, onPick, onOwn, onClose }: Omit<Props, 'open'>) {
         <>
           <ul aria-label="Ejercicios del catálogo" className="-mx-2 grid min-w-0 gap-1">
             {visible.map((exercise, index) => (
-              <Row key={exercise.id}>
-                <Result exercise={exercise} onPick={() => onPick(exercise)} />
+              <Fragment key={exercise.id}>
+                <li className="min-w-0">
+                  <Result exercise={exercise} onPick={() => onPick(exercise)} />
+                </li>
                 {own && index === Math.min(OWN_AFTER, visible.length) - 1 && (
-                  <div className="px-2 py-1">{own}</div>
+                  // Not a result: read as the button it is, between them.
+                  <li role="none" className="px-2 py-1">
+                    {own}
+                  </li>
                 )}
-              </Row>
+              </Fragment>
             ))}
           </ul>
           {found.length > shown && (
@@ -160,10 +168,6 @@ function Picker({ initial, onPick, onOwn, onClose }: Omit<Props, 'open'>) {
       )}
     </div>
   )
-}
-
-function Row({ children }: { children: ReactNode }) {
-  return <li className="min-w-0">{children}</li>
 }
 
 function Result({ exercise, onPick }: { exercise: CatalogExercise; onPick: () => void }) {
@@ -200,6 +204,7 @@ type FiltersProps = {
  */
 function Filters({ muscle, equipment, onMuscle, onEquipment }: FiltersProps) {
   const [opened, setOpened] = useState<'muscle' | 'equipment' | null>(null)
+  const options = useId()
   return (
     <div className="grid min-w-0 gap-2">
       <div className="flex min-w-0 gap-2">
@@ -207,6 +212,7 @@ function Filters({ muscle, equipment, onMuscle, onEquipment }: FiltersProps) {
           name="Músculo"
           icon={<BicepsFlexed className="size-5 shrink-0" aria-hidden />}
           value={muscle}
+          controls={options}
           expanded={opened === 'muscle'}
           onClick={() => setOpened(opened === 'muscle' ? null : 'muscle')}
         />
@@ -214,12 +220,14 @@ function Filters({ muscle, equipment, onMuscle, onEquipment }: FiltersProps) {
           name="Material"
           icon={<Dumbbell className="size-5 shrink-0" aria-hidden />}
           value={equipment}
+          controls={options}
           expanded={opened === 'equipment'}
           onClick={() => setOpened(opened === 'equipment' ? null : 'equipment')}
         />
       </div>
       {opened === 'muscle' && (
         <Options
+          id={options}
           name="Músculo"
           options={MUSCLES}
           value={muscle}
@@ -231,6 +239,7 @@ function Filters({ muscle, equipment, onMuscle, onEquipment }: FiltersProps) {
       )}
       {opened === 'equipment' && (
         <Options
+          id={options}
           name="Material"
           options={EQUIPMENT}
           value={equipment}
@@ -244,7 +253,7 @@ function Filters({ muscle, equipment, onMuscle, onEquipment }: FiltersProps) {
   )
 }
 
-const CHIP = 'inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm'
+const CHIP = 'inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-sm'
 const CHOSEN = 'border-accent bg-accent font-medium text-on-accent'
 const NOT_CHOSEN = 'border-line text-ink hover:border-ink-faint'
 
@@ -252,18 +261,22 @@ type ToggleProps = {
   name: string
   icon: ReactNode
   value: string | undefined
+  /** The id of the options it opens. */
+  controls: string
   expanded: boolean
   onClick: () => void
 }
 
-function Toggle({ name, icon, value, expanded, onClick }: ToggleProps) {
+function Toggle({ name, icon, value, controls, expanded, onClick }: ToggleProps) {
   return (
     <button
       type="button"
       aria-expanded={expanded}
+      aria-controls={controls}
       aria-label={value ? `${name}: ${label(value)}` : name}
       onClick={onClick}
-      className={cx(CHIP, 'min-w-0', value ? CHOSEN : NOT_CHOSEN)}
+      // Two long choices share the row: each may shrink and cut its text, never push it wider.
+      className={cx(CHIP, 'max-w-fit min-w-0 flex-1 shrink', value ? CHOSEN : NOT_CHOSEN)}
     >
       {icon}
       <span className="min-w-0 truncate">{value ? label(value) : name}</span>
@@ -276,6 +289,7 @@ function Toggle({ name, icon, value, expanded, onClick }: ToggleProps) {
 }
 
 type OptionsProps<T extends string> = {
+  id: string
   name: string
   options: readonly T[]
   value: T | undefined
@@ -283,10 +297,13 @@ type OptionsProps<T extends string> = {
 }
 
 /** A filter's options: a row that scrolls sideways on a phone and wraps on a wide screen. */
-function Options<T extends string>({ name, options, value, onChange }: OptionsProps<T>) {
+function Options<T extends string>({ id, name, options, value, onChange }: OptionsProps<T>) {
   return (
     // A fieldset grows to fit its content unless told otherwise (min-w-0): this row scrolls.
-    <fieldset className="-mx-5 flex min-w-0 gap-2 overflow-x-auto px-5 [scrollbar-width:none] sm:-mx-6 sm:flex-wrap sm:px-6">
+    <fieldset
+      id={id}
+      className="-mx-5 flex min-w-0 gap-2 overflow-x-auto px-5 [scrollbar-width:none] sm:-mx-6 sm:flex-wrap sm:px-6"
+    >
       <legend className="sr-only">{name}</legend>
       {options.map((option) => (
         <button
@@ -294,7 +311,7 @@ function Options<T extends string>({ name, options, value, onChange }: OptionsPr
           type="button"
           aria-pressed={value === option}
           onClick={() => onChange(value === option ? undefined : option)}
-          className={cx(CHIP, 'whitespace-nowrap', value === option ? CHOSEN : NOT_CHOSEN)}
+          className={cx(CHIP, 'shrink-0 whitespace-nowrap', value === option ? CHOSEN : NOT_CHOSEN)}
         >
           {label(option)}
         </button>

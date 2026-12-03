@@ -134,8 +134,16 @@ async def test_the_catalog_is_served_to_whoever_signs_in(api: Api) -> None:
     assert bench["primary_muscles"] == ["pecho"]
     assert bench["equipment"] == "barra"
     assert bench["images"] == [f"/exercises/{BENCH}/0.webp", f"/exercises/{BENCH}/1.webp"]
-    # The same for everyone and changed only by a deploy: the browser keeps it, privately.
-    assert answer.headers["cache-control"] == "private, max-age=86400"
+    # The same for everyone and changed only by a deploy: the browser keeps it, privately, and
+    # asks whether it changed before using it again, so a deploy reaches it at once.
+    assert answer.headers["cache-control"] == "private, no-cache"
+    tag = answer.headers["etag"]
+    again = await api.ada.get("/api/exercises", headers={"If-None-Match": tag})
+    assert again.status_code == 304
+    assert again.content == b""
+    assert again.headers["etag"] == tag
+    other = await api.ada.get("/api/exercises", headers={"If-None-Match": '"another"'})
+    assert other.status_code == 200
     refused = await api.anonymous.get("/api/exercises")
     assert refused.status_code == 401
     assert refused.headers["cache-control"] == "no-store"

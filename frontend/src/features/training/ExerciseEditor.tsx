@@ -32,8 +32,11 @@ export function ExerciseEditor({ exercises, onChange }: Props) {
   const [picking, setPicking] = useState<number | null>(null)
   /** The suggestions turned down while this form is open, by the exercise's key. */
   const [dismissed, setDismissed] = useState<ReadonlySet<number>>(new Set())
-  /** The catalog's names offered to exercises linked with a name of their own, by key. */
-  const [renames, setRenames] = useState<ReadonlyMap<number, string>>(new Map())
+  /**
+   * The catalog's names offered to exercises linked with a name of their own, by key, with the
+   * link they came with: shown only while the exercise is still linked to that one.
+   */
+  const [renames, setRenames] = useState<ReadonlyMap<number, Rename>>(new Map())
   /** The exercise just added, while it has no name: closing the catalog without one drops it. */
   const [fresh, setFresh] = useState<number | null>(null)
   const chosen = exercises.find((exercise) => exercise.key === picking)
@@ -53,21 +56,32 @@ export function ExerciseEditor({ exercises, onChange }: Props) {
     setFresh(key)
   }
 
-  function offerName(key: number, name: string | null) {
+  function offerName(key: number, offer: Rename | null) {
     const next = new Map(renames)
-    if (name === null) next.delete(key)
-    else next.set(key, name)
+    if (offer === null) next.delete(key)
+    else next.set(key, offer)
     setRenames(next)
+  }
+
+  /** Drops an exercise, and what was offered or turned down for it: its key may come back. */
+  function remove(key: number) {
+    onChange(exercises.filter((exercise) => exercise.key !== key))
+    offerName(key, null)
+    const left = new Set(dismissed)
+    left.delete(key)
+    setDismissed(left)
   }
 
   function pick(found: CatalogExercise) {
     if (!chosen) return
     if (chosen.name.trim() === '') {
       set(chosen.key, { name: found.name, catalogId: found.id })
+      offerName(chosen.key, null)
     } else {
       // Linked under the name it had: the catalog's is offered, never put in its place.
       set(chosen.key, { catalogId: found.id })
-      offerName(chosen.key, found.name === chosen.name.trim() ? null : found.name)
+      const same = found.name === chosen.name.trim()
+      offerName(chosen.key, same ? null : { catalogId: found.id, name: found.name })
     }
     setPicking(null)
     setFresh(null)
@@ -75,9 +89,7 @@ export function ExerciseEditor({ exercises, onChange }: Props) {
 
   function close() {
     // An exercise added and left without a name would only stop the routine from saving.
-    if (chosen && chosen.key === fresh && chosen.name.trim() === '') {
-      onChange(exercises.filter((exercise) => exercise.key !== chosen.key))
-    }
+    if (chosen && chosen.key === fresh && chosen.name.trim() === '') remove(chosen.key)
     setPicking(null)
     setFresh(null)
   }
@@ -93,7 +105,9 @@ export function ExerciseEditor({ exercises, onChange }: Props) {
           !exercise.catalogId && catalog.data && !dismissed.has(exercise.key)
             ? nearest(catalog.data, exercise.name)
             : null
-        const rename = linked ? renames.get(exercise.key) : undefined
+        const offered = renames.get(exercise.key)
+        const rename =
+          linked && offered?.catalogId === exercise.catalogId ? offered.name : undefined
         return (
           <fieldset key={exercise.key} className="rounded-xl border border-line px-3 pb-3">
             {/* The legend names the group, so "Nombre" reads as the name of this exercise. */}
@@ -211,7 +225,7 @@ export function ExerciseEditor({ exercises, onChange }: Props) {
                 </IconButton>
                 <IconButton
                   label={`Quitar el ejercicio ${index + 1}`}
-                  onClick={() => onChange(exercises.filter((other) => other.key !== exercise.key))}
+                  onClick={() => remove(exercise.key)}
                 >
                   <Trash2 className="size-5" aria-hidden />
                 </IconButton>
@@ -241,6 +255,8 @@ export function ExerciseEditor({ exercises, onChange }: Props) {
     </div>
   )
 }
+
+type Rename = { catalogId: string; name: string }
 
 type OfferProps = {
   question: string

@@ -19,6 +19,7 @@ Rules it keeps:
   and the way back.
 """
 
+import hashlib
 import unicodedata
 from functools import cache
 from pathlib import Path
@@ -106,6 +107,12 @@ def catalog() -> tuple[CatalogExercise, ...]:
     """Every exercise, by id. Read once per process."""
     adapter = TypeAdapter(tuple[CatalogExercise, ...])
     return adapter.validate_json(CATALOG.read_bytes())
+
+
+@cache
+def version() -> str:
+    """What tells this catalog from another: a hash of its file, which only a deploy changes."""
+    return hashlib.sha256(CATALOG.read_bytes()).hexdigest()[:16]
 
 
 @cache

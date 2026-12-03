@@ -419,10 +419,14 @@ test.describe('the routines', () => {
     await expect(results.locator('img:not([aria-hidden])')).toHaveCount(5)
     // "Use it as typed" waits after the third, in reach.
     const own = picker.getByRole('button', { name: 'Usar «press» tal cual' })
-    await expect(
-      results.nth(2).getByRole('button', { name: 'Usar «press» tal cual' }),
-    ).toBeVisible()
     await expect(own).toBeVisible()
+    const [third, ownBox, fourth] = await Promise.all([
+      results.nth(2).boundingBox(),
+      own.boundingBox(),
+      results.nth(3).boundingBox(),
+    ])
+    expect(ownBox!.y).toBeGreaterThan(third!.y)
+    expect(ownBox!.y).toBeLessThan(fourth!.y)
 
     // Filters narrow it down: a muscle and a kind of equipment, opened and tapped.
     await picker.getByRole('button', { name: 'Músculo', exact: true }).click()
@@ -481,6 +485,19 @@ test.describe('the routines', () => {
         .evaluate((img) => getComputedStyle(img).objectFit)
     await expect.poll(() => fit('Press Svend')).toBe('contain')
     await expect.poll(() => fit('Press de banca')).toBe('cover')
+  })
+
+  test('shows every exercise before typing when the catalog marks none as common', async ({
+    page,
+  }) => {
+    // A catalog kept from before the common ones were marked must not leave the picker empty.
+    const old = catalog.map((exercise) => ({ ...exercise, common_rank: undefined }))
+    await mockApi(page, { 'GET /api/routines': [gym], 'GET /api/exercises': old })
+    await page.goto('/deporte?v=rutinas')
+    await page.getByRole('button', { name: 'Editar Fuerza A' }).click()
+    await page.getByRole('button', { name: 'Añadir ejercicio' }).click()
+    const picker = page.getByRole('dialog', { name: 'Elegir ejercicio' })
+    await expect(picker.getByRole('listitem')).toHaveCount(catalog.length)
   })
 
   test('closes the catalog without a choice and drops the exercise just added', async ({
@@ -607,13 +624,25 @@ test.describe('the routines', () => {
     await expect(first.getByLabel('Nombre', { exact: true })).toHaveValue('Remo')
     await first.getByRole('button', { name: 'Usar el nombre Peso muerto' }).click()
     await expect(first.getByLabel('Nombre', { exact: true })).toHaveValue('Peso muerto')
+
+    // An offer belongs to its exercise and its link: never shown on another that takes its place.
+    await page.getByRole('button', { name: 'Elegir del catálogo el ejercicio 2' }).click()
+    await picker.getByRole('searchbox').fill('curl')
+    await picker.getByRole('button', { name: 'Curl de bíceps con barra', exact: true }).click()
+    await expect(second.getByText('¿Llamarlo así?')).toBeVisible()
+    await form.getByRole('button', { name: 'Quitar el ejercicio 2' }).click()
+    await form.getByRole('button', { name: 'Añadir ejercicio' }).click()
+    await picker.getByRole('searchbox').fill('plancha')
+    await picker.getByRole('button', { name: 'Plancha', exact: true }).click()
+    await expect(second.getByLabel('Nombre', { exact: true })).toHaveValue('Plancha')
+    await expect(second.getByText('¿Llamarlo así?')).toBeHidden()
+    await form.getByRole('button', { name: 'Quitar el ejercicio 2' }).click()
     await form.getByRole('button', { name: 'Guardar' }).click()
 
     await expect(form).toBeHidden()
     const [sent] = api.sent('PUT /api/routines/1') as { exercises: unknown[] }[]
     expect(sent?.exercises).toEqual([
       { ...row, name: 'Peso muerto', catalog_id: 'Barbell_Deadlift' },
-      { ...press, catalog_id: 'Barbell_Bench_Press_-_Medium_Grip' },
     ])
   })
 
@@ -691,6 +720,20 @@ test.describe('the routines', () => {
       await search.fill('Press de banca con mancuernas en banco plano con pausa abajo y arriba')
       await expect(picker.getByText('Nada así en el catálogo.')).toBeVisible()
       await fits()
+
+      // The longest filters chosen share their row without pushing it wider.
+      await picker.getByRole('button', { name: 'Músculo', exact: true }).click()
+      await picker.getByRole('button', { name: 'Espalda media', exact: true }).click()
+      await picker.getByRole('button', { name: 'Material', exact: true }).click()
+      await picker.getByRole('button', { name: 'Rodillo de espuma', exact: true }).click()
+      await expect(
+        picker.getByRole('button', { name: 'Material: Rodillo de espuma' }),
+      ).toBeVisible()
+      await fits()
+      await picker.getByRole('button', { name: 'Músculo: Espalda media' }).click()
+      await picker.getByRole('button', { name: 'Espalda media', exact: true }).click()
+      await picker.getByRole('button', { name: 'Material: Rodillo de espuma' }).click()
+      await picker.getByRole('button', { name: 'Rodillo de espuma', exact: true }).click()
 
       await search.fill('a')
       await expect(picker.getByRole('button', { name: longest })).toBeVisible()
