@@ -162,7 +162,8 @@ for (const [table, file] of [
   [STEPS, 'exercises-steps-es.json'],
 ]) {
   const unused = Object.keys(table).filter((id) => !catalog.some((e) => e.id === id))
-  if (unused.length) throw new Error(`${file} has exercises not in the catalog: ${unused.join(', ')}`)
+  if (unused.length)
+    throw new Error(`${file} has exercises not in the catalog: ${unused.join(', ')}`)
 }
 // Routines link to the catalog by id: an id that goes away would leave their links pointing at
 // nothing, so a newer source that drops one stops here (docs/exercise-catalog.md).

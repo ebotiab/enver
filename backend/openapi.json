@@ -7175,6 +7175,15 @@
             },
             "type": "array",
             "title": "Images"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/ExerciseStep"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "minItems": 2,
+            "title": "Steps"
           }
         },
         "type": "object",
@@ -7187,7 +7196,8 @@
           "equipment",
           "level",
           "category",
-          "images"
+          "images",
+          "steps"
         ],
         "title": "CatalogExercise",
         "description": "An exercise of the catalog, with its pictures: where it starts and where it ends."
@@ -8074,6 +8084,11 @@
           "history"
         ],
         "title": "ExerciseProgress"
+      },
+      "ExerciseStep": {
+        "type": "string",
+        "maxLength": 110,
+        "minLength": 1
       },
       "ExpectedIncome": {
         "properties": {

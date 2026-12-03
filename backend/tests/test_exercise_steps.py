@@ -35,7 +35,8 @@ def test_every_exercise_has_two_to_four_short_steps() -> None:
             assert step, exercise.id
             assert len(step) <= 110, (exercise.id, len(step), step)
             assert step[0].isupper(), (exercise.id, step)
-            assert step.endswith(".") and not step.endswith(".."), (exercise.id, step)
+            assert step.endswith("."), (exercise.id, step)
+            assert not step.endswith(".."), (exercise.id, step)
             assert "\n" not in step, exercise.id
 
 
