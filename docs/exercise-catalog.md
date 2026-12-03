@@ -53,7 +53,7 @@ files under `frontend/public/exercises/` with the same paths.
 ## Common exercises
 
 The source orders nothing by how often an exercise is done: a search for "press" would show the
-JM press before the bench press. `exercises-common.json` lists, by hand, the 60 to 80 exercises
+JM press before the bench press. `exercises-common.json` lists, by hand, the 60 to 90 exercises
 anyone does in a gym, the most common first; the script gives each its place (`common_rank`, 1
 the first; null for the rest). A search puts them first within the same match of the text
 (`exercises.search` in the backend, `catalog.ts` in the visor, in the same order), and the visor

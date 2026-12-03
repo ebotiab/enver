@@ -675,6 +675,68 @@ test.describe('the routines', () => {
     ])
   })
 
+  test('drops a filter in one tap and finds its choice again in sight', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 })
+    await mockApi(page, { 'GET /api/routines': [gym], 'GET /api/exercises': catalog })
+    await page.goto('/deporte?v=rutinas')
+    await page.getByRole('button', { name: 'Editar Fuerza A' }).click()
+    await page.getByRole('button', { name: 'Añadir ejercicio' }).click()
+    const picker = page.getByRole('dialog', { name: 'Elegir ejercicio' })
+    const search = picker.getByRole('searchbox', { name: 'Buscar ejercicio' })
+
+    // One of the last options, far along its row: chosen, the field is ready to type again.
+    await picker.getByRole('button', { name: 'Músculo', exact: true }).click()
+    await picker.getByRole('button', { name: 'Abductores', exact: true }).click()
+    await expect(search).toBeFocused()
+    // Opened again, the row shows the chosen option.
+    await picker.getByRole('button', { name: 'Músculo: Abductores' }).click()
+    await expect(picker.getByRole('button', { name: 'Abductores', exact: true })).toBeInViewport()
+    await picker.getByRole('button', { name: 'Músculo: Abductores' }).click()
+
+    // The ✕ in the chip drops it at once.
+    const clear = picker.getByRole('button', { name: 'Quitar Abductores' })
+    const box = await clear.boundingBox()
+    expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(40)
+    await clear.click()
+    await expect(picker.getByRole('button', { name: 'Músculo', exact: true })).toBeVisible()
+    await expect(search).toBeFocused()
+    await expect(picker.getByRole('listitem').first()).toContainText('Press de banca')
+  })
+
+  test('opens the catalog on a long name with results, nothing past the right edge', async ({
+    page,
+  }) => {
+    const named = (name: string) => ({ ...press, name })
+    await mockApi(page, {
+      'GET /api/routines': [
+        { ...gym, exercises: [named('Press de banca con mancuernas'), named(longest)] },
+      ],
+      'GET /api/exercises': catalog,
+    })
+    const picker = page.getByRole('dialog', { name: 'Elegir ejercicio' })
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto('/deporte?v=rutinas')
+      await page.getByRole('button', { name: 'Editar Fuerza A' }).click()
+      for (const index of [1, 2]) {
+        await page
+          .getByRole('button', { name: `Elegir del catálogo el ejercicio ${index}` })
+          .click()
+        await expect(picker.getByRole('listitem').first()).toBeVisible()
+        await expect(picker.getByRole('button', { name: /tal cual$/ })).toBeVisible()
+        const widths = await picker.evaluate((dialog) => {
+          const edge = dialog.getBoundingClientRect().right
+          const past = [...dialog.querySelectorAll('li, button')].filter(
+            (element) => element.getBoundingClientRect().right > edge + 0.5,
+          )
+          return { overflow: dialog.scrollWidth - dialog.clientWidth, past: past.length }
+        })
+        expect(widths, `${width} px, exercise ${index}`).toEqual({ overflow: 0, past: 0 })
+        await picker.getByRole('button', { name: 'Cerrar' }).click()
+      }
+    }
+  })
+
   test('keeps the catalog search within a small phone, its field always in sight', async ({
     page,
   }, testInfo) => {

@@ -81,7 +81,7 @@ describe('searching the exercise catalog', () => {
     ])
     expect(names(search(catalog, 'sentadilla').slice(0, 3))).toEqual([
       'Sentadilla con barra',
-      'Sentadilla split con mancuernas',
+      'Sentadilla búlgara con mancuernas',
       'Sentadilla goblet',
     ])
     expect(names(search(catalog, 'plancha'))).toEqual([

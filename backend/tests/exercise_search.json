@@ -18,6 +18,11 @@
     { "text": "hip thrust", "first": ["Barbell_Hip_Thrust"] },
     { "text": "jalon", "first": ["Wide-Grip_Lat_Pulldown"] },
     { "text": "zancadas", "first": ["Dumbbell_Lunges"] },
+    { "text": "pre", "first": ["Barbell_Bench_Press_-_Medium_Grip", "Standing_Military_Press", "Dumbbell_Bench_Press", "Leg_Press", "EZ-Bar_Skullcrusher"] },
+    { "text": "bulgara", "first": ["Split_Squat_with_Dumbbells"] },
+    { "text": "split squat", "first": ["Split_Squat_with_Dumbbells"] },
+    { "text": "contractora", "first": ["Butterfly"] },
+    { "text": "aductores", "first": ["Thigh_Adductor"] },
     { "text": "", "muscle": "pecho", "first": ["Barbell_Bench_Press_-_Medium_Grip", "Dumbbell_Bench_Press"] },
     { "text": "", "equipment": "mancuernas", "first": ["Dumbbell_Bench_Press", "Incline_Dumbbell_Press"] },
     { "text": "press", "muscle": "hombros", "first": ["Standing_Military_Press"] }

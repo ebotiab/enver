@@ -6,7 +6,7 @@
 // it, stays at the very top; the filters take one row until one is opened; the first results come
 // right under them; "use it as typed" waits after the third result, never at the end of a list.
 import { BicepsFlexed, ChevronDown, CircleX, Dumbbell, PenLine, Search, X } from 'lucide-react'
-import { Fragment, useId, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import type { CatalogExercise } from '../../api/client'
 import { cx } from '../../lib/cx'
@@ -46,6 +46,18 @@ function Picker({ initial, onPick, onOwn, onClose }: Omit<Props, 'open'>) {
   const [muscle, setMuscle] = useState<Muscle>()
   const [equipment, setEquipment] = useState<Equipment>()
   const [shown, setShown] = useState(PAGE)
+  const field = useRef<HTMLInputElement>(null)
+  const selected = useRef(false)
+  const root = useRef<HTMLDivElement>(null)
+  // Whether the sheet is scrolled: a line under the field then marks where the results go under.
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    const sheet = root.current?.closest('dialog')
+    if (!sheet) return
+    const update = () => setScrolled(sheet.scrollTop > 0)
+    sheet.addEventListener('scroll', update, { passive: true })
+    return () => sheet.removeEventListener('scroll', update)
+  }, [])
   const typed = text.trim()
   const filtered = muscle !== undefined || equipment !== undefined
   const found = useMemo(() => {
@@ -68,9 +80,14 @@ function Picker({ initial, onPick, onOwn, onClose }: Omit<Props, 'open'>) {
 
   return (
     // One column that never grows wider than the sheet, whatever is typed.
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+    <div ref={root} className="grid grid-cols-[minmax(0,1fr)] gap-3">
       {/* The field and the way out stay at the top while everything else scrolls under them. */}
-      <div className="sticky top-0 z-10 -mx-5 -mt-3 flex items-center gap-1 bg-surface px-5 pt-3 pb-1 sm:-mx-6 sm:px-6">
+      <div
+        className={cx(
+          'sticky top-0 z-10 -mx-5 -mt-3 flex items-center gap-1 border-b bg-surface px-5 pt-3 pb-1 sm:-mx-6 sm:px-6',
+          scrolled ? 'border-line' : 'border-transparent',
+        )}
+      >
         <div className="relative min-w-0 flex-1">
           <Search
             className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-ink-faint"
@@ -85,8 +102,15 @@ function Picker({ initial, onPick, onOwn, onClose }: Omit<Props, 'open'>) {
             maxLength={120}
             // The sheet focuses it as it opens, within the tap: a phone shows its keyboard.
             data-autofocus
+            ref={field}
             value={text}
-            onFocus={(event) => event.currentTarget.select()}
+            onFocus={(event) => {
+              // The name it opened with is selected, to be replaced; coming back to it later
+              // (after a filter), the text stays, to go on typing.
+              if (selected.current) return
+              selected.current = true
+              event.currentTarget.select()
+            }}
             onChange={(event) => {
               setText(event.target.value)
               setShown(PAGE)
@@ -103,7 +127,7 @@ function Picker({ initial, onPick, onOwn, onClose }: Omit<Props, 'open'>) {
           {text !== '' && (
             <IconButton
               label="Borrar la búsqueda"
-              className="absolute top-1/2 right-0.5 -translate-y-1/2 text-ink-faint"
+              className="absolute top-1/2 right-0.5 -translate-y-1/2"
               onClick={(event) => {
                 setText('')
                 setShown(PAGE)
@@ -126,10 +150,13 @@ function Picker({ initial, onPick, onOwn, onClose }: Omit<Props, 'open'>) {
         onMuscle={(value) => {
           setMuscle(value)
           setShown(PAGE)
+          // Back to the field, to keep typing.
+          field.current?.focus()
         }}
         onEquipment={(value) => {
           setEquipment(value)
           setShown(PAGE)
+          field.current?.focus()
         }}
       />
 
@@ -152,7 +179,7 @@ function Picker({ initial, onPick, onOwn, onClose }: Omit<Props, 'open'>) {
                 </li>
                 {own && index === Math.min(OWN_AFTER, visible.length) - 1 && (
                   // Not a result: read as the button it is, between them.
-                  <li role="none" className="px-2 py-1">
+                  <li role="none" className="min-w-0 px-2 py-1">
                     {own}
                   </li>
                 )}
@@ -200,7 +227,7 @@ type FiltersProps = {
 
 /**
  * The two filters as two chips in one row: each opens its options under it (one at a time), and
- * shows what was chosen. Choosing closes the options; choosing the same again drops it.
+ * shows what was chosen, with a ✕ that drops it in one tap. Choosing closes the options.
  */
 function Filters({ muscle, equipment, onMuscle, onEquipment }: FiltersProps) {
   const [opened, setOpened] = useState<'muscle' | 'equipment' | null>(null)
@@ -215,6 +242,7 @@ function Filters({ muscle, equipment, onMuscle, onEquipment }: FiltersProps) {
           controls={options}
           expanded={opened === 'muscle'}
           onClick={() => setOpened(opened === 'muscle' ? null : 'muscle')}
+          onClear={() => onMuscle(undefined)}
         />
         <Toggle
           name="Material"
@@ -223,6 +251,7 @@ function Filters({ muscle, equipment, onMuscle, onEquipment }: FiltersProps) {
           controls={options}
           expanded={opened === 'equipment'}
           onClick={() => setOpened(opened === 'equipment' ? null : 'equipment')}
+          onClear={() => onEquipment(undefined)}
         />
       </div>
       {opened === 'muscle' && (
@@ -265,10 +294,12 @@ type ToggleProps = {
   controls: string
   expanded: boolean
   onClick: () => void
+  /** Drops what was chosen. */
+  onClear: () => void
 }
 
-function Toggle({ name, icon, value, controls, expanded, onClick }: ToggleProps) {
-  return (
+function Toggle({ name, icon, value, controls, expanded, onClick, onClear }: ToggleProps) {
+  const toggle = (
     <button
       type="button"
       aria-expanded={expanded}
@@ -276,15 +307,38 @@ function Toggle({ name, icon, value, controls, expanded, onClick }: ToggleProps)
       aria-label={value ? `${name}: ${label(value)}` : name}
       onClick={onClick}
       // Two long choices share the row: each may shrink and cut its text, never push it wider.
-      className={cx(CHIP, 'max-w-fit min-w-0 flex-1 shrink', value ? CHOSEN : NOT_CHOSEN)}
+      className={
+        value
+          ? 'inline-flex min-h-10 min-w-0 flex-1 items-center gap-1.5 text-sm'
+          : cx(CHIP, NOT_CHOSEN, 'max-w-fit min-w-0 flex-1 shrink')
+      }
     >
       {icon}
       <span className="min-w-0 truncate">{value ? label(value) : name}</span>
-      <ChevronDown
-        className={cx('size-4 shrink-0 transition-transform', expanded && 'rotate-180')}
-        aria-hidden
-      />
+      {/* Chosen, its ✕ says enough, and its name gets the room. */}
+      {!value && (
+        <ChevronDown
+          className={cx('size-4 shrink-0 transition-transform', expanded && 'rotate-180')}
+          aria-hidden
+        />
+      )}
     </button>
+  )
+  if (!value) return toggle
+  // Chosen: the chip and, inside its outline, a ✕ that drops the choice in one tap.
+  return (
+    <span className={cx(CHIP, CHOSEN, 'max-w-fit min-w-0 flex-1 shrink gap-0 pr-0')}>
+      {toggle}
+      <button
+        type="button"
+        aria-label={`Quitar ${label(value)}`}
+        title={`Quitar ${label(value)}`}
+        onClick={onClear}
+        className="inline-flex size-10 shrink-0 items-center justify-center rounded-full hover:opacity-80"
+      >
+        <X className="size-4" aria-hidden />
+      </button>
+    </span>
   )
 }
 
@@ -298,9 +352,17 @@ type OptionsProps<T extends string> = {
 
 /** A filter's options: a row that scrolls sideways on a phone and wraps on a wide screen. */
 function Options<T extends string>({ id, name, options, value, onChange }: OptionsProps<T>) {
+  const row = useRef<HTMLFieldSetElement>(null)
+  // Opened again, the row starts where the chosen option is, not at its first one.
+  useEffect(() => {
+    row.current
+      ?.querySelector('[aria-pressed="true"]')
+      ?.scrollIntoView({ inline: 'center', block: 'nearest' })
+  }, [])
   return (
     // A fieldset grows to fit its content unless told otherwise (min-w-0): this row scrolls.
     <fieldset
+      ref={row}
       id={id}
       className="-mx-5 flex min-w-0 gap-2 overflow-x-auto px-5 [scrollbar-width:none] sm:-mx-6 sm:flex-wrap sm:px-6"
     >
