@@ -34,7 +34,8 @@ export function FoldLine({
         data-title
         className={cx(
           'min-w-0 flex-1 font-medium',
-          open ? '[overflow-wrap:anywhere]' : lines === 1 ? 'truncate' : 'line-clamp-2',
+          open || lines === 2 ? '[overflow-wrap:anywhere]' : 'truncate',
+          !open && lines === 2 && 'line-clamp-2',
         )}
       >
         {children}
