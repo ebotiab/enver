@@ -59,8 +59,9 @@ export function Segments({
           className={cx(
             'h-1.5 min-w-0 flex-1 rounded-full',
             state === 'done' && 'bg-accent',
-            state === 'current' && 'bg-accent/45',
-            state === 'started' && 'bg-accent/25',
+            state === 'current' &&
+              'bg-accent/60 ring-2 ring-accent ring-offset-1 ring-offset-paper',
+            state === 'started' && 'bg-accent/30',
             state === 'pending' && 'bg-line',
           )}
         />
@@ -77,7 +78,7 @@ export function GuidelinesLine({ routine }: { routine: Routine }) {
   const found = forRoutine(guidelines.data ?? [], routine.id, day)
   if (found.length === 0) return null
   return (
-    <div className="grid gap-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
       <button
         type="button"
         aria-expanded={open}

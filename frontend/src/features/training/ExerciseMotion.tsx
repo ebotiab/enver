@@ -5,7 +5,7 @@
 //
 // The two pictures are not called start and end: in a few exercises of the catalog the first one
 // is the end of the movement (docs/exercise-catalog.md).
-import { Dumbbell } from 'lucide-react'
+import { Dumbbell, Pause } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 
 import { cx } from '../../lib/cx'
@@ -18,7 +18,16 @@ function prefersReducedMotion(): boolean {
 }
 
 /** A picture whole over its blurred copy, filling its frame (`absolute inset-0`). */
-function Whole({ src, shown = true }: { src: string; shown?: boolean }) {
+function Whole({
+  src,
+  shown = true,
+  onError,
+}: {
+  src: string
+  shown?: boolean
+  /** The picture did not load: the frame shows the neutral sign instead of a broken image. */
+  onError: (src: string) => void
+}) {
   return (
     <span
       aria-hidden
@@ -31,12 +40,14 @@ function Whole({ src, shown = true }: { src: string; shown?: boolean }) {
         src={src}
         alt=""
         decoding="async"
+        onError={() => onError(src)}
         className="absolute inset-0 size-full scale-125 object-cover opacity-60 blur-md"
       />
       <img
         src={src}
         alt=""
         decoding="async"
+        onError={() => onError(src)}
         className="absolute inset-0 size-full object-contain"
       />
     </span>
@@ -44,9 +55,15 @@ function Whole({ src, shown = true }: { src: string; shown?: boolean }) {
 }
 
 /** The neutral sign of an exercise without a picture: not linked, or the catalog not there. */
-function NoPicture() {
+function NoPicture({ aside = false }: { aside?: boolean }) {
   return (
-    <span className="absolute inset-0 flex items-center justify-center text-ink-faint">
+    <span
+      className={cx(
+        'absolute inset-0 flex items-center text-ink-faint',
+        // Beside the card's button, not under it, in a short frame.
+        aside ? 'justify-start pl-6' : 'justify-center',
+      )}
+    >
       <Dumbbell className="size-10" aria-hidden />
       <span className="sr-only">Sin foto</span>
     </span>
@@ -67,10 +84,14 @@ type MotionProps = {
  * them; once stopped, a tap shows the other one. With reduced motion asked for, they never move
  * by themselves: a tap changes the picture.
  */
-export function ExerciseMotion({ pictures, compact = false, children }: MotionProps) {
+export function ExerciseMotion({ pictures: asked, compact = false, children }: MotionProps) {
   const [playing, setPlaying] = useState(() => !prefersReducedMotion())
   const [shown, setShown] = useState(0)
+  const [failed, setFailed] = useState<readonly string[]>([])
+  const pictures = asked.filter((src) => !failed.includes(src))
   const alternates = pictures.length > 1
+  const fail = (src: string) =>
+    setFailed((before) => (before.includes(src) ? before : [...before, src]))
 
   useEffect(() => {
     if (!alternates || !playing) return
@@ -82,13 +103,26 @@ export function ExerciseMotion({ pictures, compact = false, children }: MotionPr
     <div
       className={cx(
         'relative w-full shrink-0 overflow-hidden rounded-2xl bg-line',
-        compact ? 'h-20' : 'h-[clamp(7rem,22dvh,15rem)]',
+        // As tall as the screen leaves room for, from a strip to the whole 4:3 of the width:
+        // at 375×667 the name, the plan, four sets and the bottom bar take the other 520 px.
+        compact ? 'h-20' : 'aspect-[4/3] max-h-[max(7rem,calc(100dvh-32.5rem))]',
       )}
     >
       {pictures.length === 0 ? (
-        <NoPicture />
+        <NoPicture aside={compact} />
       ) : (
-        pictures.map((src, place) => <Whole key={src} src={src} shown={place === shown} />)
+        pictures.map((src, place) => (
+          <Whole key={src} src={src} shown={place === shown % pictures.length} onError={fail} />
+        ))
+      )}
+      {alternates && !playing && (
+        // Stopped by a tap: a small sign says so.
+        <span
+          aria-hidden
+          className="absolute top-2 left-2 flex size-7 items-center justify-center rounded-full bg-surface text-ink-soft"
+        >
+          <Pause className="size-3.5" fill="currentColor" />
+        </span>
       )}
       {alternates && (
         <button
@@ -108,9 +142,10 @@ export function ExerciseMotion({ pictures, compact = false, children }: MotionPr
 
 /** One picture of an exercise's card, still, in a 4:3 frame. */
 export function ExerciseStill({ src }: { src: string }) {
+  const [failed, setFailed] = useState(false)
   return (
     <span className="relative block aspect-[4/3] w-full overflow-hidden rounded-xl bg-line">
-      <Whole src={src} />
+      {failed ? <NoPicture /> : <Whole src={src} onError={() => setFailed(true)} />}
     </span>
   )
 }
