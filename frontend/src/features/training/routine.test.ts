@@ -4,6 +4,7 @@ import type { Exercise } from '../../api/client'
 import {
   emptyDraft,
   exerciseDetail,
+  exerciseFigures,
   fromDraft,
   moved,
   nextPosition,
@@ -73,5 +74,25 @@ describe('editing the exercises of a routine', () => {
   it('puts a new routine after the existing ones', () => {
     expect(nextPosition([])).toBe(0)
     expect(nextPosition([{ position: 0 }, { position: 5 }])).toBe(6)
+  })
+})
+
+describe('the figures of an exercise', () => {
+  it('shows sets and reps, the load and the rest, each on its own', () => {
+    expect(exerciseFigures(squat)).toEqual([
+      { kind: 'sets', text: '4 × 8-10' },
+      { kind: 'load', text: '40 kg' },
+      { kind: 'rest', text: '90 s' },
+    ])
+  })
+
+  it('leaves out what is not planned and counts sets alone', () => {
+    const bare = { ...squat, reps: '', load: ' ', rest_seconds: null }
+    expect(exerciseFigures({ ...bare, sets: 1 })).toEqual([{ kind: 'sets', text: '1 serie' }])
+    expect(exerciseFigures({ ...bare, sets: 3 })).toEqual([{ kind: 'sets', text: '3 series' }])
+    expect(exerciseFigures({ ...bare, sets: null, reps: '30 s' })).toEqual([
+      { kind: 'sets', text: '30 s' },
+    ])
+    expect(exerciseFigures({ ...bare, sets: null })).toEqual([])
   })
 })

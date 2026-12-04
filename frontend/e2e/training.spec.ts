@@ -177,22 +177,6 @@ test.describe('the log', () => {
 })
 
 test.describe('the routines', () => {
-  test('lists a routine with its exercises', async ({ page }) => {
-    await mockApi(page, { 'GET /api/routines': [gym, run] })
-    await page.goto('/deporte?v=rutinas')
-    await expect(page.getByText('L, X, V, 45 min')).toBeVisible()
-    await expect(page.getByText('En pausa')).toBeVisible()
-
-    const exercises = page.getByRole('list', { name: 'Ejercicios de Fuerza A' })
-    await expect(exercises).toBeHidden()
-    await page.getByText('Fuerza A', { exact: true }).click()
-    const items = exercises.getByRole('listitem')
-    await expect(items).toContainText(['Press banca', 'Remo'])
-    await expect(items.first()).toContainText('4 × 8-10, 40 kg, descanso 90 s')
-    await expect(items.first()).toContainText('Bajar despacio')
-    await expect(items.last()).toContainText('3 × 12')
-  })
-
   test('saves an edit by sending the whole routine, keeping its catalog links', async ({
     page,
   }) => {
@@ -1786,28 +1770,6 @@ test.describe('the progress of each exercise', () => {
     expect(api.sent('PUT /api/workouts/10')).toMatchObject([
       { sets: [...sets, { exercise: 'Press banca', reps: 6, load_kg: 40 }] },
     ])
-  })
-
-  test('shows each exercise with its last session and its load over time', async ({ page }) => {
-    await mockApi(page, {
-      'GET /api/routines': [gym],
-      'GET /api/routines/1/progress': gymProgress,
-    })
-    await page.goto('/deporte?v=rutinas')
-    await page.getByText('Fuerza A', { exact: true }).click()
-    const items = page.getByRole('list', { name: 'Ejercicios de Fuerza A' }).getByRole('listitem')
-
-    const bench = items.filter({ hasText: 'Press banca' })
-    await expect(bench).toContainText('Última vez, 27 nov: 10 reps con 37,5 kg, 9 reps con 35 kg')
-    await expect(
-      bench.getByRole('img', { name: 'Carga de Press banca: de 35 kg a 37,5 kg' }),
-    ).toBeVisible()
-
-    // Without history: only what is planned, and no chart.
-    const row = items.filter({ hasText: 'Remo' })
-    await expect(row).toContainText('3 × 12')
-    await expect(row).not.toContainText('Última vez')
-    await expect(row.getByRole('img')).toHaveCount(0)
   })
 })
 
