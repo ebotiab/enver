@@ -137,6 +137,54 @@ def _folded(text: str) -> str:
     return plain(text).replace("-", "")
 
 
+_VOWELS = "aeiou"
+#: Shortest stem a plural may be cut down to: "pies" is no plural of "pie", which "pierna" holds.
+_MIN_STEM = 4
+#: Words of a muscle's or a piece of equipment's name that name nothing alone ("media" of
+#: "espalda media", "corporal" of "peso corporal"), so a search for them is not one for the group.
+_GENERIC = frozenset({"media", "medicinal", "corporal", "otro", "peso"})
+
+
+def _stems(word: str) -> tuple[str, ...]:
+    """What a Spanish plural may be a plural of: "abdominales" → "abdominal", "talones" →
+    "talon", "mancuernas" → "mancuerna", for a stem of four letters at least. Nothing for a word
+    that is no plural: "press", "triceps" (no vowel before the "s"), "pies", "res" (too short)."""
+    stems = []
+    if word.endswith("es") and len(word) - 2 >= _MIN_STEM and word[-3] not in _VOWELS:
+        stems.append(word[:-2])
+    if word.endswith("s") and len(word) - 1 >= _MIN_STEM and word[-2] in _VOWELS:
+        stems.append(word[:-1])
+    return tuple(stems)
+
+
+def _forms(word: str) -> tuple[str, ...]:
+    """The word and what it may be the plural of: any of them in a name is a hit, so singular
+    and plural find the same."""
+    return (word, *_stems(word))
+
+
+def _singular(word: str) -> str:
+    """The word without its plural, to compare a typed word with a muscle's or a kit's name."""
+    stems = _stems(word)
+    return stems[0] if stems else word
+
+
+@cache
+def _groups() -> dict[str, frozenset[str]]:
+    """For each exercise, the words of the muscles it mainly works and of the equipment it uses,
+    in the singular: typing one is asking for the group ("abdominales", "gemelo", "mancuernas")."""
+    return {
+        exercise.id: frozenset(
+            _singular(word)
+            for phrase in [*exercise.primary_muscles, exercise.equipment]
+            if phrase
+            for word in _folded(phrase).split()
+            if len(word) >= 3 and word not in _GENERIC
+        )
+        for exercise in catalog()
+    }
+
+
 #: Which kinds of exercise a routine is usually built from come first in a search.
 _CATEGORY_ORDER: dict[ExerciseCategory, int] = {
     "fuerza": 0,
@@ -157,41 +205,58 @@ def search(
     muscle: ExerciseMuscle | None = None,
     equipment: ExerciseEquipment | None = None,
 ) -> list[CatalogExercise]:
-    """The exercises whose Spanish or English name contains every word of `text` (ignoring case,
-    accents and hyphens), that work `muscle` (as a main or a secondary one) and use `equipment`.
-    An exercise for which the source names no equipment counts as one of "peso corporal".
+    """The exercises that match every word of `text` (ignoring case, accents and hyphens), that
+    work `muscle` (as a main or a secondary one) and use `equipment`. A word matches a Spanish or
+    English name that contains it or, if it is a plural, what it is the plural of ("abdominales"
+    finds "abdominal", "talones" finds "talón"; `_stems`), and a muscle it mainly works or the
+    equipment it uses, in the singular or the plural ("gemelos", "mancuerna"). An exercise for
+    which the source names no equipment counts as one of "peso corporal".
 
     The most likely first, for a person or an agent building a routine: a Spanish name whose first
-    word starts with the text's, then one with a word that does; a main muscle before a secondary
+    word starts with the text's (or an exercise of the muscle or equipment the text names), then
+    one with a word that does; a main muscle before a secondary
     one; a common exercise before the rest, the most common first (`common_rank`: "press" gives
     the bench press, not the JM press); strength before stretching (`_CATEGORY_ORDER`); a
-    beginner's exercise before an expert's; then the shorter name, which is the plainer exercise
+    beginner's exercise before an expert's; a name in the plural before one in the singular
+    ("Elevación de talones" before "Toques de talón"); then the shorter name, which is the plainer exercise
     ("Sentadilla con barra" before "Sentadilla con barra con pies separados"). The visor keeps
     the same order (`frontend/src/features/training/catalog.ts`); `tests/exercise_search.json`
     holds the cases both check."""
     query = _folded(text).strip()
     words = query.split()
 
+    forms = [_forms(word) for word in words]
+    groups = _groups()
+
     def wanted(exercise: CatalogExercise) -> bool:
         names = _folded(f"{exercise.name} {exercise.name_en}")
+        group = groups[exercise.id]
         kit = exercise.equipment or "peso corporal"
         return (
-            all(word in names for word in words)
+            all(
+                any(form in names for form in each) or _singular(word) in group
+                for word, each in zip(words, forms, strict=True)
+            )
             and (
                 muscle is None or muscle in (*exercise.primary_muscles, *exercise.secondary_muscles)
             )
             and (equipment is None or kit == equipment)
         )
 
-    def rank(exercise: CatalogExercise) -> tuple[int, int, int, int, int, int, str]:
+    def rank(exercise: CatalogExercise) -> tuple[int, int, int, int, int, int, int, str]:
         name = _folded(exercise.name)
         parts = name.split()
-        if not words or (parts and parts[0].startswith(words[0])):
+        group = groups[exercise.id]
+        first = forms[0] if words else ()
+        if not words or (parts and parts[0].startswith(first)) or _singular(words[0]) in group:
             by_text = 0
-        elif any(part.startswith(words[0]) for part in parts):
+        elif any(part.startswith(first) for part in parts):
             by_text = 1
         else:
             by_text = 2
+        # Names say "talones" more than "talón": the plural first, whichever number was typed.
+        stem = _singular(words[0]) if words else ""
+        by_number = int(not any(part.startswith((f"{stem}s", f"{stem}es")) for part in parts))
         by_muscle = int(muscle is not None and muscle not in exercise.primary_muscles)
         return (
             by_text,
@@ -199,6 +264,7 @@ def search(
             exercise.common_rank or _UNCOMMON,
             _CATEGORY_ORDER[exercise.category],
             _LEVEL_ORDER[exercise.level],
+            by_number,
             len(name),
             name,
         )

@@ -63,6 +63,12 @@ shows them, with their pictures, before anything is typed. `backend/tests/exerci
 holds what a search must show first, checked by pytest and by Vitest; add a case there when the
 list changes. Change the list, then `make exercises`.
 
+Singular and plural find the same ("abdominal" and "abdominales", "talón" and "talones"): a plural
+is cut down to its singular for a stem of four letters at least, and only where Spanish forms one
+(a vowel before the "s", a consonant before "es"), so "press", "tríceps" and "pies" stay as they
+are. A word that is a muscle the exercise mainly works or its equipment ("gemelos", "mancuerna")
+also matches, and puts the common exercises of that group first.
+
 ## Exercises added to the source
 
 free-exercise-db is a gym's catalog, with equipment: it lacks very usual exercises done without

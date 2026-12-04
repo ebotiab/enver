@@ -166,6 +166,30 @@ def test_the_search_shows_the_common_exercise_first_as_the_visor_does() -> None:
         assert ids(found, len(case["first"])) == case["first"], case
 
 
+def test_singular_and_plural_find_the_same() -> None:
+    for one, many in [
+        ("abdominal", "abdominales"),
+        ("mancuerna", "mancuernas"),
+        ("talón", "talones"),
+        ("pared", "paredes"),
+        ("hombro", "hombros"),
+    ]:
+        assert ids(exercises.search(one), 99) == ids(exercises.search(many), 99)
+    # A muscle shows its basic exercises first, whether or not the name says the word.
+    abs_ = exercises.search("abdominales")[:3]
+    assert all(e.common_rank is not None and "abdominales" in e.primary_muscles for e in abs_)
+
+
+def test_a_word_that_is_no_plural_is_not_cut() -> None:
+    """ "pies" is not "pie" (which "pierna" holds); "triceps" and "press" are not plurals."""
+    named = lambda e: exercises.plain(f"{e.name} {e.name_en}")  # noqa: E731
+    assert all("pies" in named(e) for e in exercises.search("pies"))
+    assert all("press" in named(e) for e in exercises.search("press"))
+    assert all(
+        "triceps" in named(e) or "tríceps" in e.primary_muscles for e in exercises.search("triceps")
+    )
+
+
 def test_the_common_exercises_are_ranked_once_each_from_one() -> None:
     ranked = sorted(e.common_rank for e in exercises.catalog() if e.common_rank is not None)
     assert ranked == list(range(1, len(ranked) + 1))
