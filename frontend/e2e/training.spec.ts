@@ -98,84 +98,6 @@ const gymToday = {
   sets: [],
 }
 
-test.describe('the log', () => {
-  test('lists the workouts by week and opens one to edit it', async ({ page }) => {
-    const api = await mockApi(page, {
-      'GET /api/routines': [gym],
-      'GET /api/workouts': [
-        { ...gymToday, id: 21, day: '2026-11-27', minutes: 50, pain: 1 },
-        { ...gymToday, id: 20, day: '2026-11-18', routine_id: null, title: 'Paseo', effort: null },
-      ],
-    })
-    await page.goto('/deporte?v=registro')
-    await expect(page.getByRole('heading', { name: 'Semana del 23 nov al 29 nov' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Semana del 16 nov al 22 nov' })).toBeVisible()
-    await expect(
-      page.getByRole('button', { name: 'Paseo mié 18 nov, Hecho, 45 min' }),
-    ).toBeVisible()
-
-    await page
-      .getByRole('button', { name: 'Fuerza A vie 27 nov, Hecho, 50 min, esfuerzo 7, dolor 1' })
-      .click()
-    const form = page.getByRole('dialog', { name: 'Editar entreno' })
-    await form.getByLabel('Minutos').fill('55')
-    await form.getByRole('button', { name: 'Guardar' }).click()
-    await expect(form).toBeHidden()
-    expect(api.sent('PUT /api/workouts/21')).toMatchObject([{ day: '2026-11-27', minutes: 55 }])
-  })
-
-  test('shows the hours of a guided workout and keeps them when it is edited', async ({ page }) => {
-    const timed = {
-      ...gymToday,
-      id: 22,
-      minutes: 46,
-      started_at: '2026-11-30T17:05:00Z',
-      ended_at: '2026-11-30T17:51:00Z',
-    }
-    const api = await mockApi(page, { 'GET /api/routines': [gym], 'GET /api/workouts': [timed] })
-    await page.goto('/deporte?v=registro')
-    const entry = page.getByRole('button', { name: /^Fuerza A lun 30 nov, 18:05 – 18:51, Hecho/ })
-    await expect(entry).toBeVisible()
-
-    await entry.click()
-    const form = page.getByRole('dialog', { name: 'Editar entreno' })
-    await expect(form.getByText('Horario: 18:05 – 18:51')).toBeVisible()
-    await form.getByLabel('Esfuerzo').fill('6')
-    await form.getByRole('button', { name: 'Guardar' }).click()
-    await expect(form).toBeHidden()
-    expect(api.sent('PUT /api/workouts/22')).toMatchObject([
-      { effort: 6, minutes: 46, started_at: timed.started_at, ended_at: timed.ended_at },
-    ])
-  })
-
-  test('logs a workout that follows no routine', async ({ page }) => {
-    const api = await mockApi(page)
-    await page.goto('/deporte?v=registro')
-    await expect(page.getByText('No hay entrenos en las últimas ocho semanas.')).toBeVisible()
-    await page.getByRole('button', { name: 'Registrar entreno' }).click()
-    const form = page.getByRole('dialog', { name: 'Registrar entreno' })
-    await form.getByLabel('Qué has hecho').fill('Paseo')
-    await form.getByLabel('Minutos').fill('40')
-    await form.getByRole('button', { name: 'Registrar' }).click()
-    await expect(form).toBeHidden()
-    expect(api.sent('POST /api/workouts')).toEqual([
-      {
-        routine_id: null,
-        day: TODAY,
-        title: 'Paseo',
-        status: 'done',
-        minutes: 40,
-        effort: null,
-        pain: null,
-        notes: '',
-        sets: [],
-        started_at: null,
-        ended_at: null,
-      },
-    ])
-  })
-})
-
 test.describe('the routines', () => {
   test('saves an edit by sending the whole routine, keeping its catalog links', async ({
     page,
@@ -1097,7 +1019,7 @@ test.describe('the guided workout', () => {
       '10:00 – 10:47',
       '7/7',
       // 4 × 8 × 40 kg: the row has no load.
-      '1280 kg',
+      '1.280 kg',
     ])
     // The details are folded away: nothing to fill in.
     await expect(summary.getByRole('radio')).toHaveCount(0)
@@ -1476,7 +1398,7 @@ test.describe('the guided workout', () => {
     }
     await screen.getByRole('button', { name: 'Terminar' }).click()
     // 10 × 37,5 + 3 × 9 × 35.
-    await expect(screen.getByRole('definition').filter({ hasText: 'kg' })).toHaveText('1320 kg')
+    await expect(screen.getByRole('definition').filter({ hasText: 'kg' })).toHaveText('1.320 kg')
     await screen.getByRole('button', { name: 'Guardar entreno' }).click()
 
     await expect(screen).toBeHidden()

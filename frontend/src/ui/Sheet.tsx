@@ -66,7 +66,10 @@ export function Sheet({ open, onClose, title, children, tall = false }: Props) {
             </h2>
           ) : (
             <div className="mb-4 flex items-center justify-between gap-3">
-              <h2 id={titleId} className="text-xl font-semibold tracking-tight">
+              <h2
+                id={titleId}
+                className="min-w-0 text-xl font-semibold tracking-tight [overflow-wrap:anywhere]"
+              >
                 {title}
               </h2>
               <IconButton label="Cerrar" onClick={onClose} className="-mr-2">
