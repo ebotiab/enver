@@ -294,7 +294,7 @@ export function withDetails(session: GuidedSession, change: FinishDetails): Guid
   return { ...session, details: { ...session.details, ...change } }
 }
 
-/** Whether the workout lasted less than a minute: the summary says "<1 min", not "1 min". */
+/** Whether the workout lasted less than a minute: the summary says «<1 min», not "1 min", and so does the log. */
 export function underAMinute(session: GuidedSession): boolean {
   return (session.endedAt ?? session.startedAt) - session.startedAt < 60_000
 }

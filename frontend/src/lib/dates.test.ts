@@ -8,6 +8,7 @@ import {
   formatMonth,
   formatMonthName,
   formatRelativeDay,
+  formatDuration,
   formatSpan,
   formatTime,
   formatWeek,
@@ -98,5 +99,14 @@ describe('formatSpan', () => {
     expect(formatSpan('2026-11-30T17:05:00Z', '2026-11-30T17:05:40Z', 'Europe/Madrid')).toBe(
       '18:05',
     )
+  })
+})
+
+describe('formatDuration', () => {
+  it('writes minutes, and hours past the hour', () => {
+    expect(formatDuration(1)).toBe('1 min')
+    expect(formatDuration(45)).toBe('45 min')
+    expect(formatDuration(60)).toBe('1 h')
+    expect(formatDuration(125)).toBe('2 h 5 min')
   })
 })
