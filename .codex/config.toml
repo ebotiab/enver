@@ -1,0 +1,5 @@
+# AGENTS.md is shared with Claude Code and exceeds Codex's default 32 KiB.
+project_doc_max_bytes = 65536
+
+[mcp_servers.logfire]
+url = "https://logfire-eu.pydantic.dev/mcp"

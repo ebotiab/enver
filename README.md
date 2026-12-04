@@ -74,8 +74,9 @@ keeps taking the template's improvements ([Template updates](#template-updates))
 - **Visor**: Vite + React + TypeScript + Tailwind CSS 4, calling the API through a client typed from its OpenAPI schema.
 - **Deploy**: visor and API together on Vercel, the database on Neon.
 
-Working with a coding agent? It reads [AGENTS.md](AGENTS.md), which has the layout, the commands
-and the conventions; this README covers the same ground for people.
+Claude Code and Codex share the project instructions, skills and Makefile commands.
+See [AGENTS.md](AGENTS.md) for the conventions and [Working with Codex](docs/codex.md) for
+the desktop app, CLI and Codex Cloud.
 
 ## Start from scratch
 
@@ -84,7 +85,7 @@ You need [uv](https://docs.astral.sh/uv/), [Node 26](https://nodejs.org) and [Do
 ```bash
 make doctor   # checks the tools and says how to fix what is missing
 make setup    # installs everything, starts PostgreSQL on :5434, migrates
-make dev      # API on http://127.0.0.1:8000/api, visor on http://127.0.0.1:5173
+make dev      # API on http://127.0.0.1:8000/api, visor on http://localhost:5173
 ```
 
 To look around with something on every screen, `make demo` creates a local account filled with
@@ -171,8 +172,9 @@ account and how to recover the whole database with Neon.
 
 **Logfire.** Its main purpose here is to let a coding agent see what production is doing: the
 API traces every request and the visor reports the browser's errors, and the agent reads them
-through the Logfire MCP server (`.mcp.json`, EU region by default; set `LOGFIRE_MCP_URL` for
-another) with the `look-at-production` skill. Create a project at https://logfire.pydantic.dev
+through the Logfire MCP server with the `look-at-production` skill. Both clients default to
+the EU. Claude Code takes `LOGFIRE_MCP_URL` and [Codex uses its project configuration](docs/codex.md#optional-service-access).
+Create a project at https://logfire.pydantic.dev
 in the region you want your traces kept in (it cannot be moved later). Create a **write token** (Settings →
 Write tokens) for the API's `LOGFIRE_TOKEN`, and a **read token** (Settings → Read tokens) for
 `enver obs status`: save it in `~/.config/enver/logfire-read-token` or export it as `LOGFIRE_READ_TOKEN`. For browser errors,
@@ -209,10 +211,9 @@ and lists any error since.
 
 ## Cloud sessions
 
-Claude Code can also work on the repository from a session in the cloud (claude.ai/code, the
-Claude apps, `claude --cloud`): the repository prepares the session by itself, and the session
-ends with a pull request for you to merge. [docs/cloud-sessions.md](docs/cloud-sessions.md)
-has the details.
+Choose the [Codex Cloud environment](docs/codex.md#codex-cloud) or start a
+[Claude Code cloud session](docs/cloud-sessions.md). Both use the same project checks and
+pull request workflow.
 
 ## Skills for coding agents
 

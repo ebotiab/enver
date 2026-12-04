@@ -51,6 +51,10 @@ This is the order.
 
 ## In a cloud session
 
+In Codex Cloud, follow steps 1 to 8 using the GitHub access configured for that environment.
+If the checkout has push access but no authenticated `gh`, use the available GitHub integration
+for the pull request, required checks and merge. The same rules for destructive migrations apply.
+
 A session started from claude.ai/code or `claude --cloud` cannot use `gh pr …` or `gh issue …`
 (its GitHub access refuses the API they use): the REST API through `gh api` does the same.
 Steps 1 to 4 are the same; then:

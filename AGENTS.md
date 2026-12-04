@@ -6,6 +6,7 @@ This file is the instructions for coding agents (Claude Code reads it through `C
 Cursor and others read it directly). People start with the [README](README.md). The project was
 generated from the Copier template `full-stack-blueprint`; `.copier-answers.yml` records the
 answers and is only changed by `copier update` (see "Template updates").
+For the Codex app, CLI and cloud environment, see [Working with Codex](docs/codex.md).
 
 Read [docs/design.md](docs/design.md) before changing behaviour: it has the goals and the rules
 the code keeps. The two that matter most: **nothing personal ever enters the repository** (no
@@ -39,7 +40,8 @@ commits or issues: tests and the demo use made-up data), and **every row belongs
   `make dev` running): run it when a change is visible in them.
 - **Seeing production.** Logfire is here mainly for you: the API traces every request and the
   visor reports the browser's errors, so that you can see what production is doing instead of
-  guessing. The Logfire MCP server is declared in `.mcp.json`; the `look-at-production` skill
+  guessing. Claude Code reads the Logfire MCP settings from `.mcp.json` and Codex reads
+  `.codex/config.toml`. The `look-at-production` skill
   says what to ask it and the rules. Use it when the owner reports a problem, after a merge,
   and before changing something production depends on.
 - **Real data stays out.** The owner's data lives only in their database. Never copy it into the
@@ -48,6 +50,17 @@ commits or issues: tests and the demo use made-up data), and **every row belongs
   (`.agents/skills/use-the-api`), not the database.
 
 ## Cloud sessions
+
+### Codex Cloud
+
+Use the published environment for this repository. Its **Install script** prepares the checkout
+and its **Start skill** brings the local development services back up in each new chat.
+Run `make check` before shipping. For the demo, choose a free API port such as 8100 because
+the cloud browser reserves 8000. The development workflow uses synthetic data. Access to an
+owner's account requires their explicit authorization and goes through the Enver API.
+See [Working with Codex](docs/codex.md) for setup and verification.
+
+### Claude Code
 
 A session started from claude.ai/code (or `claude --cloud`) runs in a container, not on the
 owner's computer. `scripts/cloud-setup.sh` prepares it at start (the `SessionStart` hook in
@@ -234,7 +247,9 @@ it there in the same pull request.
   - `public/`: what a phone needs to install the visor as an app: the manifest, the mark (`icon.svg`) and the PNG icons and iPhone start-up images drawn from it by `scripts/icons.mjs` (`make icons`). `scripts/splash.json` lists the iPhone screens; `vite.config.ts` writes their `<link>` tags into `index.html`. Never edit the PNGs by hand.
 - `docs/`: `design.md` (goals, decisions and the rules the code keeps), `backups.md` (automatic copies and Neon's recovery), `exercise-catalog.md` (where the exercise catalog and its pictures come from, their licence and how to regenerate them), `agents-api.md` (using the API from a script or an agent, and connecting agents to the MCP server), `cloud-sessions.md` (working from a cloud session), `tour.md` and `screenshots/` (the app with made-up data).
 - `.claude/settings.json`: the `SessionStart` hook that prepares a cloud session (`scripts/cloud-setup.sh`); it does nothing on a laptop.
-- `.mcp.json`: the Logfire MCP server, for looking at production (EU region by default; `LOGFIRE_MCP_URL` points it at another).
+- `.mcp.json` configures Logfire for Claude Code. `.codex/config.toml` configures it for Codex
+  and sets the project instruction size limit. `.codex/environments/environment.toml` defines
+  setup and actions for local Codex worktrees.
 - `Makefile`: one target per task (below). `scripts/`: what the Makefile runs (`doctor.sh`, `steps.sh`, `db-name.sh`).
 - `docker-compose.yml`: the local PostgreSQL 18 on port 5434, one Compose project (`enver`) shared by every checkout of the repository.
 - `.github/workflows/ci.yml`: the CI; `.github/scripts/what-changed.sh` decides which half a pull request can affect. `make check` audits the workflows with zizmor: keep `persist-credentials: false` on checkouts and pinned actions. Its `ty preview` job is informational: it never fails. `.github/dependabot.yml`: weekly grouped dependency updates.
