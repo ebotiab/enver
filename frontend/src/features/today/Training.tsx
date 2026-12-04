@@ -13,7 +13,8 @@ import { Sheet } from '../../ui/Sheet'
 import { DayMark } from '../training/DayMark'
 import { StartButton } from '../training/GuidedWorkout'
 import { STATUS_LABELS } from '../training/labels'
-import { performed } from '../training/week'
+import { PauseFold } from '../training/PauseFold'
+import { MARK_LABELS, performed, type Mark } from '../training/week'
 import { WorkoutForm } from '../training/WorkoutForm'
 
 type TodayRoutine = Today['routines'][number]
@@ -28,28 +29,32 @@ export function Training({ data }: { data: Today }) {
     <Section title="Entrenar" className="mt-8">
       <div style={accent('training')}>
         <Panel className="divide-y divide-line">
-          {data.routines.map((routine) => {
+          {inOrder(data.routines).map((routine) => {
             const full = routines.data?.find((candidate) => candidate.id === routine.id)
             const due = !routine.workout && !routine.paused
             const startable = due && full !== undefined && (full.exercises ?? []).length > 0
+            const mark: Mark = routine.workout
+              ? performed(routine.workout)
+                ? 'done'
+                : 'skipped'
+              : routine.paused
+                ? 'paused'
+                : 'due'
             return (
-              <div key={routine.id} className="grid grid-cols-[minmax(0,1fr)] gap-3 px-4 py-3">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <DayMark
-                    mark={
-                      routine.workout
-                        ? performed(routine.workout)
-                          ? 'done'
-                          : 'skipped'
-                        : routine.paused
-                          ? 'paused'
-                          : 'due'
-                    }
-                    size="md"
-                  />
-                  <p className="min-w-0 flex-[1_1_9rem] font-medium [overflow-wrap:anywhere]">
-                    {routine.name}
-                  </p>
+              <div
+                key={routine.id}
+                data-routine
+                className="grid grid-cols-[minmax(0,1fr)] gap-3 px-4 py-3"
+              >
+                <PauseFold
+                  note={routine.paused ? (routine.pause_note ?? '') : ''}
+                  className="flex w-full flex-wrap items-center gap-x-3 gap-y-1"
+                >
+                  <DayMark mark={mark} size="md" />
+                  <span className="min-w-0 flex-[1_1_9rem] font-medium [overflow-wrap:anywhere]">
+                    <span aria-hidden>{routine.name}</span>
+                    <span className="sr-only">{`${routine.name}, ${MARK_LABELS[mark]}`}</span>
+                  </span>
                   <span className="ml-auto flex flex-wrap justify-end gap-1.5">
                     {routine.workout ? (
                       <WorkoutChips workout={routine.workout} />
@@ -70,7 +75,7 @@ export function Training({ data }: { data: Today }) {
                       </>
                     )}
                   </span>
-                </div>
+                </PauseFold>
                 {due && (
                   <div className="flex gap-2">
                     {startable && (
@@ -110,6 +115,13 @@ export function Training({ data }: { data: Today }) {
       </div>
     </Section>
   )
+}
+
+/** What is to do first, then what was done, and what is on hold last. */
+function inOrder(routines: TodayRoutine[]): TodayRoutine[] {
+  const rank = (routine: TodayRoutine) =>
+    routine.paused && !routine.workout ? 2 : routine.workout ? 1 : 0
+  return [...routines].sort((a, b) => rank(a) - rank(b))
 }
 
 /** How a logged workout went, as chips: its result (when not simply done) and its minutes. */

@@ -8,6 +8,7 @@ import { cx } from '../../lib/cx'
 import { formatDayMonth, formatWeekday } from '../../lib/dates'
 import { Chip } from '../../ui/Chip'
 import { DayMark } from './DayMark'
+import { PauseFold } from './PauseFold'
 import { STATUS_LABELS } from './labels'
 import { RoutineCard } from './RoutineCard'
 import { dayEntries, MARK_LABELS, type DayEntry, type DayPlan } from './week'
@@ -125,5 +126,12 @@ function Row({
       </button>
     )
   }
-  return <div className={cx(ROW, entry.mark === 'paused' && 'text-ink-soft')}>{content}</div>
+  if (entry.mark === 'paused' && entry.planned) {
+    return (
+      <PauseFold note={entry.planned.routine.pause_note ?? ''} className={cx(ROW, 'text-ink-soft')}>
+        {content}
+      </PauseFold>
+    )
+  }
+  return <div className={ROW}>{content}</div>
 }

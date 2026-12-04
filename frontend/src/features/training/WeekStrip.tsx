@@ -3,12 +3,17 @@
 import { cx } from '../../lib/cx'
 import { isoWeekday } from '../../lib/dates'
 import { DayMark } from './DayMark'
-import { dayEntries, dayName, type DayPlan } from './week'
+import { dayEntries, dayName, type DayPlan, type Mark } from './week'
 
 const LETTERS = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
 
-/** More marks than this in a day show as the first ones and a count. */
+/**
+ * What a day's cell has room for (about 40 px): two marks, three smaller ones, or two smaller
+ * ones and a count of the rest. What asks for something goes first, so it is never the one left
+ * out of sight.
+ */
 const MAX_MARKS = 3
+const FIRST: Mark[] = ['missed', 'due', 'skipped', 'done', 'upcoming', 'paused']
 
 export function WeekStrip({
   days,
@@ -24,7 +29,10 @@ export function WeekStrip({
   return (
     <ul aria-label="Días de la semana" className="grid grid-cols-[repeat(7,minmax(0,1fr))] gap-1">
       {days.map((day) => {
-        const entries = dayEntries(day)
+        const entries = dayEntries(day).toSorted(
+          (a, b) => FIRST.indexOf(a.mark) - FIRST.indexOf(b.mark),
+        )
+        const size = entries.length > 2 ? 'xs' : 'sm'
         const isToday = day.day === date
         const isSelected = day.day === selected
         const shown = entries.length > MAX_MARKS ? entries.slice(0, MAX_MARKS - 1) : entries
@@ -37,7 +45,7 @@ export function WeekStrip({
               aria-label={dayName(day, date)}
               onClick={() => onSelect(day.day)}
               className={cx(
-                'flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border-2 px-0.5 py-1 transition-colors',
+                'flex min-h-13 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl border-2 py-1 transition-colors',
                 isSelected
                   ? 'border-accent bg-accent-soft'
                   : 'border-transparent bg-surface hover:border-line',
@@ -57,14 +65,14 @@ export function WeekStrip({
               >
                 {Number(day.day.slice(8))}
               </span>
-              <span className="flex h-4 items-center gap-0.5">
+              <span data-marks className="flex h-4 max-w-full items-center gap-px">
                 {entries.length === 0 ? (
                   <DayMark mark="rest" />
                 ) : (
-                  shown.map((entry) => <DayMark key={entry.key} mark={entry.mark} />)
+                  shown.map((entry) => <DayMark key={entry.key} mark={entry.mark} size={size} />)
                 )}
                 {shown.length < entries.length && (
-                  <span className="text-[0.7rem] leading-none font-semibold text-ink-soft">
+                  <span className="pl-px text-[0.65rem] leading-none font-semibold text-ink-soft">
                     +{entries.length - shown.length}
                   </span>
                 )}
