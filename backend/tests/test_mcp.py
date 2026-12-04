@@ -15,8 +15,8 @@ from logfire.testing import CaptureLogfire
 from starlette.requests import Request
 from starlette.types import Message
 
-from enver import observability
-from enver.api import mcp, mcp_tools
+from enver import exercises, observability
+from enver.api import mcp, mcp_tools, training
 from enver.api.common import fetch_id
 from enver.auth import api_keys, tokens
 from enver.auth.users import User
@@ -38,7 +38,16 @@ READ_TOOLS = {
     "get_assistant_notes",
     "read_note",
 }
-WRITE_TOOLS = {"add_expense", "add_task", "add_event", "plan_meal", "log_workout", "log_weight"}
+WRITE_TOOLS = {
+    "add_expense",
+    "add_task",
+    "add_event",
+    "plan_meal",
+    "log_workout",
+    "log_weight",
+    "create_routine",
+    "update_routine",
+}
 
 
 def today() -> str:
@@ -311,11 +320,12 @@ async def test_the_tools_are_listed_with_their_arguments(api: Api) -> None:
         assert "$ref" not in json.dumps(schema), name
         assert tool["annotations"]["readOnlyHint"] is (name in READ_TOOLS), name
     assert tools["add_expense"]["inputSchema"]["required"] == ["description", "amount_cents"]
-    # Writing the same day again corrects it: those two say they replace, and can be repeated.
-    for name in ("plan_meal", "log_weight"):
+    # Writing the same day or routine again corrects it: they say they replace, and can be repeated.
+    for name in ("plan_meal", "log_weight", "update_routine"):
         assert tools[name]["annotations"]["idempotentHint"] is True
         assert tools[name]["annotations"]["destructiveHint"] is True
     assert tools["add_task"]["annotations"]["idempotentHint"] is False
+    assert tools["create_routine"]["annotations"]["idempotentHint"] is False
 
 
 async def test_arguments_are_checked_before_anything_is_written(api: Api) -> None:
@@ -670,6 +680,14 @@ async def test_writing_through_a_tool_leaves_what_the_api_route_leaves(api: Api)
             {"weight_kg": 70.5},
             "/api/measurements",
         ),
+        (
+            "create_routine",
+            {"name": "Fuerza", "weekdays": [1], "exercises": [{"name": "Plancha", "sets": 3}]},
+            "POST",
+            "/api/routines",
+            {"name": "Fuerza", "weekdays": [1], "exercises": [{"name": "Plancha", "sets": 3}]},
+            "/api/routines",
+        ),
     ):
         await use_tool(api.ada, tool, arguments)
         assert (await api.bob.request(method, path, json=body)).status_code in (200, 201)
@@ -692,3 +710,189 @@ async def test_a_tool_that_fails_changes_nothing(api: Api) -> None:
     assert "starts_on" in result["content"][0]["text"]
     assert "structuredContent" not in result
     assert (await api.ada.get(f"/api/events?start={today()}&end={today()}")).json() == []
+
+
+# Routines ------------------------------------------------------------------------------------
+
+
+def catalog_ids(text: str, count: int) -> list[str]:
+    """Ids of exercises the catalog has."""
+    return [exercise.id for exercise in exercises.search(text, None, None)[:count]]
+
+
+async def test_create_routine_links_its_exercises_to_the_catalog(api: Api) -> None:
+    squat, press = catalog_ids("sentadilla", 1) + catalog_ids("press banca", 1)
+    created = await use_tool(
+        api.ada,
+        "create_routine",
+        {
+            "name": "Fuerza",
+            "weekdays": [3, 1],
+            "target_minutes": 45,
+            "exercises": [
+                {"name": "Sentadilla", "catalog_id": squat, "sets": 3, "reps": "10"},
+                {"name": "Press de banca", "catalog_id": press, "load": "40 kg"},
+                {"name": "Plancha", "reps": "30 s"},
+            ],
+        },
+    )
+    (listed,) = (await api.ada.get("/api/routines")).json()
+    assert listed == {**created, "weekdays": [1, 3]}
+    assert [e["catalog_id"] for e in listed["exercises"]] == [squat, press, None]
+    assert (listed["paused"], listed["target_minutes"]) == (False, 45)
+
+
+async def test_an_unknown_catalog_id_is_refused_in_words_the_agent_can_read(api: Api) -> None:
+    (squat,) = catalog_ids("sentadilla", 1)
+    exercise = {"name": "Inventado", "catalog_id": "no-existe"}
+    refused = await tool_error(
+        api.ada, "create_routine", {"name": "Fuerza", "exercises": [{"name": "Ok"}, exercise]}
+    )
+    assert "exercises.1.catalog_id" in refused
+    assert "no-existe" in refused
+    assert "search_exercises" in refused
+    assert (await api.ada.get("/api/routines")).json() == []
+
+    body = {"name": "Fuerza", "exercises": [{"name": "Sentadilla", "catalog_id": squat}]}
+    routine = (await api.ada.post("/api/routines", json=body)).json()
+    full = {**routine["exercises"][0], "catalog_id": "no-existe"}
+    refused = await tool_error(
+        api.ada, "update_routine", {"routine_id": routine["id"], "exercises": [full]}
+    )
+    assert "exercises.0.catalog_id" in refused
+    assert (await api.ada.get("/api/routines")).json() == [routine]
+
+
+#: A routine with every field set, as the person may have it.
+FULL_ROUTINE: dict[str, Any] = {
+    "name": "Tren superior",
+    "notes": "Calentar hombros antes.",
+    "weekdays": [2, 5],
+    "target_minutes": 50,
+    "paused": True,
+    "pause_note": "Hombro en revisión",
+    "position": 3,
+}
+
+
+async def test_update_routine_changes_only_what_it_is_given(api: Api) -> None:
+    press, row = catalog_ids("press banca", 1) + catalog_ids("remo", 1)
+    exercises_before = [
+        {
+            "name": "Press de banca",
+            "catalog_id": press,
+            "sets": 4,
+            "reps": "8-10",
+            "load": "40 kg",
+            "rest_seconds": 120,
+            "notes": "Codos cerca.",
+        },
+        {
+            "name": "Remo",
+            "catalog_id": row,
+            "sets": 3,
+            "reps": "12",
+            "load": "",
+            "rest_seconds": 90,
+            "notes": "",
+        },
+        {
+            "name": "Plancha",
+            "catalog_id": None,
+            "sets": 3,
+            "reps": "30 s",
+            "load": "",
+            "rest_seconds": 60,
+            "notes": "",
+        },
+    ]
+    body = {**FULL_ROUTINE, "exercises": exercises_before}
+    routine = (await api.ada.post("/api/routines", json=body)).json()
+    other = (await api.ada.post("/api/routines", json={"name": "Carrera"})).json()
+
+    async def routines() -> dict[int, dict[str, Any]]:
+        return {r["id"]: r for r in (await api.ada.get("/api/routines")).json()}
+
+    # One field: the rest of the routine, its pause and every exercise stay as they were.
+    renamed = await use_tool(api.ada, "update_routine", {"routine_id": routine["id"], "name": "TS"})
+    now = await routines()
+    assert now[routine["id"]] == renamed == {**routine, "name": "TS"}
+    assert now[other["id"]] == other
+
+    # The list of exercises, sent whole with one change: only that change is made.
+    changed = [*exercises_before]
+    changed[1] = {**changed[1], "load": "20 kg"}
+    arguments = {"routine_id": routine["id"], "exercises": changed}
+    await use_tool(api.ada, "update_routine", arguments)
+    assert (await routines())[routine["id"]] == {**routine, "name": "TS", "exercises": changed}
+
+    # Null keeps a field, except target_minutes, which it clears; the pause still stands.
+    arguments = {"routine_id": routine["id"], "name": None, "paused": None, "exercises": None}
+    assert await use_tool(api.ada, "update_routine", arguments) == (await routines())[routine["id"]]
+    assert (await routines())[routine["id"]] == {**routine, "name": "TS", "exercises": changed}
+
+    arguments = {"routine_id": routine["id"], "target_minutes": None}
+    cleared = await use_tool(api.ada, "update_routine", arguments)
+    assert (cleared["target_minutes"], cleared["paused"], cleared["pause_note"]) == (
+        None,
+        True,
+        "Hombro en revisión",
+    )
+    assert cleared["exercises"] == changed
+
+    # Each exercise sent says its link to the catalog, so none is dropped by leaving it out.
+    unlinked = {k: v for k, v in changed[0].items() if k != "catalog_id"}
+    arguments = {"routine_id": routine["id"], "exercises": [unlinked]}
+    assert "catalog_id" in await tool_error(api.ada, "update_routine", arguments)
+    assert (await routines())[routine["id"]]["exercises"] == changed
+
+    # Unpaused when the person says so, and nothing else moves.
+    resumed = await use_tool(
+        api.ada, "update_routine", {"routine_id": routine["id"], "paused": False}
+    )
+    assert resumed == {**cleared, "paused": False}
+
+
+async def test_create_routine_keeps_every_field_it_is_given(api: Api) -> None:
+    (press,) = catalog_ids("press banca", 1)
+    exercise = {
+        "name": "Press de banca",
+        "catalog_id": press,
+        "sets": 4,
+        "reps": "8-10",
+        "load": "40 kg",
+        "rest_seconds": 120,
+        "notes": "Codos cerca.",
+    }
+    created = await use_tool(api.ada, "create_routine", {**FULL_ROUTINE, "exercises": [exercise]})
+    assert (await api.ada.get("/api/routines")).json() == [created]
+    assert {k: v for k, v in created.items() if k != "id"} == {
+        **FULL_ROUTINE,
+        "exercises": [exercise],
+    }
+
+
+async def test_update_routine_of_no_one_or_of_another_is_not_found(api: Api) -> None:
+    routine = (await api.ada.post("/api/routines", json=FULL_ROUTINE)).json()
+    change = {"name": "Mía"}
+    of_ada = await tool_error(api.bob, "update_routine", {"routine_id": routine["id"], **change})
+    nobody = {"routine_id": routine["id"] + 1000, **change}
+    assert of_ada == await tool_error(api.bob, "update_routine", nobody)
+    assert "not found" in of_ada
+    assert (await api.ada.get("/api/routines")).json() == [routine]
+    assert (await api.bob.get("/api/routines")).json() == []
+
+
+def test_the_routine_tools_take_every_field_a_routine_has() -> None:
+    """A field the tools did not take would be lost each time a routine is changed."""
+    routine = set(training.RoutineInput.model_fields)
+    exercise = set(training.Exercise.model_fields)
+    assert set(mcp_tools.NewRoutine.model_fields) == routine
+    assert set(mcp_tools.RoutineChange.model_fields) == routine | {"routine_id"}
+    assert set(mcp_tools.NewRoutineExercise.model_fields) == exercise
+    assert set(mcp_tools.RoutineExercise.model_fields) == exercise
+    # Changing a routine, each exercise is sent whole.
+    schema = mcp_tools.TOOLS["update_routine"].input_schema()
+    items = schema["properties"]["exercises"]["anyOf"][0]["items"]
+    assert set(items["required"]) == exercise
+    assert schema["required"] == ["routine_id"]

@@ -374,6 +374,12 @@ async def test_the_mcp_tools_of_one_person_never_reach_another(api: Api) -> None
     expense = {"day": DAY, "description": "Ajeno", "amount_cents": 1}
     refused = await tool_error(api.bob, "add_expense", {**expense, "category": "Categoría de Ada"})
     assert "Categoría de Ada" not in refused.split(":", 1)[-1]
+    renamed = {"name": "Rutina de Bob", "paused": True}
+    assert await tool_error(
+        api.bob, "update_routine", {**renamed, "routine_id": routine["id"]}
+    ) == await tool_error(
+        api.bob, "update_routine", {**renamed, "routine_id": routine["id"] + 1000}
+    )
 
     # What Bob writes on the same day, in the same slot, stays his.
     await use_tool(api.bob, "plan_meal", {**lunch, "title": "Comida de Bob"})
@@ -382,6 +388,9 @@ async def test_the_mcp_tools_of_one_person_never_reach_another(api: Api) -> None
     await use_tool(api.bob, "add_task", {"title": "Tarea de Bob", "due_on": DAY})
     await use_tool(api.bob, "add_event", {"title": "Cita de Bob", "starts_on": DAY})
     await use_tool(api.bob, "log_workout", workout)
+    await use_tool(api.bob, "create_routine", {"name": "Rutina de Bob"})
+    assert [r["name"] for r in (await api.bob.get("/api/routines")).json()] == ["Rutina de Bob"]
+    assert (await api.ada.get("/api/routines")).json() == [routine]
     for path, before in ada_before.items():
         assert (await api.ada.get(path)).json() == before, path
     assert (await api.bob.get(f"/api/meals?start={DAY}&end={DAY}")).json()[0]["title"] == (

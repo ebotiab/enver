@@ -117,7 +117,7 @@ each tool goes through the same route and rules as the API: it acts as the key's
 | `get_shopping_list` | The shopping list of a week (`GET /api/shopping/{week}`). |
 | `search_recipes` | Recipes whose name or an ingredient contains a text, ignoring case and accents; at most 20. |
 | `list_routines` | The training routines, with their ids and each exercise's `catalog_id`. |
-| `search_exercises` | The exercise catalog (the same for everyone) by words of the name in Spanish or English, a muscle or the equipment; at most 20. With `steps`, also how each one is done (2 to 4 short Spanish steps). Routines are created or changed through the API (`POST`/`PUT /api/routines`), linking an exercise by its `catalog_id`. |
+| `search_exercises` | The exercise catalog (the same for everyone) by words of the name in Spanish or English, a muscle or the equipment; at most 20. With `steps`, also how each one is done (2 to 4 short Spanish steps). Its ids are what `create_routine` and `update_routine` take as `catalog_id`. |
 | `get_assistant_notes` | The person's notes for assistants, their serving size (`portion_factor`) and the list of their context notes. |
 | `read_note` | One context note, by its slug. |
 | `add_expense` | An expense, with `source: "agent"`; a category by its name. |
@@ -126,9 +126,12 @@ each tool goes through the same route and rules as the API: it acts as the key's
 | `plan_meal` | The meal of a day and slot; the same day and slot again replaces it. Servings default to `portion_factor`. |
 | `log_workout` | A workout of one routine (or none), with optional sets and start and end times. |
 | `log_weight` | The weight of a day; the same day again corrects it, keeping the day's waist. |
+| `create_routine` | A training routine with its exercises, each linked to the catalog by an optional `catalog_id`; an id the catalog lacks is refused. |
+| `update_routine` | A routine by its id (`PUT /api/routines/{id}`): the fields left out keep their value, and `exercises`, when sent, replaces the whole list, each exercise with all its fields as `list_routines` gives them. |
 
-The tools read and add. None deletes, and none touches backups, API keys or the profile: to
-change or delete a task, an appointment, a movement or a workout, the person uses the app. A day
+The tools read and add, and `update_routine` changes a routine. None deletes (not a routine
+either), and none touches backups, API keys or the profile: to change or delete a task, an
+appointment, a movement or a workout, the person uses the app. A day
 left out means today in the person's time zone. The server also gives the agent the rules below
 when it connects.
 
