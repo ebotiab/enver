@@ -129,30 +129,31 @@ function RoutineTile({
           onClick={() => setOpen((shown) => !shown)}
           className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2.5 text-left"
         >
-          <span className="flex min-w-0 items-start gap-2 pr-11">
+          {/* The name has the whole width up to the pencil: what else the card says goes below. */}
+          <span className="min-w-0 pr-11 font-display text-xl leading-tight font-semibold [overflow-wrap:anywhere]">
+            {routine.name}
+          </span>
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
             {exercises.length > 0 && !pictured && (
+              // Nothing linked to the catalog: one neutral sign instead of a strip of empty tiles.
               <span
                 aria-hidden
-                className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-line text-ink-faint"
+                className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-line text-ink-faint"
               >
-                <Dumbbell className="size-5" />
+                <Dumbbell className="size-4.5" />
               </span>
             )}
-            <span className="min-w-0 flex-1 font-display text-xl leading-tight font-semibold [overflow-wrap:anywhere]">
-              {routine.name}
-            </span>
             {routine.paused && (
               // A state, not a button: no fill and no border, only the sign and the word.
-              <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 text-sm font-semibold">
+              <span className="inline-flex shrink-0 items-center gap-1 pr-1 text-sm font-semibold">
                 <Pause className="size-4 shrink-0" strokeWidth={2.75} aria-hidden />
                 En pausa
               </span>
             )}
-          </span>
-          <span className="flex min-w-0 flex-wrap gap-2">
             <Chip icon={CalendarDays}>{weekdaysLabel(routine.weekdays)}</Chip>
             {routine.target_minutes ? <Chip icon={Clock}>{routine.target_minutes} min</Chip> : null}
-            {exercises.length > 0 && (
+            {/* On hold, the state takes the count's place: the pictures and the list still show it. */}
+            {exercises.length > 0 && !routine.paused && (
               <Chip icon={ListChecks}>
                 {exercises.length === 1 ? '1 ejercicio' : `${exercises.length} ejercicios`}
               </Chip>

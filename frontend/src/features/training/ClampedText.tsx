@@ -36,7 +36,7 @@ export function ClampedText({ text, className }: { text: string; className?: str
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((shown) => !shown)}
-          className="-my-1 min-h-10 px-0 font-medium text-accent"
+          className="-my-1 min-h-10 min-w-10 px-1 text-left font-medium text-accent"
         >
           {open ? 'menos' : 'más'}
         </button>
