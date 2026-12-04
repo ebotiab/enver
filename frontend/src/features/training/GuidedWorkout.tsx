@@ -65,6 +65,9 @@ import {
 /** How long after a tick a change of the bottom bar's height still follows the next set. */
 const FOLLOW_MS = 2000
 
+/** How often "hace 2 min" looks at the clock while it shows: it never lags a minute behind. */
+const AGO_EVERY_MS = 5000
+
 /** A rest that ended longer ago than this, found when the screen opens, is not mentioned. */
 const FORGET_REST_MS = 3600_000
 
@@ -173,9 +176,25 @@ export function GuidedWorkout({ routine, onClose }: Props) {
     }
     if (endsAt === null || time < endsAt) return
     ringAlarm(3)
-    setRestEnd({ at: endsAt, late: time - endsAt >= SEEN_LATE_MS })
+    // Out of sight when it ended (another app, the phone asleep, a tab behind), whether or not the
+    // page's timers kept running meanwhile: the screen will say how long ago.
+    const hidden = document.visibilityState === 'hidden'
+    setRestEnd({ at: endsAt, late: hidden || time - endsAt >= SEEN_LATE_MS })
     setSession((current) => (current.restEndsAt === endsAt ? skipRest(current) : current))
   })
+  // While it says how long ago a rest ended, that keeps up with the clock, and catches up at once
+  // when the page comes back to view.
+  const sayingAgo = restEnd?.late === true
+  useEffect(() => {
+    if (!sayingAgo) return
+    const update = () => setNow(Date.now())
+    const interval = window.setInterval(update, AGO_EVERY_MS)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [sayingAgo])
   useEffect(() => {
     if (endsAt === null && countEndsAt === null) return
     const check = () => look()
