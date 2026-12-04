@@ -8,7 +8,8 @@
 #   git diff --name-only --no-renames HEAD^1 HEAD | .github/scripts/what-changed.sh
 #
 # Why each rule:
-# - docs/, the root's .md files, .vscode/ and .claude/ are not part of any check.
+# - AGENTS.md, CLAUDE.md and the Codex config are checked by scripts/check-agent-docs.py.
+# - docs/, the other root .md files, .vscode/ and .claude/ are not part of any check.
 # - .agents/ holds the links to the library skills in backend/.venv, which `make check-backend`
 #   checks (scripts/check-skills.sh).
 # - backend/openapi.json is the contract: the backend checks it matches the code and the visor
@@ -25,7 +26,7 @@ while IFS= read -r path; do
   files=$((files + 1))
   case "$path" in
     docs/* | .vscode/* | .claude/*) ;;
-    .agents/*) backend=true ;;
+    AGENTS.md | CLAUDE.md | .codex/config.toml | .agents/*) backend=true ;;
     backend/openapi.json) backend=true; frontend=true ;;
     backend/*) backend=true ;;
     frontend/*) frontend=true ;;

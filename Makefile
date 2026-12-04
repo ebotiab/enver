@@ -29,7 +29,7 @@ BACKEND_STEPS := \
 	"Python types (pyright)::cd backend && uv run pyright" \
 	"OpenAPI schema up to date (backend/openapi.json)::$(MAKE) openapi-check" \
 	"Python tests (pytest + PostgreSQL)::cd backend && ENVER_TEST_DATABASE_URL='$(TEST_DATABASE_URL)' uv run pytest" \
-	"Library skills resolve (.agents/skills)::bash scripts/check-skills.sh"
+	"Shared agent instructions and library skills::uv run --project backend python scripts/check-agent-docs.py && bash scripts/check-skills.sh"
 
 FRONTEND_STEPS := \
 	"Visor format (oxfmt)::cd frontend && npm run --silent fmt:check" \

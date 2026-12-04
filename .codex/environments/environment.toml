@@ -1,0 +1,15 @@
+version = 1
+name = "Enver"
+
+[setup]
+script = "make setup"
+
+[[actions]]
+name = "Start Enver"
+icon = "run"
+command = "make dev"
+
+[[actions]]
+name = "Run checks"
+icon = "test"
+command = "make check"

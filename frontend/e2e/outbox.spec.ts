@@ -265,8 +265,12 @@ test('a server that fails is not a refusal: everything waits, in order, and is s
 
   // However many times it is tried while the server fails, nothing is given up on, and what
   // comes after the one that fails waits behind it.
+  const retry = waiting(page).getByRole('button', { name: 'Reintentar' })
   for (let attempt = 0; attempt < 4; attempt++) {
-    await waiting(page).getByRole('button', { name: 'Reintentar' }).click()
+    // Let this retry reach the failing server before changing its response for the next one.
+    const response = page.waitForResponse('**/api/tasks/7/done')
+    await retry.click()
+    expect((await response).status()).toBe(503)
   }
   await expect(waiting(page)).toContainText('2 cambios por enviar')
   await expect(refused(page)).toBeHidden()
@@ -274,7 +278,7 @@ test('a server that fails is not a refusal: everything waits, in order, and is s
   expect(api.sent(`PUT /api/habits/5/checks/${TODAY}`)).toEqual([])
 
   await page.unroute('**/api/tasks/7/done')
-  await waiting(page).getByRole('button', { name: 'Reintentar' }).click()
+  await retry.click()
   await expect(waiting(page)).toBeHidden()
   expect(api.sent('PUT /api/tasks/7/done')).toEqual([{ done: true }])
   expect(api.sent(`PUT /api/habits/5/checks/${TODAY}`)).toHaveLength(1)

@@ -12,7 +12,8 @@ browser. Look before you theorize, and look again after you fix.
 
 ## How
 
-The Logfire MCP server is declared in `.mcp.json` (`logfire`). Its tools:
+The server is named `logfire` in both `.mcp.json` (Claude Code) and `.codex/config.toml`
+(Codex). See [Working with Codex](../../../docs/codex.md#optional-service-access) for Codex sign-in. Its tools:
 
 - `query_schema_reference`: call it once before writing a query. It gives the table and
   the column names; do not write SQL from memory.
@@ -41,9 +42,10 @@ Questions worth asking, in the order that usually pays:
 4. **What did the browser see?** The visor's error records around the time the owner mentions.
 5. **Did my fix work?** The same query as in step 2, after the deploy, compared with before.
 
-If the tools are missing or answer 401, the access has not been given to this session
-(`docs/cloud-sessions.md`, "Letting cloud sessions see production"): say so, fall back to
-`$ENVER_URL/api/healthz` for "is it up and which commit", and do not guess the rest.
+If the tools are missing or answer 401, check the selected endpoint and sign-in for the current
+client. Use the [Claude Code cloud guide](../../../docs/cloud-sessions.md#letting-cloud-sessions-see-production)
+or [Codex guide](../../../docs/codex.md#optional-service-access). If telemetry is unavailable,
+report that and use `$ENVER_URL/api/healthz` when the installation's address is configured.
 
 ## Rules
 

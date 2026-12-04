@@ -14,10 +14,13 @@ instead.
    (`ENVER_URL` and `ENVER_API_KEY` in the environment; locally, `http://127.0.0.1:8000` and a key
    from `uv run enver api-keys create` for the demo account). If either is missing, ask the
    person; never look for credentials elsewhere, and never print the key.
-   **In a cloud session** there is `ENVER_URL` and no key: the cloud's proxy adds the key to
-   every request for that host by itself, so call it with no `Authorization` header
-   (`curl -s "$ENVER_URL/api/today"`). A 401 means the owner has not given this environment
-   access (`docs/cloud-sessions.md`, "Letting cloud sessions use your account"): say so and stop.
+   **In a Claude Code cloud session**, the configured network secret adds the Bearer header to
+   requests to the installation. Use `curl -s "$ENVER_URL/api/today"` in that environment
+   ([Claude Code cloud sessions](../../../docs/cloud-sessions.md#letting-cloud-sessions-use-your-account)).
+   **In Codex Cloud**, send the configured `ENVER_API_KEY` placeholder in the Bearer header.
+   The proxy substitutes the secret for the allowed HTTPS host.
+   See [Working with Codex](../../../docs/codex.md#optional-service-access).
+   If the account request returns 401, report the failed authentication and stop.
    Never ask for, look for or use a database connection instead.
 2. **Read their notes.** Before planning or writing down something personal (a menu, a workout,
    a shopping list), read `assistant_notes` in `GET /api/profile` and follow it. For longer

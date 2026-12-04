@@ -1,4 +1,6 @@
-# Working on Enver from a cloud session
+# Working on Enver from a Claude Code cloud session
+
+For Codex Cloud, follow [Working with Codex](codex.md#codex-cloud).
 
 Claude Code can work on this repository from a session that runs in the cloud
 ([claude.ai/code](https://claude.ai/code), the Claude apps, or `claude --cloud` in a terminal)
