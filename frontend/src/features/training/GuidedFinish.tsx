@@ -3,16 +3,16 @@
 // without touching anything is right; effort, pain, the result and a note are there only for
 // whoever wants them, folded away, and kept in the workout on the device like the rest. If saving
 // fails the workout stays on the device, and the same button tries again without saving it twice.
-import { ChevronDown, Clock, Dumbbell, ListChecks, Timer, type LucideIcon } from 'lucide-react'
+import { ChevronDown, Clock, Dumbbell, ListChecks, Timer } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { api, queryClient, type Routine, type Workout } from '../../api/client'
 import { useProfile } from '../../app/session'
 import { cx } from '../../lib/cx'
-import { formatSpan } from '../../lib/dates'
+import { formatDuration, formatSpan, UNDER_A_MINUTE } from '../../lib/dates'
 import { Button } from '../../ui/Button'
 import { TextAreaField } from '../../ui/Field'
-import { Panel } from '../../ui/Page'
+import { Figure } from '../../ui/Figure'
 import { toast } from '../../ui/toast'
 import {
   loggedSets,
@@ -165,7 +165,7 @@ export function GuidedFinish({
           <Figure
             icon={Timer}
             label="Duración"
-            value={underAMinute(session) ? '<1 min' : `${minutes} min`}
+            value={underAMinute(session) ? UNDER_A_MINUTE : formatDuration(minutes)}
           />
           <Figure
             icon={Clock}
@@ -249,31 +249,6 @@ export function GuidedFinish({
         </div>
       </fieldset>
     </>
-  )
-}
-
-/** The type size that fits a value in half a phone's width: longer values, smaller numbers. */
-function sizeFor(value: string): string {
-  if (value.length <= 7) return 'text-3xl'
-  if (value.length <= 9) return 'text-2xl'
-  return 'text-xl leading-9'
-}
-
-/** One number of the summary: an icon, the number in big and a word under it. */
-function Figure({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
-  return (
-    <Panel className="grid gap-0.5 px-3 py-2">
-      <Icon className="order-1 size-6 text-accent" aria-hidden />
-      <dt className="order-3 text-sm text-ink-soft">{label}</dt>
-      <dd
-        className={cx(
-          'order-2 font-display font-semibold tracking-tight tabular-nums whitespace-nowrap',
-          sizeFor(value),
-        )}
-      >
-        {value}
-      </dd>
-    </Panel>
   )
 }
 

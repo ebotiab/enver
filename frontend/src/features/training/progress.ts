@@ -171,7 +171,7 @@ export function toSets(exercises: readonly ExerciseSets[]): WorkoutSet[] {
   )
 }
 
-const KG = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 })
+const KG = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2, useGrouping: 'always' })
 
 /** "42,5 kg". */
 export function formatKg(value: number): string {

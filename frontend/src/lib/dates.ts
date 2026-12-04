@@ -164,3 +164,14 @@ export function formatTime(time: string): string {
 export function formatWeek(monday: string): string {
   return `Semana del ${formatDayMonth(monday)} al ${formatDayMonth(addDays(monday, 6))}`
 }
+
+/** What a duration of less than a minute reads, wherever one is shown. */
+export const UNDER_A_MINUTE = '<1 min'
+
+/** "45 min", "1 h", "2 h 5 min": minutes as they are read, in hours past the hour. */
+export function formatDuration(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest ? `${hours} h ${rest} min` : `${hours} h`
+}
