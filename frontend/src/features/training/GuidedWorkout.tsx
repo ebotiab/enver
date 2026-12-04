@@ -3,11 +3,12 @@
 // after it counts down by the clock as a ring that can be made shorter or longer, and rings when it
 // is over (GuidedClock.tsx); a set that is a time ("30 s") counts itself and ticks itself. On an
 // iPhone the rest can also start the phone's own timer through a shortcut (rest.ts), from the same
-// tap that ticks the set: iOS only opens another app from a tap. The screen stays on. Leaving
-// keeps what was done (guided.ts); finishing shows a summary that saves it in one tap. The screen
-// is read at a glance (GuidedExercise.tsx): a picture, the name, a few big numbers and the sets;
-// the detail is on the exercise's card, and the list of exercises jumps to any of them.
-import { ListChecks, X } from 'lucide-react'
+// tap that ticks the set: iOS only opens another app from a tap. A set by time ends without a tap,
+// so its rest offers a button that starts the phone's timer with what is left, once: never more
+// than one trip to Shortcuts per set, and none the person did not ask for. The screen stays on.
+// Leaving keeps what was done (guided.ts); finishing shows a summary that saves it in one tap. The
+// screen is read at a glance (GuidedExercise.tsx): a picture, the name, a few big numbers and the
+// sets; the detail is on the exercise's card, and the list of exercises jumps to any of them.
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import { $api, type Routine } from '../../api/client'
@@ -17,7 +18,6 @@ import { primeAlarm, ringAlarm } from '../../lib/alarm'
 import { secondsLeft } from '../../lib/countdown'
 import { today } from '../../lib/dates'
 import { openApp } from '../../lib/openApp'
-import { Button, IconButton } from '../../ui/Button'
 import { useWakeLock } from '../../ui/useWakeLock'
 import {
   addSet,
@@ -26,7 +26,6 @@ import {
   deviceStorage,
   doneSets,
   editSet,
-  exercisesDone,
   exerciseState,
   finish,
   goTo,
@@ -46,8 +45,9 @@ import {
 import { linkedExercise } from './catalog'
 import { ExerciseList } from './ExerciseList'
 import { GuidedExercise } from './GuidedExercise'
-import { Elapsed, GuidelinesLine, Segments } from './GuidedHeader'
+import { GuidedTop } from './GuidedHeader'
 import { useCatalog } from './useCatalog'
+import { useFollowNext } from './useFollowNext'
 import { GuidedFinish } from './GuidedFinish'
 import { GuidedNav } from './GuidedNav'
 import { lastTimeSets, type SetDraft } from './progress'
@@ -56,14 +56,13 @@ import {
   adjustRest,
   isAppleTouch,
   loadPhoneTimer,
+  onPhone,
+  phoneRestSeconds,
   SEEN_LATE_MS,
   shortcutName,
   shortcutUrl,
   timedSeconds,
 } from './rest'
-
-/** How long after a tick a change of the bottom bar's height still follows the next set. */
-const FOLLOW_MS = 2000
 
 /** How often "hace 2 min" looks at the clock while it shows: it never lags a minute behind. */
 const AGO_EVERY_MS = 5000
@@ -226,10 +225,17 @@ export function GuidedWorkout({ routine, onClose }: Props) {
     const shown = known ? shownIn(index) : undefined
     const next = tickSet(session, exercises, index, number, time, shown)
     // The iPhone's own timer, within this very tap; the rest on screen runs all the same.
-    if (phone && next.restEndsAt !== null) {
-      openApp(shortcutUrl(phone, (next.restEndsAt - time) / 1000))
-    }
-    change(next)
+    const seconds = phone ? phoneRestSeconds(next, time) : null
+    if (phone && seconds !== null) openApp(shortcutUrl(phone, seconds))
+    change(seconds !== null ? onPhone(next) : next)
+  }
+
+  /** The iPhone's timer for the running rest, with what is left of it, from the button's tap. */
+  function restOnPhone() {
+    const seconds = phone ? phoneRestSeconds(session, clockNow()) : null
+    if (!phone || seconds === null) return
+    openApp(shortcutUrl(phone, seconds))
+    change(onPhone(session), true)
   }
 
   function moveRest(seconds: number) {
@@ -263,42 +269,14 @@ export function GuidedWorkout({ routine, onClose }: Props) {
     state: exerciseState(session, exercises, place),
   }))
 
-  // After a tick, the next set in view above the bar at the bottom, which grows with the rest:
-  // with five sets or more it would otherwise be hidden behind it. The bar's height is read when
-  // scrolling, never taken from an earlier measure, and a change of its height a moment after a
-  // tick (the rest appearing or ending) brings the set into view again.
-  function followNext() {
-    const element = bar.current
-    const screen = dialog.current
-    if (!element || !screen) return
-    screen.style.setProperty('--guided-bar', `${element.offsetHeight}px`)
-    screen.querySelector('[data-next-set]')?.scrollIntoView({ block: 'nearest' })
-  }
-  useEffect(() => {
-    const element = bar.current
-    if (!element) return
-    const observer = new ResizeObserver(() => {
-      dialog.current?.style.setProperty('--guided-bar', `${element.offsetHeight}px`)
-      if (Date.now() - followedAt.current < FOLLOW_MS) followNext()
-    })
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [session.endedAt])
-  // A new exercise opens at its top; a new tick follows the next set.
-  const seen = useRef({ index, done: doneHere })
-  useEffect(() => {
-    const before = seen.current
-    seen.current = { index, done: doneHere }
-    if (index !== before.index) {
-      followedAt.current = 0
-      dialog.current?.scrollTo({ top: 0 })
-      // Back to an exercise half done: its next set in view, above the bar.
-      if (doneHere > 0) followNext()
-    } else if (doneHere > before.done) {
-      followedAt.current = Date.now()
-      followNext()
-    }
-  }, [index, doneHere])
+  useFollowNext({
+    dialogRef: dialog,
+    barRef: bar,
+    followedAtRef: followedAt,
+    index,
+    doneHere,
+    endedAt: session.endedAt,
+  })
 
   return (
     <dialog
@@ -314,35 +292,15 @@ export function GuidedWorkout({ routine, onClose }: Props) {
     >
       {/* One column that never grows past the screen: long names truncate instead of widening it. */}
       <div className="mx-auto grid min-h-full max-w-lg grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] gap-3 px-4 pt-3 text-lg">
-        <header className="grid grid-cols-[minmax(0,1fr)] gap-2">
-          <div className="flex items-center gap-2">
-            {session.endedAt === null && exercises.length > 0 && (
-              <IconButton
-                label="Lista de ejercicios"
-                onClick={() => setListing(true)}
-                className="-ml-2"
-              >
-                <ListChecks className="size-6" aria-hidden />
-              </IconButton>
-            )}
-            <p className="min-w-0 flex-1 truncate text-base font-medium">{routine.name}</p>
-            {/* The summary shows the time itself. */}
-            {session.endedAt === null && <Elapsed session={session} />}
-            <IconButton label="Salir" onClick={onClose} className="-mr-2">
-              <X className="size-6" aria-hidden />
-            </IconButton>
-          </div>
-          {session.endedAt === null && exercises.length > 0 && (
-            <Segments
-              states={states.map((one, place) =>
-                place === index && one.state !== 'done' ? 'current' : one.state,
-              )}
-              label={`Ejercicio ${index + 1} de ${exercises.length}, ${sets.done} de ${sets.total} series`}
-              done={exercisesDone(session, exercises)}
-            />
-          )}
-          {session.endedAt === null && <GuidelinesLine routine={routine} />}
-        </header>
+        <GuidedTop
+          routine={routine}
+          session={session}
+          exercises={exercises}
+          index={index}
+          states={states}
+          onList={() => setListing(true)}
+          onClose={onClose}
+        />
 
         {session.endedAt !== null ? (
           <GuidedFinish
@@ -396,6 +354,7 @@ export function GuidedWorkout({ routine, onClose }: Props) {
                 span={Math.max(restLeft(session, now), session.restSpan ?? 0)}
                 onMove={moveRest}
                 onSkip={() => change(skipRest(session))}
+                onPhone={phone && phoneRestSeconds(session, now) !== null ? restOnPhone : undefined}
               />
             ) : timed !== null && doneHere < totalHere ? (
               <SetStart
@@ -434,26 +393,5 @@ export function GuidedWorkout({ routine, onClose }: Props) {
         }}
       />
     </dialog>
-  )
-}
-
-/** "Empezar" a routine, or "Seguir" one left half done on this device. */
-export function StartButton({
-  routine,
-  onStart,
-  className,
-}: {
-  routine: Routine
-  onStart: (routine: Routine) => void
-  className?: string
-}) {
-  const { user } = useSession()
-  const [now] = useState(() => Date.now())
-  if ((routine.exercises ?? []).length === 0) return null
-  const kept = loadSession(deviceStorage(), user.id, routine.id, now)
-  return (
-    <Button className={className} onClick={() => onStart(routine)}>
-      {kept ? 'Seguir' : 'Empezar'}
-    </Button>
   )
 }

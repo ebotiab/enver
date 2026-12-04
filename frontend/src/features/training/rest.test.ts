@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { restLeft, startSession, tickSet, type GuidedSession } from './guided'
+import { restLeft, skipRest, startSession, tickSet, type GuidedSession } from './guided'
 import {
   adjustRest,
   agoText,
   DEFAULT_SHORTCUT,
   isAppleTouch,
   loadPhoneTimer,
+  onPhone,
+  phoneRestSeconds,
   savePhoneTimer,
   shortcutName,
   shortcutUrl,
@@ -177,5 +179,32 @@ describe('the whole rest, for the ring', () => {
     const shorter = adjustRest(longer, -15, NOW + 5_000).session
     expect(shorter.restSpan).toBe(45)
     expect(adjustRest(shorter, -60, NOW).session.restSpan).toBeUndefined()
+  })
+})
+
+describe('the iPhone timer from the rest', () => {
+  const plank = { name: 'Plancha', sets: 3, reps: '30 s', load: '', rest_seconds: 45, notes: '' }
+  const ticked = () => tickSet(startSession(1, '2026-12-04', NOW), [plank], 0, 1, NOW)
+
+  it('offers what is left of the rest, in whole seconds', () => {
+    expect(phoneRestSeconds(ticked(), NOW)).toBe(45)
+    expect(phoneRestSeconds(ticked(), NOW + 10_400)).toBe(35)
+  })
+
+  it('offers nothing without a rest, once it is on the phone or under a second', () => {
+    expect(phoneRestSeconds(startSession(1, '2026-12-04', NOW), NOW)).toBeNull()
+    expect(phoneRestSeconds(onPhone(ticked()), NOW)).toBeNull()
+    expect(phoneRestSeconds(ticked(), NOW + 45_000)).toBeNull()
+    expect(phoneRestSeconds(ticked(), NOW + 60_000)).toBeNull()
+  })
+
+  it('stays on the phone when the rest moves, and the next rest starts off it', () => {
+    const sent = onPhone(ticked())
+    expect(adjustRest(sent, 15, NOW).session.restOnPhone).toBe(true)
+    const next = tickSet(sent, [plank], 0, 2, NOW + 60_000)
+    expect(next.restOnPhone).toBeUndefined()
+    expect(phoneRestSeconds(next, NOW + 60_000)).toBe(45)
+    expect(skipRest(sent).restOnPhone).toBeUndefined()
+    expect(onPhone(startSession(1, '2026-12-04', NOW)).restOnPhone).toBeUndefined()
   })
 })

@@ -127,3 +127,19 @@ export function savePhoneTimer(storage: Storage | null, timer: PhoneTimer) {
 export function shortcutName(timer: PhoneTimer): string {
   return timer.name.trim() || DEFAULT_SHORTCUT
 }
+
+/**
+ * The seconds to start the iPhone's timer with, from a tap during a rest: what is left of it, in
+ * whole seconds. Null when there is no rest, it is already on the phone (the tap that ticked the
+ * set started it, or this one did before) or less than a second is left.
+ */
+export function phoneRestSeconds(session: GuidedSession, now: number): number | null {
+  if (session.restEndsAt === null || session.restOnPhone === true) return null
+  const left = Math.ceil((session.restEndsAt - now) / 1000)
+  return left >= 1 ? left : null
+}
+
+/** The rest marked as started on the iPhone's timer too. */
+export function onPhone(session: GuidedSession): GuidedSession {
+  return session.restEndsAt === null ? session : { ...session, restOnPhone: true }
+}

@@ -8,7 +8,7 @@ import { Button } from '../../ui/Button'
 import { Chip } from '../../ui/Chip'
 import { Panel } from '../../ui/Page'
 import { ExerciseThumb } from './ExerciseThumb'
-import { StartButton } from './GuidedWorkout'
+import { StartButton } from './StartButton'
 import { useCatalog } from './useCatalog'
 import { pictureStrip } from './week'
 
