@@ -1,8 +1,11 @@
 """The exercise catalog and the routines' exercises linked to it (issue 93, part 1)."""
 
+import hashlib
 import json
 import re
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import asyncpg
@@ -65,12 +68,34 @@ def test_the_added_exercises_are_in_the_catalog_with_their_pictures() -> None:
     for entry in added:
         exercise = by_id[entry["id"]]
         assert exercise.name_en == entry["name"]
+        # Named after their original: a drawing that changes gets a new address, which no
+        # phone has in its cache, and the catalog names the picture of the original it has.
         assert exercise.images == [
-            f"/exercises/{exercise.id}/{n}.webp" for n in range(len(entry["images"]))
+            f"/exercises/{exercise.id}/{n}-{sha8(ADDED_PICTURES / original)}.webp"
+            for n, original in enumerate(entry["images"])
         ]
-        for image, original in zip(exercise.images, entry["images"], strict=True):
+        for image in exercise.images:
             assert (PUBLIC / image.lstrip("/")).is_file(), image
-            assert (ADDED_PICTURES / original).is_file(), original
+
+
+def sha8(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:8]
+
+
+def test_the_added_drawings_are_the_drawers_and_stand_on_what_they_stand_on(
+    tmp_path: Path,
+) -> None:
+    """`draw.py` checks that every supporting foot touches its floor, step or bench and that no
+    limb goes into a prop; what it draws now is what the repository has."""
+    drawer = ADDED_PICTURES / "draw.py"
+    run = subprocess.run(  # noqa: S603 - the repository's own script
+        [sys.executable, str(drawer), str(tmp_path)], capture_output=True, text=True, check=False
+    )
+    assert run.returncode == 0, run.stderr or run.stdout
+    for entry in ADDED["exercises"]:
+        for original in entry["images"]:
+            drawn = (tmp_path / original).read_text()
+            assert drawn == (ADDED_PICTURES / original).read_text(), original
 
 
 def test_the_added_ids_can_never_be_the_sources() -> None:

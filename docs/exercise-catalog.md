@@ -87,13 +87,30 @@ shape, in `frontend/scripts/exercises-added.json`, with their original pictures 
   exercise's, under the same rules.
 - **Pictures.** Each is a drawing made for Enver, all in one style: one neutral figure (no face,
   no clothes, no equipment unless the name says so) in flat strokes, the side nearest to the eye
-  dark (`#3A414E`) and the far side grey (`#A2A8B1`), on a pale paper background (`#F2F1ED`), with
-  the floor and anything the exercise uses (a wall, a step, a bench, a fitball) in light grey.
-  The figure and everything it uses fit whole inside 680×510, the 4:3 of every frame of the
-  visor, and stand at the same place in both pictures, so that nothing jumps when they alternate.
-  The SVG is the original: change it and run `make exercises ARGS=--pictures` (a picture already
-  encoded is otherwise kept). The script reads JPEG and PNG too, for a photograph whose licence
-  allows it; a picture of unclear origin is never added.
+  light (`#EDEBE6`) and the far side grey (`#9EA6B2`), on a dark slate background (`#2F3542`),
+  with the floor and anything the exercise uses (a wall, a step, a bench, a fitball) in a lighter
+  slate. Dark, because the catalog's photographs mostly are: the same file sits next to them in
+  light and in dark mode, and a pale one was the brightest thing on a dark screen. The figure
+  stands out from the background by 10:1 (its far side by 5:1), and a picture's mean luminance is
+  about 0.1.
+  - The figure and everything it uses fit whole inside 680×510, the 4:3 of every frame of the
+    visor, at the same place and size in both pictures, so that nothing jumps when they
+    alternate. The lists show the last picture as small as 57×43: it is the one that says the
+    exercise (heels up with the hands on a wall, a leg on its way up a step…).
+  - Every supporting foot touches its floor, step or bench (and the glutes the bench, the
+    forearms the floor), and no limb goes into a prop.
+  - The guided workout's "Cómo se hace" button covers the bottom right corner of the picture
+    (from x 353 and y 343 of 680×510 at the smallest phone): the feet and what the exercise uses
+    stay left of it. Two poses are too long for that and are drawn as large as they read well,
+    as far left as they fit: in the plank the button covers the feet and the end of the raised
+    leg, and in the single-leg squat to a bench the foot of the leg held out.
+  - `frontend/scripts/exercises-added/draw.py` draws them all (`python3
+    frontend/scripts/exercises-added/draw.py frontend/scripts/exercises-added`): the figure's
+    sizes and colours, each pose, and the checks above, which stop it. A test runs it and
+    compares what it draws with the SVGs in the repository. To change a drawing, change its pose
+    there, run it and then `make exercises`.
+  - The script reads JPEG and PNG too, for a photograph whose licence allows it; a picture of
+    unclear origin is never added.
 
 Where each added picture comes from, its author and its licence (a test checks that every one has
 its row):
@@ -173,6 +190,12 @@ keeps its address, so a phone that has the old one shows it until it expires. Th
 when the same photograph is only re-encoded. When a picture must change at once, give the
 pictures new addresses (for example a folder `exercises/v2/` in the script and in the catalog's
 `images`), and the old ones stop being asked for.
+
+The pictures of the exercises added to the source do that by themselves: each is named after its
+original (`<n>-<the first 8 hex of the SVG's SHA-256>.webp`), so a drawing that changes gets a
+new address and the old file leaves the repository. A phone that still has yesterday's catalog
+asks for the old addresses: it shows the old drawing if it kept it, or the neutral icon if not,
+until it asks for the catalog again, which the visor does at most once a day (`useCatalog.ts`).
 
 `GET /api/exercises` is the same for everyone and changes only with a deploy: the browser keeps
 it for a day, privately (`private`: no shared cache stores it, and it still needs a session).

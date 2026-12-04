@@ -24,8 +24,12 @@
 // hand in scripts/exercises-added.json, in the source's own shape, with their original pictures
 // in scripts/exercises-added/<id>/ (SVG drawn for Enver, or a photograph whose licence allows
 // it), so that regenerating never depends on another site. Their ids start with ADDED_PREFIX,
-// which the source never uses, so that a newer source can never take one. Where each of their
+// which the source never uses, so that a newer source can never take one. Their pictures are
+// named after their original (`<n>-<first 8 hex of its SHA-256>.webp`): a drawing that changes
+// gets a new address, so no phone keeps showing the old one from its cache, and the catalog
+// always names the picture of the original that is in the repository. Where each of their
 // pictures comes from, its author and its licence are in docs/exercise-catalog.md.
+import { createHash } from 'node:crypto'
 import { access, link, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
@@ -172,6 +176,13 @@ for (const e of ADDED) {
   for (const path of e.images)
     if (!path.startsWith(`${e.id}/`) || !(await present(`${ADDED_PICTURES}${path}`)))
       throw new Error(`${e.id}: no picture at scripts/exercises-added/${path}`)
+  e.files = []
+  for (const [n, path] of e.images.entries()) {
+    const hash = createHash('sha256')
+      .update(await readFile(`${ADDED_PICTURES}${path}`))
+      .digest('hex')
+    e.files.push(`${e.id}/${n}-${hash.slice(0, 8)}.webp`)
+  }
 }
 if (new Set(ADDED.map((e) => e.id)).size !== ADDED.length)
   throw new Error('exercises-added.json repeats an id')
@@ -180,6 +191,9 @@ const shown = [
   ...exercises.filter((e) => e.images.length > 0),
   ...ADDED.map((e) => ({ ...e, added: true })),
 ].sort((a, b) => (a.id < b.id ? -1 : 1))
+
+/** Where an exercise's picture is under public/exercises/ (an added one's, after its original). */
+const pictureFile = (e, n) => (e.added ? e.files[n] : `${e.id}/${n}.webp`)
 
 const catalog = shown.map((e) => {
   if (!/^[A-Za-z0-9_-]+$/.test(e.id)) throw new Error(`An id this cannot name a file by: ${e.id}`)
@@ -194,7 +208,7 @@ const catalog = shown.map((e) => {
     equipment: e.equipment ? translate(EQUIPMENT, e.equipment, 'equipment', e.id) : null,
     level: translate(LEVELS, e.level, 'level', e.id),
     category: translate(CATEGORIES, e.category, 'category', e.id),
-    images: e.images.map((_, n) => `/exercises/${e.id}/${n}.webp`),
+    images: e.images.map((_, n) => `/exercises/${pictureFile(e, n)}`),
     steps: steps(e.id),
     common_rank: COMMON.includes(e.id) ? COMMON.indexOf(e.id) + 1 : null,
   }
@@ -237,7 +251,7 @@ const pictures = shown.flatMap((e) =>
     const original = e.added
       ? () => readFile(`${ADDED_PICTURES}${path}`)
       : () => ahead(`exercises/${path}`)
-    return { id: e.id, original, type, file: `${e.id}/${n}.webp` }
+    return { id: e.id, original, type, file: pictureFile(e, n) }
   }),
 )
 const missing = []
