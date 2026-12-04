@@ -5,10 +5,12 @@ type Props = {
   max: number
   /** What the bar measures, for screen readers: "Gastado en Alimentación". */
   label: string
+  /** The value in words, when the numbers alone do not say it: "2 de 9 sesiones". */
+  text?: string
 }
 
 /** How much of a limit is used. Past the limit, the bar turns to the danger colour. */
-export function Meter({ value, max, label }: Props) {
+export function Meter({ value, max, label, text }: Props) {
   const ratio = max > 0 ? value / max : 0
   const over = ratio > 1
   return (
@@ -20,6 +22,7 @@ export function Meter({ value, max, label }: Props) {
       aria-valuemin={0}
       aria-valuemax={max}
       aria-valuenow={value}
+      aria-valuetext={text}
       className="h-2 overflow-hidden rounded-full bg-line"
     >
       <div

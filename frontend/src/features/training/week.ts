@@ -4,7 +4,7 @@
 // the routine it names: doing the gym session says nothing about the knee routine planned on the
 // same day. A paused routine stays in the plan as on hold, never as pending.
 import type { Routine, Workout } from '../../api/client'
-import { isoWeekday, weekDays } from '../../lib/dates'
+import { formatDayMonth, formatWeekday, isoWeekday, weekDays } from '../../lib/dates'
 import { STATUS_LABELS } from './labels'
 
 export type PlannedState =
@@ -93,11 +93,70 @@ export function workoutResult(workout: Workout): string {
   return workout.minutes ? `${result}, ${workout.minutes} min` : result
 }
 
-/** What a routine asks for: "5 ejercicios, unos 45 min". Empty when it says neither. */
-export function routinePlan(routine: Routine): string {
-  const parts: string[] = []
-  const count = routine.exercises?.length ?? 0
-  if (count > 0) parts.push(count === 1 ? '1 ejercicio' : `${count} ejercicios`)
-  if (routine.target_minutes) parts.push(`unos ${routine.target_minutes} min`)
-  return parts.join(', ')
+/** How one routine or workout of a day stands, as the week's strip marks it. */
+export type Mark = 'done' | 'skipped' | 'due' | 'upcoming' | 'paused' | 'missed'
+
+export const MARK_LABELS: Record<Mark, string> = {
+  done: 'hecho',
+  skipped: 'no hecho',
+  due: 'pendiente',
+  upcoming: 'previsto',
+  paused: 'en pausa',
+  missed: 'sin registrar',
+}
+
+/** One thing of a day: a planned routine (logged or not) or a workout that follows none. */
+export type DayEntry = { key: string; name: string; mark: Mark } & (
+  | { planned: PlannedRoutine; workout?: undefined }
+  | { planned?: undefined; workout: Workout }
+)
+
+export function dayEntries({ planned, others }: DayPlan): DayEntry[] {
+  return [
+    ...planned.map((entry): DayEntry => {
+      const mark: Mark = entry.workout
+        ? performed(entry.workout)
+          ? 'done'
+          : 'skipped'
+        : entry.state === 'logged'
+          ? 'done'
+          : entry.state
+      return { key: `r${entry.routine.id}`, name: entry.routine.name, mark, planned: entry }
+    }),
+    ...others.map((workout): DayEntry => ({
+      key: `w${workout.id}`,
+      name: workout.title,
+      mark: performed(workout) ? 'done' : 'skipped',
+      workout,
+    })),
+  ]
+}
+
+/** "Lunes 30 nov, hoy: Gimnasio, hecho; Rodilla, pendiente", or "…: descanso". */
+export function dayName(day: DayPlan, today: string): string {
+  const when = `${formatWeekday(day.day)} ${formatDayMonth(day.day, today)}${day.day === today ? ', hoy' : ''}`
+  const entries = dayEntries(day)
+  if (entries.length === 0) return `${when}: descanso`
+  return `${when}: ${entries.map((entry) => `${entry.name}, ${MARK_LABELS[entry.mark]}`).join('; ')}`
+}
+
+/**
+ * Why there is nothing to start today: everything done, only routines on hold, or a day of rest.
+ * Null when something is still due.
+ */
+export function todayRest(day: DayPlan): 'done' | 'paused' | 'rest' | null {
+  if (day.planned.some((entry) => entry.state === 'due')) return null
+  const entries = dayEntries(day)
+  if (entries.some((entry) => entry.mark === 'done' || entry.mark === 'skipped')) return 'done'
+  if (entries.some((entry) => entry.mark === 'paused')) return 'paused'
+  return 'rest'
+}
+
+/**
+ * The pictures a routine's card shows: all of them up to `max`, or one less and a count of the
+ * rest, so that a long routine never asks for a dozen pictures at once.
+ */
+export function pictureStrip<T>(items: readonly T[], max: number): { shown: T[]; more: number } {
+  if (items.length <= max) return { shown: [...items], more: 0 }
+  return { shown: items.slice(0, max - 1), more: items.length - (max - 1) }
 }

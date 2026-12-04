@@ -1,36 +1,23 @@
-// The week: what is planned each day and what happened with it. Each routine is its own row with
-// its own state, because each one is logged on its own.
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+// The week at a glance: how many sessions are done as a meter, a strip of seven days with a mark
+// per routine, and the day picked in it below (today's routine as a card to start from). Each
+// routine has its own mark, because each one is logged on its own. The guidelines in force are
+// folded to their titles.
+import { ChevronLeft, ChevronRight, Clock } from 'lucide-react'
 import { useState } from 'react'
 
-import { $api, type Routine, type Workout } from '../../api/client'
-import { cx } from '../../lib/cx'
-import {
-  addDays,
-  formatDayMonth,
-  formatWeek,
-  formatWeekday,
-  mondayOf,
-  today,
-} from '../../lib/dates'
+import { $api, type Routine } from '../../api/client'
+import { addDays, formatDayMonth, formatWeek, mondayOf, today } from '../../lib/dates'
 import { Button, IconButton } from '../../ui/Button'
-import { Empty, LoadError, Loading, Panel } from '../../ui/Page'
+import { Chip } from '../../ui/Chip'
+import { Meter } from '../../ui/Meter'
+import { Empty, LoadError, Loading } from '../../ui/Page'
 import { Sheet } from '../../ui/Sheet'
-import {
-  formatWeekSummary,
-  performed,
-  routinePlan,
-  weekPlan,
-  weekSummary,
-  workoutResult,
-  type PlannedRoutine,
-} from './week'
-import { StartButton } from './GuidedWorkout'
-import { GuidelineNotes } from './GuidelineNotes'
+import { DayPanel, type Editing } from './DayPanel'
+import { GuidelineFolds } from './GuidelineFolds'
 import { forWeek } from './guidelines'
+import { formatWeekSummary, weekPlan, weekSummary, type DayPlan } from './week'
+import { WeekStrip } from './WeekStrip'
 import { WorkoutForm } from './WorkoutForm'
-
-type Editing = { workout: Workout } | { routine: Routine; day: string } | null
 
 type Props = {
   /** Go to where routines are created, offered when there is nothing to plan with. */
@@ -42,6 +29,7 @@ type Props = {
 export function WeekView({ onPlan, onStart }: Props) {
   const date = today()
   const [monday, setMonday] = useState(() => mondayOf(date))
+  const [picked, setPicked] = useState<string | null>(null)
   const [editing, setEditing] = useState<Editing>(null)
   const routines = $api.useQuery('get', '/api/routines')
   const workouts = $api.useQuery('get', '/api/workouts', {
@@ -49,58 +37,87 @@ export function WeekView({ onPlan, onStart }: Props) {
   })
   const guidelines = $api.useQuery('get', '/api/guidelines')
   const pinned = forWeek(guidelines.data ?? [], monday, date)
+  const thisWeek = monday === mondayOf(date)
+  const goTo = (next: string) => {
+    setMonday(next)
+    setPicked(null)
+  }
+
+  const header = (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <div className="flex min-w-0 flex-1 items-center">
+        <IconButton label="Semana anterior" onClick={() => goTo(addDays(monday, -7))}>
+          <ChevronLeft className="size-5" aria-hidden />
+        </IconButton>
+        <IconButton label="Semana siguiente" onClick={() => goTo(addDays(monday, 7))}>
+          <ChevronRight className="size-5" aria-hidden />
+        </IconButton>
+        <h2 className="ml-1 min-w-0 font-semibold tracking-tight">
+          <span className="sr-only">{formatWeek(monday)}</span>
+          <span aria-hidden>
+            {formatDayMonth(monday, date)} – {formatDayMonth(addDays(monday, 6), date)}
+          </span>
+        </h2>
+      </div>
+      {!thisWeek && (
+        <Button variant="outline" size="sm" onClick={() => goTo(mondayOf(date))}>
+          Esta semana
+        </Button>
+      )}
+    </div>
+  )
+
+  let body
+  if (routines.isPending || workouts.isPending) body = <Loading />
+  else if (routines.isLoadingError || workouts.isLoadingError) {
+    body = (
+      <LoadError
+        retry={() => {
+          void routines.refetch()
+          void workouts.refetch()
+        }}
+      />
+    )
+  } else if (routines.data.length === 0 && workouts.data.length === 0) {
+    body = (
+      <Empty action={<Button onClick={onPlan}>Crear una rutina</Button>}>
+        Todavía no tienes rutinas. Crea una y elige sus días.
+      </Empty>
+    )
+  } else {
+    const days = weekPlan(monday, routines.data, workouts.data, date)
+    const selected =
+      days.find((day) => day.day === picked) ??
+      days.find((day) => day.day === date) ??
+      (days[0] as DayPlan)
+    body = (
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-x-8">
+        <div className="grid content-start gap-3 lg:col-start-1 lg:row-start-1">
+          <Progress days={days} />
+          <WeekStrip days={days} date={date} selected={selected.day} onSelect={setPicked} />
+        </div>
+        <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <DayPanel day={selected} date={date} onEdit={setEditing} onStart={onStart} />
+        </div>
+        {pinned.length > 0 && (
+          <div className="lg:col-start-1 lg:row-start-2">
+            <GuidelineFolds
+              guidelines={pinned}
+              routines={routines.data}
+              label="Indicaciones de la semana"
+            />
+          </div>
+        )}
+      </div>
+    )
+  }
 
   return (
     <>
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <div className="flex items-center">
-          <IconButton label="Semana anterior" onClick={() => setMonday(addDays(monday, -7))}>
-            <ChevronLeft className="size-5" aria-hidden />
-          </IconButton>
-          <IconButton label="Semana siguiente" onClick={() => setMonday(addDays(monday, 7))}>
-            <ChevronRight className="size-5" aria-hidden />
-          </IconButton>
-          <h2 className="ml-1 text-lg font-semibold tracking-tight">{formatWeek(monday)}</h2>
-        </div>
-        {monday !== mondayOf(date) && (
-          <Button variant="outline" size="sm" onClick={() => setMonday(mondayOf(date))}>
-            Esta semana
-          </Button>
-        )}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
+        {header}
+        {body}
       </div>
-
-      {pinned.length > 0 && (
-        <div className="mb-4">
-          <GuidelineNotes
-            guidelines={pinned}
-            routines={routines.data}
-            label="Indicaciones de la semana"
-          />
-        </div>
-      )}
-
-      {routines.isPending || workouts.isPending ? (
-        <Loading />
-      ) : routines.isLoadingError || workouts.isLoadingError ? (
-        <LoadError
-          retry={() => {
-            void routines.refetch()
-            void workouts.refetch()
-          }}
-        />
-      ) : routines.data.length === 0 && workouts.data.length === 0 ? (
-        <Empty action={<Button onClick={onPlan}>Crear una rutina</Button>}>
-          Todavía no tienes rutinas. Crea una y elige sus días para planificar la semana.
-        </Empty>
-      ) : (
-        <Days
-          days={weekPlan(monday, routines.data, workouts.data, date)}
-          date={date}
-          onEdit={setEditing}
-          onStart={onStart}
-        />
-      )}
-
       <Sheet
         open={editing !== null}
         onClose={() => setEditing(null)}
@@ -121,121 +138,36 @@ export function WeekView({ onPlan, onStart }: Props) {
   )
 }
 
-function Days({
-  days,
-  date,
-  onEdit,
-  onStart,
-}: {
-  days: ReturnType<typeof weekPlan>
-  date: string
-  onEdit: (editing: Editing) => void
-  onStart: (routine: Routine) => void
-}) {
+/** The sessions of the week done out of those planned, as a big number and a meter. */
+function Progress({ days }: { days: DayPlan[] }) {
+  const summary = weekSummary(days)
+  if (summary.total === 0 && summary.minutes === 0) return null
   return (
-    <>
-      <p className="mb-3 text-ink-soft">{formatWeekSummary(weekSummary(days))}</p>
-      <Panel className="divide-y divide-line">
-        {days.map(({ day, planned, others }) => {
-          const isToday = day === date
-          return (
-            <div key={day} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 px-4 py-3">
-              <p className={cx('pt-1.5', day < date && 'text-ink-faint')}>
-                <span className={cx('block font-display font-semibold', isToday && 'text-accent')}>
-                  {isToday ? 'Hoy' : formatWeekday(day).slice(0, 3)}
-                </span>
-                <span className="block text-sm text-ink-soft">{formatDayMonth(day)}</span>
-              </p>
-              <ul className="grid content-start gap-1.5">
-                {planned.map((entry) => (
-                  <li key={entry.routine.id}>
-                    <Planned entry={entry} day={day} onEdit={onEdit} onStart={onStart} />
-                  </li>
-                ))}
-                {others.map((workout) => (
-                  <li key={workout.id}>
-                    <Logged workout={workout} onEdit={onEdit} />
-                  </li>
-                ))}
-                {planned.length === 0 && others.length === 0 && (
-                  <li className="py-1.5 text-ink-faint">Descanso</li>
-                )}
-              </ul>
-            </div>
-          )
-        })}
-      </Panel>
-    </>
-  )
-}
-
-/** One routine on one day, in the state it is in. */
-function Planned({
-  entry: { routine, state, workout },
-  day,
-  onEdit,
-  onStart,
-}: {
-  entry: PlannedRoutine
-  day: string
-  onEdit: (editing: Editing) => void
-  onStart: (routine: Routine) => void
-}) {
-  if (workout) return <Logged workout={workout} onEdit={onEdit} />
-  if (state === 'paused') {
-    return (
-      <div className="px-3 py-1.5 text-ink-soft">
-        <span className="block font-medium">{routine.name}</span>
-        <span className="block text-sm">{routine.pause_note || 'En pausa'}</span>
-      </div>
-    )
-  }
-  if (state === 'missed') {
-    // A past day can still be logged late: the whole row opens the form.
-    return (
-      <button
-        type="button"
-        onClick={() => onEdit({ routine, day })}
-        className="w-full rounded-lg border border-dashed border-line px-3 py-1.5 text-left hover:border-ink-faint"
-      >
-        <span className="block font-medium">{routine.name}</span>
-        <span className="block text-sm text-ink-soft">Sin registrar</span>
-      </button>
-    )
-  }
-  const plan = routinePlan(routine)
-  return (
-    // The buttons go below the name when the row is too narrow for both.
-    <div className="flex flex-wrap items-center gap-2 py-0.5 pl-3">
-      <div className="min-w-0 flex-[1_1_10rem]">
-        <span className="block font-medium">{routine.name}</span>
-        {plan && <span className="block text-sm text-ink-soft">{plan}</span>}
-      </div>
-      {state === 'due' && (
-        <div className="flex gap-2">
-          <StartButton routine={routine} onStart={onStart} />
-          <Button variant="outline" onClick={() => onEdit({ routine, day })}>
-            Registrar
-          </Button>
-        </div>
+    <div className="flex items-center gap-3">
+      {summary.total > 0 && (
+        <>
+          <p className="flex shrink-0 items-baseline gap-1" aria-hidden>
+            <span className="font-display text-2xl leading-none font-semibold tabular-nums">
+              {summary.done}
+              <span className="text-ink-faint">/{summary.total}</span>
+            </span>
+            <span className="text-sm text-ink-soft">sesiones</span>
+          </p>
+          <div className="min-w-0 flex-1">
+            <Meter
+              value={summary.done}
+              max={summary.total}
+              label="Sesiones de la semana"
+              text={formatWeekSummary(summary)}
+            />
+          </div>
+        </>
+      )}
+      {summary.minutes > 0 && (
+        <Chip icon={Clock} className="ml-auto shrink-0">
+          {summary.minutes} min
+        </Chip>
       )}
     </div>
-  )
-}
-
-/** A workout that was logged; tapping it opens it to correct it. */
-function Logged({ workout, onEdit }: { workout: Workout; onEdit: (editing: Editing) => void }) {
-  return (
-    <button
-      type="button"
-      onClick={() => onEdit({ workout })}
-      className={cx(
-        'w-full rounded-lg border-l-[3px] px-3 py-1.5 text-left',
-        performed(workout) ? 'border-accent bg-accent-soft' : 'border-line text-ink-soft',
-      )}
-    >
-      <span className="block font-medium">{workout.title}</span>
-      <span className="block text-sm text-ink-soft">{workoutResult(workout)}</span>
-    </button>
   )
 }

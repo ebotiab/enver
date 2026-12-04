@@ -1,6 +1,6 @@
 // The top of the guided workout: the time since it started, a segment per exercise and the
 // guidelines in force for the routine, folded into one line.
-import { ChevronDown, Clock, Pin } from 'lucide-react'
+import { Clock } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { $api, type Routine } from '../../api/client'
@@ -8,6 +8,7 @@ import { formatCountdown } from '../../lib/countdown'
 import { cx } from '../../lib/cx'
 import { today } from '../../lib/dates'
 import { elapsed, type ExerciseState, type GuidedSession } from './guided'
+import { FoldLine } from './GuidelineFolds'
 import { GuidelineNotes } from './GuidelineNotes'
 import { forRoutine } from './guidelines'
 
@@ -79,21 +80,9 @@ export function GuidelinesLine({ routine }: { routine: Routine }) {
   if (found.length === 0) return null
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((shown) => !shown)}
-        className="flex min-h-10 items-center gap-2 rounded-xl bg-accent-soft px-3 text-left text-base"
-      >
-        <Pin className="size-4 shrink-0 text-accent" aria-hidden />
-        <span className="min-w-0 flex-1 truncate font-medium">
-          {found.map((guideline) => guideline.title).join(' · ')}
-        </span>
-        <ChevronDown
-          className={cx('size-5 shrink-0 text-ink-soft transition-transform', open && 'rotate-180')}
-          aria-hidden
-        />
-      </button>
+      <FoldLine open={open} onToggle={() => setOpen((shown) => !shown)}>
+        {found.map((guideline) => guideline.title).join(' · ')}
+      </FoldLine>
       {open && <GuidelineNotes guidelines={found} label="Indicaciones de esta rutina" />}
     </div>
   )
