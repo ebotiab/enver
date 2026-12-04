@@ -77,6 +77,15 @@ describe('timedSeconds', () => {
     expect(timedSeconds(' 30 S ')).toBe(30)
   })
 
+  it('reads a time followed by words, such as each side', () => {
+    expect(timedSeconds('30 s por lado')).toBe(30)
+    expect(timedSeconds('1 min cada lado')).toBe(60)
+    expect(timedSeconds('45s por pierna')).toBe(45)
+    expect(timedSeconds('0:40 por lado')).toBe(40)
+    expect(timedSeconds('30-45 s por lado')).toBeNull()
+    expect(timedSeconds('10 por pierna')).toBeNull()
+  })
+
   it('leaves out counts, ranges and nonsense', () => {
     const counts = ['8-10', '12', '10 por pierna', '', '30-45 s', '0 s', '1:75', 'al fallo']
     expect(counts.map(timedSeconds)).toEqual(counts.map(() => null))

@@ -44,14 +44,23 @@ export function agoText(ms: number): string {
   return `hace ${Math.floor(minutes / 60)} h`
 }
 
-const SECONDS = /^(\d{1,4})\s*(?:s|seg|segs|segundos?|")$/u
-const MINUTES = /^(\d{1,3}(?:[.,]\d+)?)\s*(?:m|min|mins|minutos?|')$/u
-const BOTH = /^(\d{1,3})\s*(?:m|min|mins|minutos?|')\s*(\d{1,2})\s*(?:s|seg|segs|segundos?|")?$/u
-const CLOCK = /^(\d{1,3}):([0-5]\d)$/u
+/** Words after the time, such as "por lado": letters only, never another number. */
+const WORDS = String.raw`(?:\s+\p{L}[\p{L}\s]*)?`
+const SECONDS = new RegExp(String.raw`^(\d{1,4})\s*(?:s|seg|segs|segundos?|")${WORDS}$`, 'u')
+const MINUTES = new RegExp(
+  String.raw`^(\d{1,3}(?:[.,]\d+)?)\s*(?:m|min|mins|minutos?|')${WORDS}$`,
+  'u',
+)
+const BOTH = new RegExp(
+  String.raw`^(\d{1,3})\s*(?:m|min|mins|minutos?|')\s*(\d{1,2})\s*(?:s|seg|segs|segundos?|")?${WORDS}$`,
+  'u',
+)
+const CLOCK = new RegExp(String.raw`^(\d{1,3}):([0-5]\d)${WORDS}$`, 'u')
 
 /**
  * The seconds a set lasts when the plan's reps are a time: "30 s", "45s", "1 min", "1,5 min",
- * "1:30", "1 min 30 s". A count ("8-10", "12"), a range of times or anything else is not one.
+ * "1:30", "1 min 30 s", also followed by words ("30 s por lado"). A count ("8-10", "12"), a
+ * range of times or anything else is not one.
  */
 export function timedSeconds(reps: string): number | null {
   const text = reps.trim().toLowerCase()

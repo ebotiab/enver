@@ -37,7 +37,7 @@ export function PhoneTimer() {
       En la app Atajos, crea un atajo con la acción <b>Iniciar temporizador</b>.
     </>,
     <>
-      En la duración, elige <b>Entrada del atajo</b> y deja <b>segundos</b>.
+      En la duración, elige <b>Entrada del atajo</b> y pon la unidad en <b>segundos</b>.
     </>,
     <>
       Llámalo <b className="[overflow-wrap:anywhere]">{name}</b> y pulsa Probar.

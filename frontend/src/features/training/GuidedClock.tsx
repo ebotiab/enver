@@ -10,9 +10,12 @@ import { cx } from '../../lib/cx'
 import { Button } from '../../ui/Button'
 import { REST_STEP_SECONDS, agoText } from './rest'
 
-/** The ring's geometry, in the units of its drawing (it is drawn at 120 px). */
-const RADIUS = 52
-const STROKE = 10
+/**
+ * The ring's geometry, in the units of its drawing (it is drawn at 120 px): a thin stroke, so that
+ * the figures have room inside it.
+ */
+const RADIUS = 57
+const STROKE = 6
 const AROUND = 2 * Math.PI * RADIUS
 
 /** A ring that empties as `left` goes from `span` to zero, with the time in its middle. */
@@ -55,19 +58,22 @@ function Ring({
           className="stroke-accent transition-[stroke-dashoffset] duration-1000 ease-linear motion-reduce:transition-none"
         />
       </svg>
-      <span aria-hidden className="absolute inset-0 flex flex-col items-center justify-center">
+      {/* The figures in the very middle, the word under them: neither touches the stroke. */}
+      <span aria-hidden className="absolute inset-0 flex items-center justify-center">
         <span
-          className={
-            time.length > 4
-              ? 'text-3xl leading-none font-semibold tabular-nums'
-              : 'text-[2.75rem] leading-none font-semibold tracking-tight tabular-nums'
-          }
+          className={cx(
+            'leading-none font-semibold tracking-tighter tabular-nums',
+            time.length > 4 ? 'text-[1.75rem]' : 'text-[2.5rem]',
+          )}
         >
           {time}
         </span>
-        <span className="mt-1 text-xs font-medium tracking-wide text-ink-soft uppercase">
-          {word}
-        </span>
+      </span>
+      <span
+        aria-hidden
+        className="absolute inset-x-0 top-[calc(50%+1.375rem)] text-center text-[0.625rem] leading-none font-semibold tracking-wide text-ink-soft uppercase"
+      >
+        {word}
       </span>
     </div>
   )
@@ -121,28 +127,44 @@ export function RestClock({
 }
 
 /**
- * The rest is over: said in the area's colour, and how long ago when it ended out of sight.
- * `compact` fits it beside a ring, where the words go one under the other.
+ * The rest is over: a state, not a control. The ring, full and quiet with a bell in it, and the
+ * words beside it in the area's colour; how long ago when it ended out of sight. `compact` is the
+ * words alone, beside the ring of a set by time, where «Empezar» is the one filled block.
  */
 export function RestOver({ ago, compact = false }: { ago: number | null; compact?: boolean }) {
-  return (
-    <div
-      role="alert"
+  const words = (
+    <p
       className={cx(
-        'flex min-w-0 items-center rounded-xl bg-accent text-on-accent',
-        compact ? 'min-h-12 gap-2 px-3 py-1' : 'min-h-14 gap-3 px-4 py-2',
+        'min-w-0 leading-tight font-semibold text-accent',
+        compact ? 'text-lg' : 'text-2xl',
       )}
     >
-      <BellRing className={cx('shrink-0', compact ? 'size-5' : 'size-7')} aria-hidden />
-      <p className={cx('min-w-0 leading-tight font-semibold', compact ? 'text-base' : 'text-xl')}>
-        Descanso terminado
-        {ago !== null && (
-          <span className={cx('block font-medium', compact ? 'text-sm' : 'text-base')}>
-            {' '}
-            {agoText(ago)}
-          </span>
-        )}
-      </p>
+      Descanso terminado
+      {ago !== null && (
+        <span className={cx('block font-medium text-ink-soft', compact ? 'text-sm' : 'text-base')}>
+          {' '}
+          {agoText(ago)}
+        </span>
+      )}
+    </p>
+  )
+  if (compact) {
+    return (
+      <div role="alert" className="flex min-w-0 items-center gap-2">
+        <BellRing className="size-6 shrink-0 text-accent" aria-hidden />
+        {words}
+      </div>
+    )
+  }
+  return (
+    <div role="alert" className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4">
+      <span
+        aria-hidden
+        className="flex size-30 shrink-0 items-center justify-center rounded-full border-[6px] border-accent bg-accent-soft"
+      >
+        <BellRing className="size-11 text-accent" />
+      </span>
+      {words}
     </div>
   )
 }

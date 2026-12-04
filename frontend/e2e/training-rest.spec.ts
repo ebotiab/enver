@@ -390,3 +390,103 @@ test.describe('the iPhone timer', () => {
     })
   })
 })
+
+test.describe('the ring, read at a glance', () => {
+  /** Where the time's figures stand inside the ring's hole, in px. */
+  async function figures(ring: Locator, time: string) {
+    return ring.getByText(time, { exact: true }).evaluate((digits) => {
+      const frame = digits.closest('[role="timer"], [role="img"]')!.getBoundingClientRect()
+      const circle = digits.closest('[role="timer"], [role="img"]')!.querySelector('circle')!
+      const scale = frame.width / 120
+      const hole =
+        (Number(circle.getAttribute('r')) - Number(circle.getAttribute('stroke-width')) / 2) * scale
+      const box = digits.getBoundingClientRect()
+      const cx = frame.x + frame.width / 2
+      const cy = frame.y + frame.height / 2
+      const corner = Math.max(
+        ...[box.left, box.right].flatMap((x) =>
+          [box.top, box.bottom].map((y) => Math.hypot(x - cx, y - cy)),
+        ),
+      )
+      return { room: hole - corner, size: parseFloat(getComputedStyle(digits).fontSize) }
+    })
+  }
+
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`leaves room between the figures and the ring (${scheme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme })
+      await page.setViewportSize({ width: 375, height: 667 })
+      for (const [seconds, time] of [
+        [30, '0:30'],
+        [90, '1:30'],
+        [599, '9:59'],
+        [600, '10:00'],
+      ] as const) {
+        const screen = await open(page, {
+          ...gym,
+          exercises: [{ ...press, rest_seconds: seconds }],
+        })
+        await screen.getByRole('button', { name: 'Marcar serie 1' }).click()
+        const ring = screen.getByRole('timer', { name: /^Descanso/ })
+        const { room, size } = await figures(ring, time)
+        expect(room, time).toBeGreaterThanOrEqual(8)
+        if (seconds < 600) expect(size, time).toBeGreaterThanOrEqual(40)
+        expect((await screen.locator('footer').boundingBox())?.height).toBeLessThanOrEqual(205)
+        await page.evaluate('localStorage.clear()')
+      }
+    })
+  }
+
+  test('says the rest is over as a state, not as a button', async ({ page }) => {
+    const screen = await open(page)
+    await screen.getByRole('button', { name: 'Marcar serie 1' }).click()
+    await wake(page, later(91))
+    const over = screen.getByRole('alert')
+    await expect(over).toHaveText('Descanso terminado')
+    await expect(over.getByRole('button')).toHaveCount(0)
+    const fill = (locator: Locator) =>
+      locator.evaluate((one) => getComputedStyle(one).backgroundColor)
+    expect(await fill(over)).not.toBe(
+      await fill(screen.getByRole('button', { name: 'Marcar serie 2' })),
+    )
+  })
+
+  test('leaves «Empezar» the only filled block beside a set by time', async ({ page }) => {
+    const screen = await open(page, { ...gym, exercises: [plank, press] })
+    await screen.getByRole('button', { name: 'Marcar serie 1' }).click()
+    await wake(page, later(21))
+    await expect(screen.getByRole('alert')).toBeVisible()
+    const start = screen.getByRole('button', { name: 'Empezar', exact: true })
+    const filled = await start.evaluate((button) => {
+      const color = getComputedStyle(button).backgroundColor
+      const block = button.closest('section')!
+      return [...block.querySelectorAll('*')].filter(
+        (one) => getComputedStyle(one).backgroundColor === color,
+      ).length
+    })
+    expect(filled).toBe(1)
+  })
+
+  test('says how long ago by the clock when the page was hidden but kept running', async ({
+    page,
+  }) => {
+    const screen = await open(page)
+    const visibility = (state: string) =>
+      page.evaluate(`
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => '${state}' })
+        document.dispatchEvent(new Event('visibilitychange'))
+      `)
+    await screen.getByRole('button', { name: 'Marcar serie 1' }).click()
+    await visibility('hidden')
+    // The rest ends while hidden; the page's timers still run and see it on time.
+    await page.clock.setFixedTime(later(91))
+    const over = screen.getByRole('alert')
+    await expect(over).toBeAttached()
+    await page.clock.setFixedTime(later(90 + 125))
+    await visibility('visible')
+    await expect(over).toHaveText('Descanso terminado hace 2 min')
+    // And it keeps counting while it shows, with nothing else happening.
+    await page.clock.setFixedTime(later(90 + 190))
+    await expect(over).toHaveText('Descanso terminado hace 3 min', { timeout: 10_000 })
+  })
+})
