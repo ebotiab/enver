@@ -669,6 +669,25 @@ const shoulder = {
   state: 'past',
 }
 
+test.describe('the exercise search', () => {
+  test('shows the neutral icon for a result whose picture fails', async ({ page }) => {
+    await page.route('**/exercises/Barbell_Bench_Press_-_Medium_Grip/*.webp', (route) =>
+      route.fulfill({ status: 404, body: '' }),
+    )
+    await mockApi(page, { 'GET /api/routines': [gym], 'GET /api/exercises': catalog })
+    await page.goto('/deporte?v=rutinas')
+    await page.getByRole('button', { name: 'Nueva rutina' }).click()
+    await page
+      .getByRole('dialog', { name: 'Nueva rutina' })
+      .getByRole('button', { name: 'Añadir ejercicio' })
+      .click()
+    const picker = page.getByRole('dialog', { name: 'Elegir ejercicio' })
+    const result = picker.getByRole('button', { name: 'Press de banca', exact: true })
+    await expect(result.locator('[data-picture="none"]')).toHaveCount(1)
+    await expect(result.locator('img')).toHaveCount(0)
+  })
+})
+
 test.describe('the guidelines', () => {
   test('shows a guideline when logging its routine, and not another one', async ({ page }) => {
     await mockApi(page, {
@@ -2412,6 +2431,28 @@ test.describe('the guided workout with everyday data', () => {
     const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
     await expect(screen.getByText('Sin foto')).toHaveCount(1)
     await expect(screen.locator('img[src^="/exercises/"]')).toHaveCount(0)
+  })
+
+  test('shows the neutral icon in the exercise list for a picture that fails or is not linked', async ({
+    page,
+  }) => {
+    await page.route('**/exercises/Barbell_Bench_Press_-_Medium_Grip/*.webp', (route) =>
+      route.fulfill({ status: 404, body: '' }),
+    )
+    await mockApi(page, {
+      'GET /api/routines': [{ ...gym, exercises: [linkedPress, row] }],
+      'GET /api/exercises': catalog,
+    })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    await screen.getByRole('button', { name: 'Lista de ejercicios' }).click()
+    const items = page
+      .getByRole('dialog', { name: 'Ejercicios' })
+      .getByRole('listitem')
+      .getByRole('button')
+    await expect(items).toHaveCount(2)
+    await expect(items.locator('[data-picture="none"]')).toHaveCount(2)
+    await expect(items.locator('img')).toHaveCount(0)
   })
 
   test('puts the person’s own note before the catalog’s steps on the card', async ({ page }) => {

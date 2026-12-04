@@ -3,14 +3,11 @@
 // it by hand is the second action.
 import { CalendarCheck, Clock, Dumbbell, ListChecks } from 'lucide-react'
 
-import { useState } from 'react'
-
-import type { CatalogExercise, Routine } from '../../api/client'
+import type { Routine } from '../../api/client'
 import { Button } from '../../ui/Button'
 import { Chip } from '../../ui/Chip'
 import { Panel } from '../../ui/Page'
-import { linkedExercise } from './catalog'
-import { ExercisePicture } from './ExercisePicture'
+import { ExerciseThumb } from './ExerciseThumb'
 import { StartButton } from './GuidedWorkout'
 import { useCatalog } from './useCatalog'
 import { pictureStrip } from './week'
@@ -53,16 +50,11 @@ export function RoutineCard({
         {pictured && (
           <ul aria-label="Ejercicios" className="grid grid-cols-[repeat(5,minmax(0,1fr))] gap-1.5">
             {shown.map((exercise, place) => {
-              const linked = linkedExercise(catalog.data, exercise.catalog_id)
               return (
                 // Two exercises of a routine can share a name: their place tells them apart.
                 // oxlint-disable-next-line react/no-array-index-key
                 <li key={place} className="min-w-0">
-                  <Tile
-                    catalogId={exercise.catalog_id}
-                    linked={linked}
-                    loaded={catalog.data !== undefined}
-                  />
+                  <ExerciseThumb exercise={exercise} catalog={catalog.data} size="tile" />
                   <span className="sr-only">{exercise.name}</span>
                 </li>
               )
@@ -102,37 +94,5 @@ export function RoutineCard({
         </div>
       </Panel>
     </article>
-  )
-}
-
-/**
- * One exercise's picture, or the neutral icon when it has none: no link, a link the catalog no
- * longer has, or a picture that fails to load. While the catalog is on its way, an empty frame.
- */
-function Tile({
-  catalogId,
-  linked,
-  loaded,
-}: {
-  catalogId: string | null | undefined
-  linked: CatalogExercise | undefined
-  loaded: boolean
-}) {
-  const [failed, setFailed] = useState(false)
-  if (!catalogId || failed || (loaded && !linked)) {
-    return (
-      <span
-        data-picture="none"
-        className="flex aspect-[4/3] w-full items-center justify-center rounded-xl bg-line text-ink-faint"
-      >
-        <Dumbbell className="size-5" aria-hidden />
-      </span>
-    )
-  }
-  return (
-    // A picture's error does not bubble in the page, but React passes it up its own tree.
-    <span className="block" onError={() => setFailed(true)}>
-      <ExercisePicture exercise={linked} size="lg" />
-    </span>
   )
 }

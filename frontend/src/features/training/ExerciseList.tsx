@@ -7,7 +7,6 @@ import { cx } from '../../lib/cx'
 import { Sheet } from '../../ui/Sheet'
 import { linkedExercise } from './catalog'
 import { ExercisePicture } from './ExercisePicture'
-import { NoPictureSmall } from './ExerciseMotion'
 import type { ExerciseState } from './guided'
 
 const STATE_LABEL: Record<ExerciseState, string> = {
@@ -56,11 +55,10 @@ export function ExerciseList({
                   here ? 'border-accent bg-accent-soft' : 'border-line hover:border-ink-faint',
                 )}
               >
-                {exercise.catalog_id && linked ? (
-                  <ExercisePicture exercise={linked} size="sm" />
-                ) : (
-                  <NoPictureSmall />
-                )}
+                <ExercisePicture
+                  exercise={exercise.catalog_id ? (linked ?? null) : null}
+                  size="sm"
+                />
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">
                     {exercise.name}
