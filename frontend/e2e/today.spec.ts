@@ -111,7 +111,13 @@ test('logs a planned routine and leaves a paused one alone', async ({ page }) =>
     .filter({ has: page.getByRole('heading', { name: 'Entrenar' }) })
   await expect(training.locator('[data-routine]')).toHaveText([/Tren superior/, /Pierna/])
   // The reason it is on hold is folded: tapping the row shows it whole.
-  const paused = training.getByRole('button', { name: /Pierna, en pausa/ })
+  // Named once, and the whole row is the button: at least 40 px high and as wide as the panel.
+  const paused = training.getByRole('button', { name: 'Pierna, en pausa', exact: true })
+  const box = await paused.boundingBox()
+  const row = await training.locator('[data-routine]').filter({ hasText: 'Pierna' }).boundingBox()
+  expect(box!.height).toBeGreaterThanOrEqual(40)
+  expect(box!.height).toBeGreaterThanOrEqual(row!.height - 1)
+  expect(box!.width).toBeGreaterThanOrEqual(row!.width - 1)
   await expect(page.getByText('En pausa por el fisio')).toHaveCount(0)
   await paused.click()
   await expect(paused).toHaveAttribute('aria-expanded', 'true')

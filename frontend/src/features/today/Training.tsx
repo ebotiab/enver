@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router'
 
 import { $api, type Today, type Workout } from '../../api/client'
 import { accent } from '../../app/areas'
+import { cx } from '../../lib/cx'
 import { Button } from '../../ui/Button'
 import { Chip } from '../../ui/Chip'
 import { Panel, Section } from '../../ui/Page'
@@ -44,11 +45,18 @@ export function Training({ data }: { data: Today }) {
               <div
                 key={routine.id}
                 data-routine
-                className="grid grid-cols-[minmax(0,1fr)] gap-3 px-4 py-3"
+                className={cx(
+                  'grid grid-cols-[minmax(0,1fr)] gap-3',
+                  // A row on hold is all button, its padding included, so all of it opens.
+                  mark !== 'paused' && 'px-4 py-3',
+                )}
               >
                 <PauseFold
-                  note={routine.paused ? (routine.pause_note ?? '') : ''}
-                  className="flex w-full flex-wrap items-center gap-x-3 gap-y-1"
+                  note={mark === 'paused' ? (routine.pause_note ?? '') : ''}
+                  className={cx(
+                    'flex w-full flex-wrap items-center gap-x-3 gap-y-1',
+                    mark === 'paused' && 'min-h-13 px-4 py-3',
+                  )}
                 >
                   <DayMark mark={mark} size="md" />
                   <span className="min-w-0 flex-[1_1_9rem] font-medium [overflow-wrap:anywhere]">
@@ -59,7 +67,10 @@ export function Training({ data }: { data: Today }) {
                     {routine.workout ? (
                       <WorkoutChips workout={routine.workout} />
                     ) : routine.paused ? (
-                      <Chip>En pausa</Chip>
+                      // Already in the row's name: said once.
+                      <span aria-hidden>
+                        <Chip>En pausa</Chip>
+                      </span>
                     ) : (
                       <>
                         {routine.exercise_count > 0 && (
