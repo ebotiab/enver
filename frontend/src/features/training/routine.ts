@@ -15,6 +15,26 @@ export function exerciseDetail(exercise: Exercise): string {
   return parts.join(', ')
 }
 
+/** What one figure of an exercise is: how many, how heavy or how long to rest. */
+export type FigureKind = 'sets' | 'load' | 'rest'
+
+/** "4 × 8-10", "40 kg", "90 s": the numbers of one exercise, each on its own, without words. */
+export function exerciseFigures(exercise: Exercise): { kind: FigureKind; text: string }[] {
+  const figures: { kind: FigureKind; text: string }[] = []
+  const reps = exercise.reps.trim()
+  if (exercise.sets && reps) figures.push({ kind: 'sets', text: `${exercise.sets} × ${reps}` })
+  else if (exercise.sets) {
+    figures.push({
+      kind: 'sets',
+      text: exercise.sets === 1 ? '1 serie' : `${exercise.sets} series`,
+    })
+  } else if (reps) figures.push({ kind: 'sets', text: reps })
+  const load = exercise.load.trim()
+  if (load) figures.push({ kind: 'load', text: load })
+  if (exercise.rest_seconds) figures.push({ kind: 'rest', text: `${exercise.rest_seconds} s` })
+  return figures
+}
+
 /** An exercise while it is being edited: numbers as the text in their inputs. */
 export type ExerciseDraft = {
   /** Identifies the row while it moves; exercises have no id of their own. */
