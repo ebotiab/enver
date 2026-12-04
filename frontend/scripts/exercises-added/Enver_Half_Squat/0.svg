@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="510" viewBox="0 0 680 510">
+  <title>Media sentadilla sin peso</title>
+  <rect width="680" height="510" fill="#F2F1ED"/>
+  <line x1="30" y1="473" x2="650" y2="473" stroke="#C8C4BB" stroke-width="6" stroke-linecap="round"/>
+  <g transform="translate(-43.5 -60.1) scale(1.128)">
+  <polyline points="300.4,156.2 364.1,162.9 424.2,165.0" fill="none" stroke="#A2A8B1" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="300.4,270.7 302.0,359.9 303.5,447.2" fill="none" stroke="#A2A8B1" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="297.7,459.8 335.5,459.8" fill="none" stroke="#A2A8B1" stroke-width="20.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="300.4,270.7 300.4,156.2" fill="none" stroke="#3A414E" stroke-width="38.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="300.4" cy="107.7" r="24.2" fill="#3A414E"/>
+  <polyline points="300.4,270.7 300.4,359.9 300.4,447.2" fill="none" stroke="#F2F1ED" stroke-width="38.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="300.4,270.7 300.4,359.9 300.4,447.2" fill="none" stroke="#3A414E" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="294.6,459.8 332.4,459.8" fill="none" stroke="#F2F1ED" stroke-width="34.4" stroke-linecap="round" stroke-linejoin="round"/><polyline points="294.6,459.8 332.4,459.8" fill="none" stroke="#3A414E" stroke-width="20.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="300.4,156.2 364.4,158.4 424.5,158.4" fill="none" stroke="#F2F1ED" stroke-width="38.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="300.4,156.2 364.4,158.4 424.5,158.4" fill="none" stroke="#3A414E" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

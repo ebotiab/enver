@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="510" viewBox="0 0 680 510">
+  <title>Caminar</title>
+  <rect width="680" height="510" fill="#F2F1ED"/>
+  <line x1="30" y1="473" x2="650" y2="473" stroke="#C8C4BB" stroke-width="6" stroke-linecap="round"/>
+  <g transform="translate(-46.5 -64.3) scale(1.137)">
+  <polyline points="347.7,159.1 321.7,217.6 315.4,277.4" fill="none" stroke="#A2A8B1" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="339.7,273.3 376.0,354.8 391.2,440.8" fill="none" stroke="#A2A8B1" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="389.6,454.6 425.5,442.9" fill="none" stroke="#A2A8B1" stroke-width="20.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="339.7,273.3 347.7,159.1" fill="none" stroke="#3A414E" stroke-width="38.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="351.1" cy="110.7" r="24.2" fill="#3A414E"/>
+  <polyline points="339.7,273.3 315.1,359.1 266.3,431.5" fill="none" stroke="#F2F1ED" stroke-width="38.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="339.7,273.3 315.1,359.1 266.3,431.5" fill="none" stroke="#3A414E" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="254.5,438.7 285.8,459.8" fill="none" stroke="#F2F1ED" stroke-width="34.4" stroke-linecap="round" stroke-linejoin="round"/><polyline points="254.5,438.7 285.8,459.8" fill="none" stroke="#3A414E" stroke-width="20.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="347.7,159.1 373.8,217.6 422.4,253.0" fill="none" stroke="#F2F1ED" stroke-width="38.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="347.7,159.1 373.8,217.6 422.4,253.0" fill="none" stroke="#3A414E" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

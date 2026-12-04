@@ -1318,6 +1318,56 @@
     "Pedalea con un movimiento continuo, empujando y tirando de los agarres a la vez.",
     "Mantén el tronco recto, sin cargar el peso en los brazos."
   ],
+  "Enver_Calf_Raise": [
+    "Ponte de pie con los pies a la anchura de la cadera y los brazos a los lados.",
+    "Sube los talones hasta quedar de puntillas, con las piernas estiradas.",
+    "Baja los talones despacio hasta el suelo."
+  ],
+  "Enver_Half_Squat": [
+    "Ponte de pie con los pies a la anchura de los hombros y los brazos estirados al frente.",
+    "Baja despacio llevando la cadera atrás, solo hasta un recorrido cómodo y con los talones en el suelo.",
+    "Sube con control hasta quedar de pie, con el pecho alto y las rodillas en la línea de los pies."
+  ],
+  "Enver_Plank_Leg_Raise": [
+    "Ponte en posición de plancha sobre los antebrazos, con los codos bajo los hombros.",
+    "Sube una pierna estirada, sin girar la cadera ni arquear la espalda.",
+    "Bájala despacio y alterna las piernas, con el cuerpo recto de la cabeza a los talones."
+  ],
+  "Enver_Reverse_Lunge": [
+    "Ponte de pie con los pies juntos y las manos en la cintura.",
+    "Da un paso largo atrás y baja hasta que la rodilla de atrás casi toque el suelo.",
+    "Empuja con el talón de delante para volver a juntar los pies y alterna las piernas."
+  ],
+  "Enver_Side_Lunge": [
+    "Ponte de pie con los pies juntos y las manos unidas delante del pecho.",
+    "Da un paso largo a un lado y baja la cadera flexionando esa rodilla, con la otra pierna estirada.",
+    "Empuja con el pie que se movió para volver al centro y alterna los lados."
+  ],
+  "Enver_Single_Leg_Squat_To_Bench": [
+    "Ponte de pie de espaldas a un banco, sobre una pierna, con la otra al frente y los brazos estirados.",
+    "Baja despacio llevando la cadera atrás hasta rozar el banco con los glúteos.",
+    "Sube empujando con el talón de la pierna de apoyo, sin dejarte caer sobre el banco."
+  ],
+  "Enver_Step_Up": [
+    "Ponte de pie frente a un escalón y apoya en él un pie entero.",
+    "Sube empujando con esa pierna hasta quedar de pie sobre el escalón.",
+    "Baja despacio el otro pie al suelo y alterna las piernas."
+  ],
+  "Enver_Walking": [
+    "Camina con la espalda recta, la mirada al frente y los hombros relajados.",
+    "Apoya primero el talón y rueda el pie hasta empujar con los dedos.",
+    "Balancea los brazos al ritmo de los pasos, con los codos un poco flexionados."
+  ],
+  "Enver_Wall_Sit": [
+    "Apoya la espalda en la pared con los pies un paso por delante, a la anchura de la cadera.",
+    "Desliza la espalda por la pared hasta que las rodillas formen un ángulo recto sobre los tobillos.",
+    "Aguanta ahí con la espalda pegada a la pared y sube deslizándote al terminar."
+  ],
+  "Enver_Wall_Sit_With_Ball": [
+    "Ponte de pie con el fitball entre la parte baja de la espalda y la pared, y los pies un paso por delante.",
+    "Baja haciendo rodar el fitball hasta que las rodillas formen un ángulo recto sobre los tobillos.",
+    "Aguanta ahí y sube haciendo rodar el fitball hasta quedar de pie."
+  ],
   "Exercise_Ball_Crunch": [
     "Túmbate sobre el fitball con la zona lumbar apoyada, los pies en el suelo y las manos junto a la cabeza.",
     "Deja caer el tronco hacia atrás siguiendo la forma del fitball.",

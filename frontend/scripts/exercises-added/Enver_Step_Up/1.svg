@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="510" viewBox="0 0 680 510">
+  <title>Subida al escalón sin peso</title>
+  <rect width="680" height="510" fill="#F2F1ED"/>
+  <line x1="30" y1="473" x2="650" y2="473" stroke="#C8C4BB" stroke-width="6" stroke-linecap="round"/>
+  <g transform="translate(2.1 2.9) scale(0.994)">
+  <rect x="262.8" y="417.6" width="184.3" height="55.4" rx="6" fill="#DEDAD2" stroke="#B9B4AA" stroke-width="4"/>
+  <polyline points="338.8,104.0 347.7,167.4 362.3,225.7" fill="none" stroke="#A2A8B1" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="332.8,218.3 336.0,307.5 339.0,394.7" fill="none" stroke="#A2A8B1" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="333.2,407.3 371.0,407.3" fill="none" stroke="#A2A8B1" stroke-width="20.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="332.8,218.3 338.8,104.0" fill="none" stroke="#3A414E" stroke-width="38.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="341.4" cy="55.5" r="24.2" fill="#3A414E"/>
+  <polyline points="332.8,218.3 332.8,307.5 332.8,394.8" fill="none" stroke="#F2F1ED" stroke-width="38.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="332.8,218.3 332.8,307.5 332.8,394.8" fill="none" stroke="#3A414E" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="327.0,407.4 364.8,407.4" fill="none" stroke="#F2F1ED" stroke-width="34.4" stroke-linecap="round" stroke-linejoin="round"/><polyline points="327.0,407.4 364.8,407.4" fill="none" stroke="#3A414E" stroke-width="20.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="338.8,104.0 332.1,167.7 338.4,227.5" fill="none" stroke="#F2F1ED" stroke-width="38.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="338.8,104.0 332.1,167.7 338.4,227.5" fill="none" stroke="#3A414E" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
