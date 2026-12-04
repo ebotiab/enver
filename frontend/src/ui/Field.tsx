@@ -10,11 +10,18 @@ import type {
 import { cx } from '../lib/cx'
 
 const CONTROL =
-  'w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-base text-ink placeholder:text-ink-faint focus:border-accent'
+  'block w-full min-w-0 max-w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-base text-ink placeholder:text-ink-faint focus:border-accent'
+
+// Safari on iOS gives an empty date or time field a width and a height of its own (wider than a
+// grid column, shorter than a select), so these drop the native box, keep the picker, and
+// stand as tall as their neighbours. Chrome does not show the problem: see ui.spec.ts.
+const DATE_TIME =
+  'appearance-none min-h-[2.875rem] text-left [&::-webkit-date-and-time-value]:text-left'
+const DATE_TIME_TYPES = ['date', 'time', 'datetime-local', 'month', 'week']
 
 function Label({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
-    <label className="grid gap-1.5">
+    <label className="grid min-w-0 gap-1.5">
       <span className="text-sm font-medium text-ink-soft">
         {label}
         {hint && <span className="font-normal text-ink-faint"> ({hint})</span>}
@@ -34,7 +41,14 @@ export function TextField({
 }: Labelled & InputHTMLAttributes<HTMLInputElement>) {
   return (
     <Label label={label} hint={hint}>
-      <input className={cx(CONTROL, className)} {...props} />
+      <input
+        className={cx(
+          CONTROL,
+          props.type && DATE_TIME_TYPES.includes(props.type) && DATE_TIME,
+          className,
+        )}
+        {...props}
+      />
     </Label>
   )
 }
