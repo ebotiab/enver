@@ -1,8 +1,8 @@
 // The clocks of the guided workout, in the bar at the bottom where the thumb is: the rest after a
 // set as a ring that empties with the time in big figures and three buttons (−15 s, +15 s, Saltar),
-// the word that it is over, and the count of a set that is a time ("30 s"). Read from arm's length
+// with, where the iPhone's timer can still be started for it, a fourth beside «Saltar»; the word that it is over, and the count of a set that is a time ("30 s"). Read from arm's length
 // between sets: nothing to read but the time.
-import { BellRing, Play } from 'lucide-react'
+import { BellRing, Play, Timer } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { formatCountdown } from '../../lib/countdown'
@@ -85,12 +85,18 @@ export function RestClock({
   span,
   onMove,
   onSkip,
+  onPhone,
 }: {
   left: number
   /** The whole rest, in seconds: what a full ring is. */
   span: number
   onMove: (seconds: number) => void
   onSkip: () => void
+  /**
+   * Starts the iPhone's timer with what is left, when the tap that started the rest could not (a
+   * set by time ends by itself): an icon in half of «Saltar»'s row, so the bar keeps its height.
+   */
+  onPhone?: () => void
 }) {
   return (
     <section
@@ -118,9 +124,24 @@ export function RestClock({
         >
           +{REST_STEP_SECONDS} s
         </Button>
-        <Button variant="outline" className="col-span-2 min-h-12 text-lg" onClick={onSkip}>
+        <Button
+          variant="outline"
+          className={cx('min-h-12 text-lg', !onPhone && 'col-span-2')}
+          onClick={onSkip}
+        >
           Saltar
         </Button>
+        {onPhone && (
+          <Button
+            variant="outline"
+            className="min-h-12 px-2"
+            aria-label="Temporizador del iPhone"
+            title="Temporizador del iPhone"
+            onClick={onPhone}
+          >
+            <Timer className="size-6" aria-hidden />
+          </Button>
+        )}
       </div>
     </section>
   )

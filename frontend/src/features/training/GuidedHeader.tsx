@@ -1,13 +1,15 @@
-// The top of the guided workout: the time since it started, a segment per exercise and the
-// guidelines in force for the routine, folded into one line.
-import { Clock } from 'lucide-react'
+// The top of the guided workout: the list of exercises, the routine's name, the time since it
+// started, the way out, a segment per exercise and the guidelines in force for the routine, folded
+// into one line.
+import { Clock, ListChecks, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
-import { $api, type Routine } from '../../api/client'
+import { $api, type Exercise, type Routine } from '../../api/client'
 import { formatCountdown } from '../../lib/countdown'
 import { cx } from '../../lib/cx'
 import { today } from '../../lib/dates'
-import { elapsed, type ExerciseState, type GuidedSession } from './guided'
+import { IconButton } from '../../ui/Button'
+import { elapsed, exercisesDone, progress, type ExerciseState, type GuidedSession } from './guided'
 import { FoldLine } from './GuidelineFolds'
 import { GuidelineNotes } from './GuidelineNotes'
 import { forRoutine } from './guidelines'
@@ -85,5 +87,55 @@ export function GuidelinesLine({ routine }: { routine: Routine }) {
       </FoldLine>
       {open && <GuidelineNotes guidelines={found} label="Indicaciones de esta rutina" />}
     </div>
+  )
+}
+
+/** The top of the screen; during the workout only, all but the name and the way out. */
+export function GuidedTop({
+  routine,
+  session,
+  exercises,
+  index,
+  states,
+  onList,
+  onClose,
+}: {
+  routine: Routine
+  session: GuidedSession
+  exercises: readonly Exercise[]
+  /** The exercise on screen. */
+  index: number
+  states: readonly { state: ExerciseState }[]
+  onList: () => void
+  onClose: () => void
+}) {
+  const going = session.endedAt === null
+  const sets = progress(session, exercises)
+  return (
+    <header className="grid grid-cols-[minmax(0,1fr)] gap-2">
+      <div className="flex items-center gap-2">
+        {going && exercises.length > 0 && (
+          <IconButton label="Lista de ejercicios" onClick={onList} className="-ml-2">
+            <ListChecks className="size-6" aria-hidden />
+          </IconButton>
+        )}
+        <p className="min-w-0 flex-1 truncate text-base font-medium">{routine.name}</p>
+        {/* The summary shows the time itself. */}
+        {going && <Elapsed session={session} />}
+        <IconButton label="Salir" onClick={onClose} className="-mr-2">
+          <X className="size-6" aria-hidden />
+        </IconButton>
+      </div>
+      {going && exercises.length > 0 && (
+        <Segments
+          states={states.map((one, place) =>
+            place === index && one.state !== 'done' ? 'current' : one.state,
+          )}
+          label={`Ejercicio ${index + 1} de ${exercises.length}, ${sets.done} de ${sets.total} series`}
+          done={exercisesDone(session, exercises)}
+        />
+      )}
+      {going && <GuidelinesLine routine={routine} />}
+    </header>
   )
 }

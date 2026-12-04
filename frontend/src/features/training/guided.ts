@@ -11,11 +11,11 @@ import type { Exercise, Workout, WorkoutSet } from '../../api/client'
 import { secondsLeft } from '../../lib/countdown'
 import { toSets, type ExerciseSets, type SetDraft } from './progress'
 
+// Where it is kept on the device: guidedStore.ts.
+export { clearSession, deviceStorage, loadSession, saveSession } from './guidedStore'
+
 /** The rest after a set when the exercise does not say how long. */
 export const DEFAULT_REST_SECONDS = 60
-
-/** A workout left half done longer ago than this starts again from scratch. */
-const FORGET_AFTER_MS = 12 * 3600_000
 
 export type GuidedSession = {
   routineId: number
@@ -54,6 +54,11 @@ export type GuidedSession = {
    * in older sessions.
    */
   saveTried?: boolean
+  /**
+   * Set when the running rest was also started on the iPhone's own timer (rest.ts), so that it is
+   * not offered again for the same rest. Missing otherwise, and in older sessions.
+   */
+  restOnPhone?: boolean
 }
 
 /** The details of the summary; a field missing is its default. */
@@ -65,7 +70,7 @@ export type FinishDetails = {
 }
 
 /** What is kept of one set: the fields that are not the default. */
-type KeptSet = Partial<SetDraft> | null
+export type KeptSet = Partial<SetDraft> | null
 
 const NO_SET: SetDraft = { reps: '', load: '' }
 
@@ -205,6 +210,7 @@ export function tickSet(
     ...next,
     restEndsAt: resting ? now + seconds * 1000 : null,
     restSpan: resting ? seconds : undefined,
+    restOnPhone: undefined,
   }
 }
 
@@ -278,15 +284,15 @@ export function advanceRest(
   now: number,
 ): { session: GuidedSession; ended: boolean } {
   if (session.restEndsAt === null || restLeft(session, now) > 0) return { session, ended: false }
-  return { session: { ...session, restEndsAt: null, restSpan: undefined }, ended: true }
+  return { session: skipRest(session), ended: true }
 }
 
 export function skipRest(session: GuidedSession): GuidedSession {
-  return { ...session, restEndsAt: null, restSpan: undefined }
+  return { ...session, restEndsAt: null, restSpan: undefined, restOnPhone: undefined }
 }
 
 export function finish(session: GuidedSession, now: number): GuidedSession {
-  return { ...session, endedAt: session.endedAt ?? now, restEndsAt: null, restSpan: undefined }
+  return { ...skipRest(session), endedAt: session.endedAt ?? now }
 }
 
 /** The details changed, the rest kept. */
@@ -335,107 +341,4 @@ export function loggedSets(exercises: readonly ExerciseSets[]): WorkoutSet[] {
 export function movedKg(sets: readonly WorkoutSet[]): number {
   const total = sets.reduce((sum, set) => sum + (set.reps ?? 0) * (set.load_kg ?? 0), 0)
   return Math.round(total * 100) / 100
-}
-
-// Kept on the device, under the person and the routine. Storage may be missing or refuse (a
-// private window): then the workout still works, it just does not survive a reload.
-
-function key(userId: number, routineId: number): string {
-  return `enver:entreno:${userId}:${routineId}`
-}
-
-/** The browser's storage, or null where there is none. */
-export function deviceStorage(): Storage | null {
-  try {
-    return window.localStorage
-  } catch {
-    return null
-  }
-}
-
-function isKeptSet(value: unknown): value is KeptSet {
-  if (value === null) return true
-  if (typeof value !== 'object') return false
-  const draft = value as Record<string, unknown>
-  const field = (field: unknown) => field === undefined || typeof field === 'string'
-  return field(draft.reps) && field(draft.load)
-}
-
-/** What is kept on the device, in its shape of today or of before sets had numbers. */
-type Kept = Omit<GuidedSession, 'entries' | 'extra'> & Partial<GuidedSession>
-
-function isDetails(value: unknown): boolean {
-  if (value === undefined) return true
-  if (typeof value !== 'object' || value === null) return false
-  const details = value as Record<string, unknown>
-  const score = (field: unknown) =>
-    field === undefined || field === null || (typeof field === 'number' && Number.isInteger(field))
-  return (
-    (details.status === undefined ||
-      ['done', 'adapted', 'skipped'].includes(details.status as string)) &&
-    score(details.effort) &&
-    score(details.pain) &&
-    (details.notes === undefined || typeof details.notes === 'string')
-  )
-}
-
-function isSession(value: unknown): value is Kept {
-  if (typeof value !== 'object' || value === null) return false
-  const session = value as Record<string, unknown>
-  if (!isDetails(session.details)) return false
-  if (session.saveTried !== undefined && typeof session.saveTried !== 'boolean') return false
-  if (session.restSpan !== undefined && typeof session.restSpan !== 'number') return false
-  const entries = session.entries
-  const extra = session.extra
-  return (
-    (entries === undefined ||
-      (Array.isArray(entries) &&
-        entries.every(
-          (sets) => sets === null || (Array.isArray(sets) && sets.every(isKeptSet)),
-        ))) &&
-    (extra === undefined ||
-      (Array.isArray(extra) && extra.every((count) => typeof count === 'number'))) &&
-    typeof session.routineId === 'number' &&
-    typeof session.day === 'string' &&
-    typeof session.startedAt === 'number' &&
-    (session.endedAt === null || typeof session.endedAt === 'number') &&
-    typeof session.current === 'number' &&
-    Array.isArray(session.done) &&
-    session.done.every((count) => typeof count === 'number') &&
-    (session.restEndsAt === null || typeof session.restEndsAt === 'number')
-  )
-}
-
-export function loadSession(
-  storage: Storage | null,
-  userId: number,
-  routineId: number,
-  now: number,
-): GuidedSession | null {
-  try {
-    const text = storage?.getItem(key(userId, routineId))
-    if (!text) return null
-    const value: unknown = JSON.parse(text)
-    if (!isSession(value) || value.routineId !== routineId) return null
-    if (now - value.startedAt > FORGET_AFTER_MS) return null
-    return { ...value, entries: value.entries ?? [], extra: value.extra ?? [] }
-  } catch {
-    return null
-  }
-}
-
-export function saveSession(storage: Storage | null, userId: number, session: GuidedSession) {
-  try {
-    storage?.setItem(key(userId, session.routineId), JSON.stringify(session))
-  } catch {
-    // Full or refused: the workout goes on, only a reload would lose it.
-  }
-}
-
-export function clearSession(storage: Storage | null, userId: number, routineId: number) {
-  try {
-    storage?.removeItem(key(userId, routineId))
-  } catch {
-    // Nothing to do: an entry left behind is forgotten after a while anyway.
-  }
 }
