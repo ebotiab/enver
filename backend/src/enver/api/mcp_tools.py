@@ -2,8 +2,9 @@
 
 Each tool calls the route function the API serves for the same thing, with the same input
 model, so it keeps the same rules: it acts as the key's user, every query filters by them, and a
-row of someone else's answers as one that does not exist. The tools read and add; none deletes,
-and none touches backups, API keys or the profile. What exists once per day (a meal, a weight)
+row of someone else's answers as one that does not exist. The tools read and add, and
+`update_routine` changes a routine; none deletes, and none touches backups, API keys or the
+profile. What exists once per day (a meal, a weight)
 is addressed by its day, and writing it again corrects it. A day left out is today in the
 person's time zone.
 
@@ -27,7 +28,7 @@ from ..exercises import CatalogExercise, ExerciseEquipment, ExerciseMuscle
 from ..recurrence import Repeat
 from . import agenda, finance, meals, notes, profile, today, training
 from .agenda import Event, EventInput, Task, TaskInput
-from .common import monday_of
+from .common import monday_of, not_found
 from .finance import Transaction, TransactionInput
 from .meals import Meal, MealInput, Recipe, ShoppingList, Slot
 from .notes import SLUG_PATTERN, Note, NoteSummary
@@ -82,8 +83,8 @@ class Tool:
     run: Run
     #: It only reads.
     read_only: bool
-    #: It writes what a day holds once (a meal, a weight): it replaces what was there, and the
-    #: same call again leaves the same.
+    #: It replaces what was there (what a day holds once, a meal or a weight; a routine's
+    #: fields), and the same call again leaves the same.
     replaces: bool
 
     def input_schema(self) -> dict[str, Any]:
@@ -295,7 +296,7 @@ async def search_exercises(caller: Caller, arguments: ExerciseSearch) -> Exercis
     exercise. Equipment "peso corporal" includes the
     exercises that need none. At most 20: `more` says how many others matched.
     An exercise of a routine links to one by its id in `catalog_id` (`list_routines` shows the
-    links); routines are created and changed through the API, not with these tools."""
+    links; `create_routine` and `update_routine` set them)."""
     del caller  # The catalog holds nothing of anyone.
     found = exercises.search(arguments.text, arguments.muscle, arguments.equipment)
     # The steps are most of an exercise's weight: only when asked, so a search stays short.
@@ -549,6 +550,164 @@ async def log_workout(caller: Caller, arguments: WorkoutLog) -> Workout:
         ).date()
     workout = WorkoutInput(**arguments.model_dump(exclude={"day"}), day=await caller.day(day))
     return await training.create_workout(workout, caller.user, caller.conn)
+
+
+# Routines ------------------------------------------------------------------------------------
+# A routine's fields are the API's (`training.RoutineInput`, `training.Exercise`), each described
+# for the agent; a test keeps them the same, since a field these tools did not take would be lost
+# each time a routine is changed (`PUT` replaces the whole row and its exercises).
+
+CatalogId = Annotated[
+    str | None,
+    Field(
+        max_length=120,
+        description="The id of the exercise in the catalog (search_exercises), which gives it its "
+        "pictures and steps; null for one that is not in the catalog.",
+    ),
+]
+ExerciseName = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=120,
+        description="Its name in the routine, in Spanish: the catalog's or the person's own.",
+    ),
+]
+Sets = Annotated[int | None, Field(gt=0, le=50, description="How many sets; null for none.")]
+Reps = Annotated[
+    str,
+    Field(max_length=60, description="Reps or time of each set, free text: '10-12', '30 s'."),
+]
+Load = Annotated[str, Field(max_length=60, description="The load, free text: '40 kg', 'banda'.")]
+RestSeconds = Annotated[
+    int | None, Field(ge=0, le=3600, description="Rest after each set, in seconds.")
+]
+ExerciseNotes = Annotated[str, Field(max_length=1000, description="How to do it, a cue.")]
+
+
+class NewRoutineExercise(Arguments):
+    name: ExerciseName
+    catalog_id: CatalogId = None
+    sets: Sets = None
+    reps: Reps = ""
+    load: Load = ""
+    rest_seconds: RestSeconds = None
+    notes: ExerciseNotes = ""
+
+
+class RoutineExercise(Arguments):
+    """An exercise as `list_routines` gives it: every field, so that none is lost by leaving it
+    out when the list is replaced."""
+
+    name: ExerciseName
+    catalog_id: CatalogId
+    sets: Sets
+    reps: Reps
+    load: Load
+    rest_seconds: RestSeconds
+    notes: ExerciseNotes
+
+
+RoutineName = Annotated[str, Field(min_length=1, max_length=120, description="Its name.")]
+RoutineNotes = Annotated[str, Field(max_length=4000, description="Notes on the whole routine.")]
+Weekdays = Annotated[
+    list[Annotated[int, Field(ge=1, le=7)]],
+    Field(max_length=7, description="ISO weekdays it is planned on: 1 Monday … 7 Sunday."),
+]
+TargetMinutes = Annotated[
+    int | None, Field(gt=0, le=600, description="How long it should take, in minutes.")
+]
+Paused = Annotated[
+    bool,
+    Field(description="On hold: it stays in the plan and is not counted as pending."),
+]
+PauseNote = Annotated[str, Field(max_length=1000, description="Why it is paused.")]
+Position = Annotated[
+    int, Field(ge=0, le=10_000, description="Its place among the routines, lowest first.")
+]
+
+
+class NewRoutine(Arguments):
+    name: RoutineName
+    notes: RoutineNotes = ""
+    weekdays: Weekdays = Field(default_factory=list)
+    target_minutes: TargetMinutes = None
+    paused: Paused = False
+    pause_note: PauseNote = ""
+    position: Position = 0
+    exercises: list[NewRoutineExercise] = Field(
+        default_factory=list, max_length=60, description="Its exercises, in order."
+    )
+
+
+class RoutineChange(Arguments):
+    routine_id: int = Field(description="The routine, by its id (list_routines).")
+    name: RoutineName | None = None
+    notes: RoutineNotes | None = None
+    weekdays: Weekdays | None = None
+    target_minutes: TargetMinutes = None
+    paused: Paused | None = None
+    pause_note: PauseNote | None = None
+    position: Position | None = None
+    exercises: list[RoutineExercise] | None = Field(
+        default=None,
+        max_length=60,
+        description="The whole new list, in order: it replaces the routine's exercises. Send "
+        "every exercise to keep, each with all its fields as list_routines gives them.",
+    )
+
+
+def _check_catalog(routine: training.RoutineInput) -> None:
+    """Refuse an exercise linked to an id the catalog lacks, saying which and where to look."""
+    for position, exercise in enumerate(routine.exercises):
+        if exercise.catalog_id is not None and not exercises.exists(exercise.catalog_id):
+            raise ToolError(
+                f"exercises.{position}.catalog_id: {exercise.catalog_id!r} is not an exercise "
+                "of the catalog; find its id with search_exercises, or send null."
+            )
+
+
+@tool(title="Create a training routine")
+async def create_routine(caller: Caller, arguments: NewRoutine) -> Routine:
+    """Create a training routine with its exercises. Link each exercise to the catalog with its
+    `catalog_id` from search_exercises, so that it shows its pictures; an id the catalog lacks
+    is refused. Look at list_routines first: a routine that exists is changed with
+    update_routine, not created again."""
+    routine = training.RoutineInput.model_validate(arguments.model_dump())
+    _check_catalog(routine)
+    return await training.create_routine(routine, caller.user, caller.conn)
+
+
+@tool(title="Change a training routine", replaces=True)
+async def update_routine(caller: Caller, arguments: RoutineChange) -> Routine:
+    """Change a routine, by its id. Read it first with list_routines. Send only the fields that
+    change: a field left out (or null) keeps its value (its exercises, its pause); only
+    target_minutes sent as null is cleared. `exercises` replaces the whole list: send every exercise to keep, in order, each
+    with all its fields as list_routines gives them (its `catalog_id` too); one left out is
+    removed. Never unpause a routine unless the person says so. It never deletes a routine."""
+    current = next(
+        (
+            r
+            for r in await training.list_routines_for(caller.conn, caller.user.id)
+            if r.id == arguments.routine_id
+        ),
+        None,
+    )
+    if current is None:
+        raise not_found("Routine")
+    # Left out, or null where null means nothing (all but target_minutes): kept as it is.
+    changed = {
+        name: value
+        for name, value in arguments.model_dump(
+            include=arguments.model_fields_set - {"routine_id"}
+        ).items()
+        if value is not None or name == "target_minutes"
+    }
+    routine = training.RoutineInput.model_validate(
+        {**current.model_dump(exclude={"id"}), **changed}
+    )
+    _check_catalog(routine)
+    return await training.update_routine(arguments.routine_id, routine, caller.user, caller.conn)
 
 
 class Weight(Arguments):

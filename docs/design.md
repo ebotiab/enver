@@ -209,7 +209,7 @@ PostgreSQL, one `make check` that the CI also runs. On top of the template:
 - Agents also reach the areas as MCP tools (`api/mcp.py`, `POST /api/mcp`), with the same API
   key and only with it. Each tool calls the route it mirrors, so the rules and the isolation
   between users are the API's; the tools read and add (and correct what a day holds once, a
-  meal or a weight), and none deletes or touches backups, keys or the profile. The protocol is
+  meal or a weight, and change a routine), and none deletes or touches backups, keys or the profile. The protocol is
   the part a server of tools needs, each request answered as JSON without sessions, as
   serverless functions want. *Considered:* the official MCP SDK: a dependency with its own
   session manager and transports, for features (streams, resources, prompts) the tools do not

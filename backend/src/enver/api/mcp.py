@@ -52,9 +52,10 @@ task needs it.
 - Ask instead of inventing an amount, a quantity, a date or a time the person did not give.
 - Look before writing (get_day, get_menu) and do not write down twice what is already there. \
 These tools add, and correct what a day holds once (a meal, a weight); to change or delete a \
-task, an appointment, an expense or a workout, the person uses the app.
+task, an appointment, an expense or a workout, the person uses the app. A routine is created \
+with create_routine and changed with update_routine, after reading it with list_routines.
 - Writing down an expense never moves money. A workout logs one routine: never mark another \
-as done, never unpause a routine, never call a plan medically safe.
+as done, never unpause a routine unless the person says so, never call a plan medically safe.
 - Days are YYYY-MM-DD, times HH:MM, money an integer of cents. A day left out is today in the \
 person's time zone.
 - Every tool answers with what it saved: tell the person, briefly, what is now recorded and \
@@ -191,7 +192,7 @@ def describe(tool: Tool) -> dict[str, Any]:
         "annotations": {
             "title": tool.title,
             "readOnlyHint": tool.read_only,
-            # Adding never destroys; writing what a day holds once replaces what was there.
+            # Adding never destroys; writing what a day holds once, or a routine, replaces it.
             "destructiveHint": tool.replaces,
             "idempotentHint": tool.read_only or tool.replaces,
             "openWorldHint": False,

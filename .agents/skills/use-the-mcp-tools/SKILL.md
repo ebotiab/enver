@@ -40,6 +40,11 @@ A server added during a session only reaches the next one. **In a cloud session*
    A day left out is today in the person's time zone; money is an integer of cents; a category
    goes by its name. `plan_meal` takes the person's own serving size unless you pass `servings`
    (multiply it for more people or days); never change `portion_factor`.
+   A routine: find each exercise's `catalog_id` with `search_exercises` (so it has its
+   pictures), then `create_routine`. To change one, read it with `list_routines` and send
+   `update_routine` only the fields that change; `exercises` replaces the whole list, so send
+   every exercise to keep with all its fields as `list_routines` gave them. No tool deletes a
+   routine: for that, the person uses the app.
 4. **Read the answer.** Each tool answers with what it saved: tell the person, briefly, what is
    now recorded and for which day. A result with `isError` saved nothing and says why (a field,
    a row that does not exist, a category they do not have): correct it or ask.

@@ -56,6 +56,8 @@ LEFT_OUT = {
     "get_assistant_notes": "Written for an agent that plans; a sentence says what to write down.",
     "read_note": "The person's longer context (their work, a contract) stays out of a quick note.",
     "search_exercises": "It serves building routines, which the assistant does not do.",
+    "create_routine": "Building a routine is planning with the person, not writing a sentence down.",
+    "update_routine": "It replaces what a routine holds; the assistant only adds, never changes.",
 }
 
 
