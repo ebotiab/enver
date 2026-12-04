@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Routine, Workout } from '../../api/client'
-import { formatWeekSummary, weekPlan, weekSummary, workoutResult } from './week'
+import {
+  dayEntries,
+  dayName,
+  formatWeekSummary,
+  pictureStrip,
+  todayRest,
+  weekPlan,
+  weekSummary,
+  workoutResult,
+} from './week'
 
 const MONDAY = '2026-11-30'
 const WEDNESDAY = '2026-12-02'
@@ -154,5 +163,69 @@ describe('the result of a workout', () => {
   it('says how it went and for how long', () => {
     expect(workoutResult(workout(1, MONDAY, { minutes: 45 }))).toBe('Hecho, 45 min')
     expect(workoutResult(workout(2, MONDAY, { status: 'skipped', minutes: null }))).toBe('No hecho')
+  })
+})
+
+describe('the marks of a day', () => {
+  it('gives each routine and each other workout its own mark', () => {
+    const days = weekPlan(
+      MONDAY,
+      [gym, knee, run],
+      [
+        workout(1, MONDAY, { routine_id: gym.id }),
+        workout(2, MONDAY, { routine_id: knee.id, status: 'skipped' }),
+        workout(3, '2026-12-01', { title: 'Paseo' }),
+      ],
+      WEDNESDAY,
+    )
+    const marks = days.map((day) => dayEntries(day).map((entry) => [entry.name, entry.mark]))
+    expect(marks.slice(0, 4)).toEqual([
+      [
+        ['Gimnasio', 'done'],
+        ['Rodilla', 'skipped'],
+      ],
+      [
+        ['Rodilla', 'missed'],
+        ['Trote', 'paused'],
+        ['Paseo', 'done'],
+      ],
+      [
+        ['Gimnasio', 'due'],
+        ['Rodilla', 'due'],
+      ],
+      [
+        ['Rodilla', 'upcoming'],
+        ['Trote', 'paused'],
+      ],
+    ])
+  })
+
+  it('names a day for a screen reader, with each state in words', () => {
+    const days = weekPlan(MONDAY, [gym, knee], [workout(1, MONDAY, { routine_id: gym.id })], MONDAY)
+    expect(dayName(days[0]!, MONDAY)).toBe('Lunes 30 nov, hoy: Gimnasio, hecho; Rodilla, pendiente')
+    const rest = weekPlan(MONDAY, [], [], MONDAY)
+    expect(dayName(rest[1]!, MONDAY)).toBe('Martes 1 dic: descanso')
+  })
+})
+
+describe('today when nothing is left to do', () => {
+  it('tells a day done from one on hold and one of rest', () => {
+    const logged = workout(1, MONDAY, { routine_id: gym.id })
+    const [done] = weekPlan(MONDAY, [gym], [logged], MONDAY)
+    expect(todayRest(done!)).toBe('done')
+    const [paused] = weekPlan(MONDAY, [{ ...gym, paused: true }], [], MONDAY)
+    expect(todayRest(paused!)).toBe('paused')
+    const [rest] = weekPlan(MONDAY, [], [], MONDAY)
+    expect(todayRest(rest!)).toBe('rest')
+    const [due] = weekPlan(MONDAY, [gym], [], MONDAY)
+    expect(todayRest(due!)).toBeNull()
+  })
+})
+
+describe('the pictures of a routine', () => {
+  it('shows them all up to the limit, and a count of the rest beyond it', () => {
+    expect(pictureStrip([1, 2, 3], 5)).toEqual({ shown: [1, 2, 3], more: 0 })
+    expect(pictureStrip([1, 2, 3, 4, 5], 5)).toEqual({ shown: [1, 2, 3, 4, 5], more: 0 })
+    expect(pictureStrip([1, 2, 3, 4, 5, 6, 7, 8], 5)).toEqual({ shown: [1, 2, 3, 4], more: 4 })
   })
 })

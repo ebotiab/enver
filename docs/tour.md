@@ -40,8 +40,10 @@ weeks.
 Routines are planned on weekdays and each is logged on its own: pausing one (an injury, a
 physio's advice) never touches the others. An exercise of a routine is chosen from a catalog
 by its picture (a few letters, a muscle, a kind of equipment), or named by hand; one named by
-hand that the catalog seems to have offers to link to it. The week shows what is planned, done
-and on hold; "Cuerpo" follows weight and waist against a target.
+hand that the catalog seems to have offers to link to it. The week is a meter of sessions done
+and a strip of seven days marked done, to do, on hold or not logged; today's routine is a card
+with its exercises' pictures and one button to start the guided workout. "Cuerpo" follows weight
+and waist against a target.
 
 <p>
   <img src="screenshots/deporte-movil.png" width="30%" alt="Deporte: the week's plan" />

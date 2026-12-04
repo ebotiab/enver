@@ -98,124 +98,6 @@ const gymToday = {
   sets: [],
 }
 
-test.describe('the week', () => {
-  test('shows a planned routine as pending and logs it', async ({ page }) => {
-    const api = await mockApi(page, { 'GET /api/routines': [gym, run] })
-    await page.goto('/deporte')
-    await expect(page.getByRole('heading', { name: 'Deporte' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Semana del 30 nov al 6 dic' })).toBeVisible()
-    // Three gym days; the paused run is not asked for.
-    await expect(page.getByText('0 de 3 sesiones')).toBeVisible()
-
-    const today = page.getByRole('listitem').filter({ hasText: 'Fuerza A' }).first()
-    await expect(today).toContainText('2 ejercicios, unos 45 min')
-    await today.getByRole('button', { name: 'Registrar' }).click()
-
-    const form = page.getByRole('dialog', { name: 'Registrar entreno' })
-    await expect(form.getByLabel('Qué has hecho')).toHaveValue('Fuerza A')
-    await expect(form.getByLabel('Día')).toHaveValue(TODAY)
-    await expect(form.getByLabel('Minutos')).toHaveValue('45')
-    await form.getByLabel('Esfuerzo').fill('7')
-    api.answer('GET /api/workouts', [gymToday])
-    await form.getByRole('button', { name: 'Registrar' }).click()
-
-    await expect(form).toBeHidden()
-    expect(api.sent('POST /api/workouts')).toEqual([
-      {
-        routine_id: gym.id,
-        day: TODAY,
-        title: 'Fuerza A',
-        status: 'done',
-        minutes: 45,
-        effort: 7,
-        pain: null,
-        notes: '',
-        sets: [],
-        started_at: null,
-        ended_at: null,
-      },
-    ])
-    await expect(page.getByRole('button', { name: 'Fuerza A Hecho, 45 min' })).toBeVisible()
-    await expect(page.getByText('1 de 3 sesiones, 45 min')).toBeVisible()
-  })
-
-  test('shows a paused routine with its pause note and nothing to log', async ({ page }) => {
-    await mockApi(page, { 'GET /api/routines': [gym, run] })
-    await page.goto('/deporte')
-    const paused = page.getByRole('listitem').filter({ hasText: 'Trote' })
-    await expect(paused).toContainText('Hasta que lo diga el fisio')
-    await expect(paused.getByRole('button')).toHaveCount(0)
-    // The only thing to log today is the gym session.
-    await expect(page.getByRole('button', { name: 'Registrar', exact: true })).toHaveCount(1)
-  })
-
-  test('keeps routines apart: logging one leaves the other pending', async ({ page }) => {
-    const api = await mockApi(page, {
-      'GET /api/routines': [gym, knee],
-      'GET /api/workouts': [
-        gymToday,
-        { ...gymToday, id: 11, routine_id: null, title: 'Paseo', minutes: 30, effort: null },
-      ],
-    })
-    await page.goto('/deporte')
-    // Three gym days and seven knee days; the walk only adds its minutes.
-    await expect(page.getByText('1 de 10 sesiones, 75 min')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Paseo Hecho, 30 min' })).toBeVisible()
-    const kneeToday = page.getByRole('listitem').filter({ hasText: 'Rodilla' }).first()
-    await expect(kneeToday.getByRole('button', { name: 'Registrar' })).toBeVisible()
-
-    await page.getByRole('button', { name: 'Fuerza A Hecho, 45 min' }).click()
-    const form = page.getByRole('dialog', { name: 'Editar entreno' })
-    await expect(form.getByLabel('Esfuerzo')).toHaveValue('7')
-    await form.getByLabel('Resultado').selectOption('Adaptado')
-    await form.getByRole('button', { name: 'Guardar' }).click()
-    await expect(form).toBeHidden()
-    expect(api.sent('PUT /api/workouts/10')).toEqual([
-      {
-        routine_id: gym.id,
-        day: TODAY,
-        title: 'Fuerza A',
-        status: 'adapted',
-        minutes: 45,
-        effort: 7,
-        pain: null,
-        notes: '',
-        sets: [],
-        started_at: null,
-        ended_at: null,
-      },
-    ])
-  })
-
-  test('logs a past day late and comes back to this week', async ({ page }) => {
-    await mockApi(page, { 'GET /api/routines': [gym] })
-    await page.goto('/deporte')
-    await expect(page.getByRole('button', { name: 'Esta semana' })).toBeHidden()
-    await page.getByRole('button', { name: 'Semana anterior' }).click()
-    await expect(page.getByRole('heading', { name: 'Semana del 23 nov al 29 nov' })).toBeVisible()
-    const missed = page.getByRole('button', { name: 'Fuerza A Sin registrar' })
-    await expect(missed).toHaveCount(3)
-    await missed.first().click()
-    const form = page.getByRole('dialog', { name: 'Registrar entreno' })
-    await expect(form.getByLabel('Día')).toHaveValue('2026-11-23')
-    await form.getByRole('button', { name: 'Cerrar' }).click()
-
-    await page.getByRole('button', { name: 'Esta semana' }).click()
-    await expect(page.getByRole('heading', { name: 'Semana del 30 nov al 6 dic' })).toBeVisible()
-  })
-
-  test('offers to create a routine when there is nothing to plan', async ({ page }) => {
-    await mockApi(page)
-    await page.goto('/deporte')
-    await expect(page.getByText('Todavía no tienes rutinas.')).toBeVisible()
-    await page.getByRole('button', { name: 'Crear una rutina' }).click()
-    await expect(page.getByRole('tab', { name: 'Rutinas' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    )
-  })
-})
-
 test.describe('the log', () => {
   test('lists the workouts by week and opens one to edit it', async ({ page }) => {
     const api = await mockApi(page, {
@@ -882,29 +764,13 @@ const shoulder = {
 }
 
 test.describe('the guidelines', () => {
-  test('shows those in force in the week, and not the past ones', async ({ page }) => {
-    await mockApi(page, {
-      'GET /api/routines': [gym, knee],
-      'GET /api/guidelines': [noJumps, water, shoulder],
-    })
-    await page.goto('/deporte')
-    const pinned = page.getByRole('region', { name: 'Indicaciones de la semana' })
-    await expect(pinned).toContainText('Sin saltos')
-    await expect(pinned).toContainText('Bici sí, carrera no.')
-    await expect(pinned).toContainText('Beber agua')
-    await expect(pinned).not.toContainText('Hombro con cuidado')
-    // Each says which routines it is about.
-    await expect(pinned).toContainText('Para Rodilla')
-    await expect(pinned).toContainText('Para todo el entrenamiento')
-  })
-
   test('shows a guideline when logging its routine, and not another one', async ({ page }) => {
     await mockApi(page, {
       'GET /api/routines': [gym, knee],
       'GET /api/guidelines': [noJumps, water],
     })
     await page.goto('/deporte')
-    const kneeToday = page.getByRole('listitem').filter({ hasText: 'Rodilla' }).first()
+    const kneeToday = page.getByRole('article', { name: 'Rodilla' })
     await kneeToday.getByRole('button', { name: 'Registrar' }).click()
     const form = page.getByRole('dialog', { name: 'Registrar entreno' })
     const notes = form.getByRole('region', { name: 'Indicaciones para este entreno' })
@@ -1541,8 +1407,8 @@ test.describe('the guided workout', () => {
   test('keeps two routines of the same day apart', async ({ page }) => {
     const api = await mockApi(page, { 'GET /api/routines': [gym, kneeWithExercises] })
     await page.goto('/deporte')
-    const gymRow = page.getByRole('listitem').filter({ hasText: 'Fuerza A' }).first()
-    const kneeRow = page.getByRole('listitem').filter({ hasText: 'Rodilla' }).first()
+    const gymRow = page.getByRole('article', { name: 'Fuerza A' })
+    const kneeRow = page.getByRole('article', { name: 'Rodilla' })
 
     await gymRow.getByRole('button', { name: 'Empezar' }).click()
     const gymScreen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
@@ -1834,7 +1700,7 @@ const gymProgress = [
 test.describe('the progress of each exercise', () => {
   async function openLog(page: Page) {
     await page.goto('/deporte')
-    const today = page.getByRole('listitem').filter({ hasText: 'Fuerza A' }).first()
+    const today = page.getByRole('article', { name: 'Fuerza A' })
     await today.getByRole('button', { name: 'Registrar' }).click()
     return page.getByRole('dialog', { name: 'Registrar entreno' })
   }
@@ -1906,7 +1772,10 @@ test.describe('the progress of each exercise', () => {
       'GET /api/workouts': [{ ...gymToday, sets }],
     })
     await page.goto('/deporte')
-    await page.getByRole('button', { name: 'Fuerza A Hecho, 45 min' }).click()
+    await page
+      .getByRole('region', { name: 'Hoy' })
+      .getByRole('button', { name: /Fuerza A, hecho/ })
+      .click()
     const form = page.getByRole('dialog', { name: 'Editar entreno' })
     await expect(form.getByLabel('Repeticiones, serie 2 de Press banca')).toHaveValue('8')
     await form.getByRole('button', { name: 'Añadir serie a Press banca' }).click()
@@ -2452,10 +2321,13 @@ test.describe('the guided workout at a glance', () => {
     const list = page.getByRole('dialog', { name: 'Ejercicios' })
     await expect(list.getByRole('button', { name: new RegExp(long.name) })).toBeVisible()
     expect(await fits(list)).toBe(true)
-    for (const button of await page.getByRole('dialog').last().getByRole('button').all()) {
-      const box = await button.boundingBox()
-      expect(box?.height).toBeGreaterThanOrEqual(40)
-    }
+    // Measured once the sheet has stopped sliding in: halfway, a box can be a fraction short.
+    await expect(async () => {
+      for (const button of await page.getByRole('dialog').last().getByRole('button').all()) {
+        const box = await button.boundingBox()
+        expect(box?.height).toBeGreaterThanOrEqual(40)
+      }
+    }).toPass()
   })
 })
 

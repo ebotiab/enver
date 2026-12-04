@@ -1,16 +1,14 @@
 // Home: what today holds. The day line (events and meals in order), what to train, what is
 // pending, the habits due today, and a glance at weight and the month's spending.
-import { Check, Pause } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 
-import { $api, type Task, type Today, type Workout } from '../../api/client'
+import { $api, type Task, type Today } from '../../api/client'
 import { accent } from '../../app/areas'
 import { useCurrency, useProfile } from '../../app/session'
 import { cx } from '../../lib/cx'
 import { formatDayMonth, formatLongDay, today } from '../../lib/dates'
 import { formatMoney, formatNumber } from '../../lib/money'
-import { Button } from '../../ui/Button'
 import { Meter } from '../../ui/Meter'
 import { send, usePending } from '../../offline/outbox'
 import { overlayToday } from '../../offline/overlay'
@@ -19,10 +17,9 @@ import { Sheet } from '../../ui/Sheet'
 import { Tick } from '../../ui/Tick'
 import { unavailableNotice } from '../agenda/calendars'
 import { TaskForm } from '../agenda/TaskForm'
-import { STATUS_LABELS } from '../training/labels'
-import { WorkoutForm } from '../training/WorkoutForm'
 import { DayLine } from './DayLine'
 import { dayStops, routineOn, stopsBehind } from './stops'
+import { Training } from './Training'
 
 /** The current time as `HH:MM`, refreshed every half minute. */
 function useClock(): string {
@@ -89,75 +86,6 @@ export function TodayPage() {
       </div>
     </>
   )
-}
-
-// Training ------------------------------------------------------------------------------------
-
-function Training({ data }: { data: Today }) {
-  const [logging, setLogging] = useState<Today['routines'][number] | null>(null)
-  if (data.routines.length === 0 && data.other_workouts.length === 0) return null
-  return (
-    <Section title="Entrenar" className="mt-8">
-      <div style={accent('training')}>
-        <Panel className="divide-y divide-line">
-          {data.routines.map((routine) => (
-            <div key={routine.id} className="flex items-center gap-3 px-4 py-3">
-              <div className="min-w-0 flex-1">
-                <p className="font-medium">{routine.name}</p>
-                <p className="text-sm text-ink-soft">
-                  {routine.paused
-                    ? routine.pause_note || 'En pausa'
-                    : routine.workout
-                      ? done(routine.workout)
-                      : plan(routine)}
-                </p>
-              </div>
-              {routine.workout ? (
-                <span className="flex size-9 items-center justify-center rounded-full bg-accent text-on-accent">
-                  <Check className="size-5" strokeWidth={3} aria-label="Registrado" />
-                </span>
-              ) : routine.paused ? (
-                <Pause className="size-5 text-ink-faint" aria-label="En pausa" />
-              ) : (
-                <Button size="sm" onClick={() => setLogging(routine)}>
-                  Registrar
-                </Button>
-              )}
-            </div>
-          ))}
-          {data.other_workouts.map((workout) => (
-            <div key={workout.id} className="flex items-center gap-3 px-4 py-3">
-              <div className="min-w-0 flex-1">
-                <p className="font-medium">{workout.title}</p>
-                <p className="text-sm text-ink-soft">{done(workout)}</p>
-              </div>
-              <span className="flex size-9 items-center justify-center rounded-full bg-accent text-on-accent">
-                <Check className="size-5" strokeWidth={3} aria-label="Registrado" />
-              </span>
-            </div>
-          ))}
-        </Panel>
-        <Sheet open={logging !== null} onClose={() => setLogging(null)} title="Registrar entreno">
-          {logging && (
-            <WorkoutForm routine={logging} day={data.date} onDone={() => setLogging(null)} />
-          )}
-        </Sheet>
-      </div>
-    </Section>
-  )
-}
-
-function plan(routine: Today['routines'][number]): string {
-  const parts = []
-  if (routine.exercise_count > 0) parts.push(`${routine.exercise_count} ejercicios`)
-  if (routine.target_minutes) parts.push(`unos ${routine.target_minutes} min`)
-  return parts.join(', ') || 'Pendiente'
-}
-
-function done(workout: Workout): string {
-  const parts = [STATUS_LABELS[workout.status]]
-  if (workout.minutes) parts.push(`${workout.minutes} min`)
-  return parts.join(', ')
 }
 
 // Pending tasks -------------------------------------------------------------------------------

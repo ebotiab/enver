@@ -104,7 +104,7 @@ test('draws the day as a line, in order, with now in its place', async ({ page }
 test('logs a planned routine and leaves a paused one alone', async ({ page }) => {
   const api = await mockApi(page, { 'GET /api/today': full })
   await page.goto('/')
-  await expect(page.getByText('En pausa por el fisio')).toBeVisible()
+  await expect(page.getByText('En pausa', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Registrar' })).toHaveCount(1)
   await page.getByRole('button', { name: 'Registrar' }).click()
   const sheet = page.getByRole('dialog', { name: 'Registrar entreno' })
@@ -126,6 +126,36 @@ test('logs a planned routine and leaves a paused one alone', async ({ page }) =>
       ended_at: null,
     },
   ])
+})
+
+test('starts the guided workout of a routine still to do', async ({ page }) => {
+  await mockApi(page, {
+    'GET /api/today': full,
+    'GET /api/routines': [
+      {
+        id: 3,
+        name: 'Tren superior',
+        notes: '',
+        weekdays: [1],
+        target_minutes: 45,
+        paused: false,
+        pause_note: '',
+        position: 0,
+        exercises: [{ name: 'Remo', sets: 3, reps: '12', load: '', rest_seconds: 60, notes: '' }],
+      },
+    ],
+  })
+  await page.goto('/')
+  const training = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Entrenar' }) })
+  await expect(training.getByText('6 ejercicios')).toBeVisible()
+  await expect(training.getByText('En pausa', { exact: true })).toBeVisible()
+  // Only the routine still to do can be started; the paused one says so and nothing else.
+  await expect(training.getByRole('button', { name: 'Empezar' })).toHaveCount(1)
+  await training.getByRole('button', { name: 'Empezar' }).click()
+  await expect(page).toHaveURL(/\/deporte\?entreno=3/)
+  await expect(page.getByRole('dialog', { name: 'Entreno: Tren superior' })).toBeVisible()
 })
 
 test('ticks a task and a habit', async ({ page }) => {
