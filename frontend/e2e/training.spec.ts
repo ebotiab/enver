@@ -2458,3 +2458,215 @@ test.describe('the guided workout at a glance', () => {
     }
   })
 })
+
+test.describe('the guided workout with everyday data', () => {
+  const benchId = 'Barbell_Bench_Press_-_Medium_Grip'
+  const linkedPress = { ...press, catalog_id: benchId }
+  const name49 = 'Remo con cuerda en polea para deltoides posterior'
+  const guidelineOf = (id: number, title: string) => ({
+    id,
+    title,
+    body: 'Hasta la próxima revisión con el fisioterapeuta, sin forzar la articulación.',
+    starts_on: '2026-11-01',
+    ends_on: null,
+    routine_ids: [gym.id],
+    for_routines: true,
+  })
+
+  /** Whether nothing in the page or the given element is wider than it. */
+  async function noSideways(page: Page, element: Locator) {
+    const width = page.viewportSize()?.width ?? 0
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    expect(
+      await element.evaluate((one) => one.scrollWidth - one.clientWidth),
+      'sideways overflow',
+    ).toBe(0)
+  }
+
+  /** Whether an element lies within the width of the window. */
+  async function withinWidth(page: Page, element: Locator) {
+    const box = await element.boundingBox()
+    expect(box?.x ?? -1).toBeGreaterThanOrEqual(0)
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0)
+  }
+
+  for (const width of [375, 1280]) {
+    test(`stays as wide as the window with long names and guidelines (${width})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: width === 375 ? 667 : 800 })
+      const routine = {
+        ...gym,
+        name: 'Fuerza de tren superior con gomas y mancuernas',
+        exercises: [{ ...linkedPress, name: name49, notes: 'Bajar despacio' }, row],
+      }
+      expect(routine.name.length).toBeGreaterThanOrEqual(45)
+      await mockApi(page, {
+        'GET /api/routines': [routine],
+        'GET /api/routines/1/progress': gymProgress,
+        'GET /api/exercises': catalog,
+        'GET /api/guidelines': [
+          guidelineOf(1, 'Hombro: sin press por encima de la cabeza ahora'),
+          guidelineOf(2, 'Rodilla: sin saltos'),
+        ],
+      })
+      await page.goto('/deporte?entreno=1')
+      const screen = page.getByRole('dialog', { name: `Entreno: ${routine.name}` })
+      await expect(screen.getByRole('heading', { name: name49 })).toBeVisible()
+      await noSideways(page, screen)
+      await withinWidth(page, screen.getByRole('button', { name: 'Salir' }))
+      await withinWidth(page, screen.getByRole('button', { name: 'Siguiente' }))
+      await withinWidth(page, screen.getByLabel('Kg, serie 1', { exact: true }))
+
+      // With the guidelines open.
+      await screen.getByRole('button', { name: /Hombro: sin press/ }).click()
+      await expect(screen.getByText('Rodilla: sin saltos').last()).toBeVisible()
+      await noSideways(page, screen)
+      await withinWidth(page, screen.getByRole('button', { name: 'Salir' }))
+
+      // In the list of exercises.
+      await screen.getByRole('button', { name: 'Lista de ejercicios' }).click()
+      const list = page.getByRole('dialog', { name: 'Ejercicios' })
+      await expect(list.getByRole('listitem')).toHaveCount(2)
+      await noSideways(page, list)
+      await list.getByRole('button', { name: 'Cerrar' }).click()
+
+      // In the card.
+      await screen.getByRole('button', { name: /Cómo se hace/ }).click()
+      const card = page.getByRole('dialog', { name: name49 })
+      await expect(card.getByRole('region', { name: 'Tu nota' })).toBeVisible()
+      await noSideways(page, card)
+    })
+  }
+
+  for (const height of [667, 553]) {
+    test(`keeps the next set above the bar, from the first tick and after a skip (${height})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 375, height })
+      await mockApi(page, {
+        'GET /api/routines': [{ ...gym, exercises: [{ ...linkedPress, sets: 5 }] }],
+        'GET /api/exercises': catalog,
+      })
+      await page.goto('/deporte?entreno=1')
+      const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+      const bar = screen.locator('footer')
+      async function nextAboveBar(number: number) {
+        const next = screen.getByRole('button', { name: `Serie ${number}`, exact: true })
+        await expect(async () => {
+          const box = await next.boundingBox()
+          const barTop = (await bar.boundingBox())?.y ?? 0
+          expect(box?.y ?? -1).toBeGreaterThanOrEqual(0)
+          expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(barTop)
+        }).toPass({ timeout: 3000 })
+      }
+      // The first tick: no rest running before it, the bar grows with it.
+      await screen.getByRole('button', { name: 'Marcar serie 1' }).click()
+      await expect(screen.getByRole('timer')).toBeVisible()
+      await nextAboveBar(2)
+      for (const number of [2, 3, 4]) {
+        // The rest skipped first: the bar shrinks, then grows again with the tick.
+        await screen.getByRole('button', { name: 'Saltar' }).click()
+        await expect(screen.getByRole('timer')).toHaveCount(0)
+        await screen.getByRole('button', { name: `Marcar serie ${number}` }).click()
+        await expect(screen.getByRole('timer')).toBeVisible()
+        await nextAboveBar(number + 1)
+      }
+    })
+  }
+
+  test('opens each exercise at its top, however far down the last one was', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 553 })
+    await mockApi(page, {
+      'GET /api/routines': [{ ...gym, exercises: [linkedPress, row, linkedPress] }],
+      'GET /api/exercises': catalog,
+    })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    const scrolled = () => screen.evaluate((dialog) => dialog.scrollTop)
+    const toBottom = () => screen.evaluate((dialog) => dialog.scrollTo(0, dialog.scrollHeight))
+
+    await toBottom()
+    expect(await scrolled()).toBeGreaterThan(0)
+    await screen.getByRole('button', { name: 'Siguiente' }).click()
+    await expect(screen.getByRole('heading', { name: 'Remo' })).toBeVisible()
+    await expect.poll(scrolled).toBe(0)
+
+    await toBottom()
+    await screen.getByRole('button', { name: 'Anterior' }).click()
+    await expect.poll(scrolled).toBe(0)
+
+    await toBottom()
+    await screen.getByRole('button', { name: 'Lista de ejercicios' }).click()
+    await page.getByRole('dialog', { name: 'Ejercicios' }).getByRole('listitem').nth(2).click()
+    await expect.poll(scrolled).toBe(0)
+    await expect(screen.getByRole('button', { name: 'Salir' })).toBeInViewport()
+  })
+
+  test('grows the picture with a taller screen, up to the whole width', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 })
+    await mockApi(page, {
+      'GET /api/routines': [{ ...gym, exercises: [linkedPress] }],
+      'GET /api/exercises': catalog,
+    })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    const picture = screen.locator('span.opacity-100 > img.object-contain')
+    await expect
+      .poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth))
+      .toBeGreaterThan(0)
+    // The width the picture really takes in its frame, shown whole.
+    const drawn = await picture.evaluate((image: HTMLImageElement) => {
+      const frame = image.getBoundingClientRect()
+      const ratio = image.naturalWidth / image.naturalHeight
+      return Math.min(frame.width, frame.height * ratio)
+    })
+    expect(drawn).toBeGreaterThanOrEqual(330)
+    await expect(screen.getByRole('button', { name: 'Marcar serie 1' })).toBeInViewport({
+      ratio: 1,
+    })
+  })
+
+  test('keeps the card button off the icon of an exercise without a picture', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 })
+    await mockApi(page, { 'GET /api/routines': [{ ...gym, exercises: [press] }] })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    const button = await screen.getByRole('button', { name: /Cómo se hace/ }).boundingBox()
+    const icon = await screen.locator('svg.lucide-dumbbell').boundingBox()
+    expect(button && icon).toBeTruthy()
+    if (!button || !icon) return
+    const apart =
+      icon.x + icon.width <= button.x ||
+      button.x + button.width <= icon.x ||
+      icon.y + icon.height <= button.y ||
+      button.y + button.height <= icon.y
+    expect(apart).toBe(true)
+  })
+
+  test('shows the neutral icon for a picture that does not load', async ({ page }) => {
+    await page.route('**/exercises/Barbell_Bench_Press_-_Medium_Grip/*.webp', (route) =>
+      route.fulfill({ status: 404, body: '' }),
+    )
+    await mockApi(page, {
+      'GET /api/routines': [{ ...gym, exercises: [linkedPress] }],
+      'GET /api/exercises': catalog,
+    })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    await expect(screen.getByText('Sin foto')).toHaveCount(1)
+    await expect(screen.locator('img[src^="/exercises/"]')).toHaveCount(0)
+  })
+
+  test('puts the person’s own note before the catalog’s steps on the card', async ({ page }) => {
+    await mockApi(page, {
+      'GET /api/routines': [{ ...gym, exercises: [linkedPress] }],
+      'GET /api/exercises': catalog,
+    })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    await screen.getByRole('button', { name: 'Cómo se hace, con tu nota' }).click()
+    const card = page.getByRole('dialog', { name: 'Press banca' })
+    await expect(card.getByRole('region')).toHaveText([/^Tu nota/, /^Cómo se hace/])
+  })
+})

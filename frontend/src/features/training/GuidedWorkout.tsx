@@ -48,6 +48,9 @@ import { useCatalog } from './useCatalog'
 import { GuidedFinish } from './GuidedFinish'
 import { lastTimeSets, type SetDraft } from './progress'
 
+/** How long after a tick a change of the bottom bar's height still follows the next set. */
+const FOLLOW_MS = 2000
+
 /** The time, read only in event handlers and effects, never while rendering. */
 function clockNow(): number {
   return Date.now()
@@ -150,25 +153,41 @@ export function GuidedWorkout({ routine, onClose }: Props) {
     state: exerciseState(session, exercises, place),
   }))
 
-  // The next set in view after a tick, above the bar at the bottom (which grows with the rest):
-  // with five sets or more it would otherwise be hidden behind it.
-  useEffect(() => {
+  // After a tick, the next set in view above the bar at the bottom, which grows with the rest:
+  // with five sets or more it would otherwise be hidden behind it. The bar's height is read when
+  // scrolling, never taken from an earlier measure, and a change of its height a moment after a
+  // tick (the rest appearing or ending) brings the set into view again.
+  const followedAt = useRef(0)
+  function followNext() {
     const element = bar.current
     const screen = dialog.current
     if (!element || !screen) return
-    const observer = new ResizeObserver(() =>
-      screen.style.setProperty('--guided-bar', `${element.offsetHeight}px`),
-    )
+    screen.style.setProperty('--guided-bar', `${element.offsetHeight}px`)
+    screen.querySelector('[data-next-set]')?.scrollIntoView({ block: 'nearest' })
+  }
+  useEffect(() => {
+    const element = bar.current
+    if (!element) return
+    const observer = new ResizeObserver(() => {
+      dialog.current?.style.setProperty('--guided-bar', `${element.offsetHeight}px`)
+      if (Date.now() - followedAt.current < FOLLOW_MS) followNext()
+    })
     observer.observe(element)
     return () => observer.disconnect()
   }, [session.endedAt])
-  const ticked = useRef(doneHere)
+  // A new exercise opens at its top; a new tick follows the next set.
+  const seen = useRef({ index, done: doneHere })
   useEffect(() => {
-    const before = ticked.current
-    ticked.current = doneHere
-    if (doneHere <= before) return
-    dialog.current?.querySelector('[data-next-set]')?.scrollIntoView({ block: 'nearest' })
-  }, [doneHere])
+    const before = seen.current
+    seen.current = { index, done: doneHere }
+    if (index !== before.index) {
+      followedAt.current = 0
+      dialog.current?.scrollTo({ top: 0 })
+    } else if (doneHere > before.done) {
+      followedAt.current = Date.now()
+      followNext()
+    }
+  }, [index, doneHere])
 
   return (
     <dialog
@@ -182,8 +201,9 @@ export function GuidedWorkout({ routine, onClose }: Props) {
       style={accent('training')}
       className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-paper p-0 text-ink outline-none"
     >
-      <div className="mx-auto grid min-h-full max-w-lg grid-rows-[auto_1fr_auto] gap-3 px-4 pt-3 text-lg">
-        <header className="grid gap-2">
+      {/* One column that never grows past the screen: long names truncate instead of widening it. */}
+      <div className="mx-auto grid min-h-full max-w-lg grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] gap-3 px-4 pt-3 text-lg">
+        <header className="grid grid-cols-[minmax(0,1fr)] gap-2">
           <div className="flex items-center gap-2">
             {session.endedAt === null && exercises.length > 0 && (
               <IconButton

@@ -48,7 +48,7 @@ export function GuidedExercise({
   const note = exercise.notes.trim() !== ''
 
   return (
-    <section className="grid content-start gap-3">
+    <section className="grid grid-cols-[minmax(0,1fr)] content-start gap-3">
       <ExerciseMotion
         // A new exercise starts its pictures again.
         key={exercise.name}

@@ -63,6 +63,14 @@ export function ExerciseSheet({ open, onClose, exercise, linked, progress }: Pro
           </ul>
         )}
 
+        {note && (
+          <Part title="Tu nota">
+            <p className="rounded-xl border-l-[3px] border-accent bg-accent-soft px-3 py-2 text-base leading-relaxed whitespace-pre-line">
+              {note}
+            </p>
+          </Part>
+        )}
+
         {steps.length > 0 && (
           <Part title="Cómo se hace">
             <ol className="grid gap-4">
@@ -81,16 +89,8 @@ export function ExerciseSheet({ open, onClose, exercise, linked, progress }: Pro
           </Part>
         )}
 
-        {note && (
-          <Part title="Tu nota">
-            <p className="rounded-xl border-l-[3px] border-accent bg-accent-soft px-3 py-2 text-base leading-relaxed whitespace-pre-line">
-              {note}
-            </p>
-          </Part>
-        )}
-
         {(last || best) && (
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:grid-cols-2">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
             {last && (
               <Part title={`Última vez · ${formatDayMonth(last.day)}`}>
                 {lastSets.length > 0 ? (
