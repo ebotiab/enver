@@ -1,6 +1,7 @@
 {
   "about": "What a search of the exercise catalog must show first, checked on the real catalog by pytest (tests/test_exercise_catalog.py) and by Vitest (frontend/src/features/training/catalog.test.ts), so that the backend and the visor keep the same order. Each case: the text typed, optionally a muscle and equipment, and the ids the first results must be, in order.",
   "cases": [
+    { "text": "remo al mentón a una mano", "first": ["Smith_Machine_One-Arm_Upright_Row", "Dumbbell_One-Arm_Upright_Row"] },
     { "text": "press", "first": ["Barbell_Bench_Press_-_Medium_Grip"] },
     { "text": "press banca", "first": ["Barbell_Bench_Press_-_Medium_Grip", "Dumbbell_Bench_Press"] },
     { "text": "press de banca", "first": ["Barbell_Bench_Press_-_Medium_Grip"] },

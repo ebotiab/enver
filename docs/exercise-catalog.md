@@ -147,7 +147,8 @@ on a bench under a high pulley; in six exercises (`Brachialis-SMR`, `One_Arm_Aga
 `Standing_Hamstring_and_Calf_Stretch`, `The_Straddle`) both pictures are the same.
 In about 2–3 % of the exercises the first picture is the end of the movement, not its start
 (seen: `Dips_-_Triceps_Version`, `Cable_One_Arm_Tricep_Extension`, `Suspended_Push-Up`,
-`Tricep_Dumbbell_Kickback`, `Lying_Supine_Dumbbell_Curl`, `Standing_Dumbbell_Upright_Row`): the
+`Tricep_Dumbbell_Kickback`, `Lying_Supine_Dumbbell_Curl`, `Standing_Dumbbell_Upright_Row`,
+`Dumbbell_One-Arm_Upright_Row`): the
 steps start from the real starting position, so a screen that pairs the first step with the first
 picture shows them out of step there.
 
