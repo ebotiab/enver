@@ -98,6 +98,11 @@ export function formatDayMonth(iso: string, reference: string = today()): string
   })
 }
 
+/** "23": the day of the month alone. */
+export function formatDayNumber(iso: string): string {
+  return String(fromIso(iso).getDate())
+}
+
 /** "Lunes". */
 export function formatWeekday(iso: string): string {
   return capitalize(fromIso(iso).toLocaleDateString(LOCALE, { weekday: 'long' }))

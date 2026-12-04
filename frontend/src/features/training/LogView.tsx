@@ -5,7 +5,7 @@ import { useState } from 'react'
 
 import { $api, type Workout } from '../../api/client'
 import { useProfile } from '../../app/session'
-import { formatDayMonth, mondayOf, today } from '../../lib/dates'
+import { formatDayMonth, formatDayNumber, mondayOf, today } from '../../lib/dates'
 import { BarChart } from '../../ui/BarChart'
 import { Button } from '../../ui/Button'
 import { Empty, LoadError, Loading, Panel } from '../../ui/Page'
@@ -42,7 +42,7 @@ export function LogView() {
     return {
       key: monday,
       // The day the week starts; the months are in the chart's heading.
-      label: String(Number(monday.slice(8))),
+      label: formatDayNumber(monday),
       value: count,
       current: isCurrent,
       name: `${isCurrent ? 'Esta semana' : `Semana del ${formatDayMonth(monday, now)}`}: ${sessions(count)}`,

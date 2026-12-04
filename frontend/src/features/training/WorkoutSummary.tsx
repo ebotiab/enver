@@ -58,14 +58,15 @@ export function WorkoutSummary({
       </p>
 
       {facts.length > 0 && (
-        // An odd last figure takes the whole row: no gap is left.
-        <dl className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2 [&>*:last-child:nth-child(odd)]:col-span-2">
+        // Small and as wide as each needs, so that the sets start high on a phone.
+        <dl className="flex flex-wrap gap-2">
           {facts.map((fact) => (
             <Figure
               key={fact.key}
               icon={FACT_ICONS[fact.key]}
               label={fact.label}
               value={fact.value}
+              compact
             />
           ))}
         </dl>

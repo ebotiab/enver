@@ -146,6 +146,8 @@ export function WorkoutForm({ workout, routine, day, onDone }: Props) {
           label="Día"
           type="date"
           required
+          // A date field is as wide as the browser's widest date unless told otherwise.
+          className="min-w-0"
           value={date}
           onChange={(event) => setDate(event.target.value)}
         />

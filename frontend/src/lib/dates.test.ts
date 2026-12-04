@@ -8,6 +8,7 @@ import {
   formatMonth,
   formatMonthName,
   formatRelativeDay,
+  formatDayNumber,
   formatDuration,
   formatSpan,
   formatTime,
@@ -108,5 +109,12 @@ describe('formatDuration', () => {
     expect(formatDuration(45)).toBe('45 min')
     expect(formatDuration(60)).toBe('1 h')
     expect(formatDuration(125)).toBe('2 h 5 min')
+  })
+})
+
+describe('formatDayNumber', () => {
+  it('writes the day of the month alone', () => {
+    expect(formatDayNumber('2026-11-02')).toBe('2')
+    expect(formatDayNumber('2026-11-23')).toBe('23')
   })
 })
