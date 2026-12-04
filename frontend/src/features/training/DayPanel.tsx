@@ -91,7 +91,12 @@ function Row({
       <span className="ml-auto flex flex-wrap justify-end gap-1.5">
         {workout && workout.status !== 'done' && <Chip>{STATUS_LABELS[workout.status]}</Chip>}
         {workout?.minutes ? <Chip icon={Clock}>{workout.minutes} min</Chip> : null}
-        {!workout && entry.mark === 'paused' && <Chip>En pausa</Chip>}
+        {!workout && entry.mark === 'paused' && (
+          // Already in the row's name: said once.
+          <span aria-hidden>
+            <Chip>En pausa</Chip>
+          </span>
+        )}
         {!workout && entry.mark === 'upcoming' && entry.planned?.routine.target_minutes ? (
           <Chip icon={Clock}>{entry.planned.routine.target_minutes} min</Chip>
         ) : null}

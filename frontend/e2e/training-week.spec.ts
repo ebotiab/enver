@@ -242,6 +242,8 @@ test.describe('the week', () => {
     await expect(page.getByRole('button', { name: 'Esta semana' })).toBeHidden()
     await page.getByRole('button', { name: 'Semana anterior' }).click()
     await expect(page.getByRole('heading', { name: 'Semana del 23 nov al 29 nov' })).toBeVisible()
+    // Three gym days last week, none logged: three days that say so.
+    await expect(dayButton(page, /Fuerza A, sin registrar/)).toHaveCount(3)
     await dayButton(page, /^Miércoles 25 nov/).click()
     const day = page.getByRole('region', { name: 'Miércoles 25 nov' })
     await day.getByRole('button', { name: /Fuerza A, sin registrar/ }).click()
@@ -340,6 +342,7 @@ test.describe('the week', () => {
     const today = page.getByRole('region', { name: 'Hoy' })
     await expect(today.getByRole('button', { name: /Paseo, hecho/ })).toContainText('30 min')
 
+    await expect(today.getByRole('button', { name: /Fuerza A, hecho/ })).toContainText('45 min')
     await today.getByRole('button', { name: /Fuerza A, hecho/ }).click()
     const edit = page.getByRole('dialog', { name: 'Editar entreno' })
     await expect(edit.getByLabel('Esfuerzo')).toHaveValue('7')
@@ -372,7 +375,7 @@ test.describe('the week', () => {
     const today = page.getByRole('region', { name: 'Hoy' })
     // Nothing to log on hold today: only the gym session can be logged.
     await expect(today.getByRole('button', { name: 'Registrar' })).toHaveCount(1)
-    const paused = today.getByRole('button', { name: /Trote, en pausa/ })
+    const paused = today.getByRole('button', { name: 'Trote, en pausa', exact: true })
     await expect(paused).toHaveAttribute('aria-expanded', 'false')
     await expect(today.getByText('Hasta que lo diga el fisio')).toHaveCount(0)
     await paused.click()
@@ -487,6 +490,20 @@ test.describe('long guideline titles', () => {
     expect(await whole(title45)).toBe(true)
     await pinned.getByRole('button', { name: title80, exact: true }).click()
     expect(await whole(title80)).toBe(true)
+  })
+
+  test('breaks a title of one long word instead of cutting it mid-letter', async ({ page }) => {
+    const word = 'Contraindicaciones'.repeat(3)
+    await mockApi(page, {
+      'GET /api/routines': [gym],
+      'GET /api/guidelines': [{ ...noJumps, title: word }],
+    })
+    await page.goto('/deporte')
+    const text = page
+      .getByRole('region', { name: 'Indicaciones de la semana' })
+      .getByRole('button', { name: word })
+      .locator('[data-title]')
+    expect(await text.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
   })
 
   test('shows the whole line of the guided workout once it is open', async ({ page }) => {
