@@ -1,7 +1,8 @@
 // The clocks of the guided workout, in the bar at the bottom where the thumb is: the rest after a
 // set as a ring that empties with the time in big figures and three buttons (−15 s, +15 s, Saltar),
-// with, where the iPhone's timer can still be started for it, a fourth beside «Saltar»; the word that it is over, and the count of a set that is a time ("30 s"). Read from arm's length
-// between sets: nothing to read but the time.
+// with, where the iPhone's timer can still be started for it, a fourth beside «Saltar»; the word
+// that it is over, and the count of a set that is a time ("30 s"). Read from arm's length between
+// sets: nothing to read but the time.
 import { BellRing, Play, Timer } from 'lucide-react'
 import type { ReactNode } from 'react'
 
