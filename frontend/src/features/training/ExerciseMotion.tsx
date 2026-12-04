@@ -149,15 +149,3 @@ export function ExerciseStill({ src }: { src: string }) {
     </span>
   )
 }
-
-/** The neutral frame of the exercise list, the size of a small picture. */
-export function NoPictureSmall() {
-  return (
-    <span
-      aria-hidden
-      className="flex h-12 w-16 shrink-0 items-center justify-center rounded-md bg-line text-ink-faint"
-    >
-      <Dumbbell className="size-5" />
-    </span>
-  )
-}
