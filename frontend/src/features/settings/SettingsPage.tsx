@@ -12,6 +12,7 @@ import { toast } from '../../ui/toast'
 import { AutomaticBackups } from './AutomaticBackups'
 import { ContextNotes } from './ContextNotes'
 import { ExternalCalendars } from './ExternalCalendars'
+import { PhoneTimer } from './PhoneTimer'
 import { Portion } from './PortionPanel'
 import { ACTIVITY_LABELS, SEX_LABELS } from './portion'
 
@@ -37,6 +38,7 @@ export function SettingsPage() {
       {profile.data && (
         <Modules key={String(profile.data.shared_expenses)} profile={profile.data} />
       )}
+      <PhoneTimer />
       <ExternalCalendars />
       <ContextNotes />
       <Backup />

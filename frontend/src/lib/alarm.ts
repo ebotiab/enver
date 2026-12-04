@@ -14,20 +14,32 @@ export function primeAlarm() {
   }
 }
 
-/** Three short beeps and a vibration, whichever the device can do. */
-export function ringAlarm() {
+/**
+ * Three short beeps and a vibration, whichever the device can do. `rounds` repeats them, a moment
+ * apart, for an end that should not be missed (the rest between sets rings three rounds).
+ */
+export function ringAlarm(rounds = 1) {
+  const times = Math.max(1, Math.floor(rounds))
   try {
-    navigator.vibrate?.([300, 150, 300, 150, 300])
+    const pattern = [300, 150, 300, 150, 300]
+    navigator.vibrate?.(
+      Array.from({ length: times }, (_, round) =>
+        round === 0 ? pattern : [500, ...pattern],
+      ).flat(),
+    )
   } catch {
     // No vibration: the sound and the screen still say it.
   }
   try {
     if (!audio) return
     const start = audio.currentTime
-    for (const offset of [0, 0.35, 0.7]) {
+    const beeps = Array.from({ length: times }, (_, round) =>
+      [0, 0.35, 0.7].map((offset) => ({ offset: round * 1.5 + offset, high: round % 2 === 1 })),
+    ).flat()
+    for (const { offset, high } of beeps) {
       const tone = audio.createOscillator()
       const volume = audio.createGain()
-      tone.frequency.value = 880
+      tone.frequency.value = high ? 1175 : 880
       volume.gain.setValueAtTime(0.25, start + offset)
       volume.gain.exponentialRampToValueAtTime(0.001, start + offset + 0.25)
       tone.connect(volume).connect(audio.destination)

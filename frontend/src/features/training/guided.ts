@@ -32,6 +32,11 @@ export type GuidedSession = {
   /** When the running rest ends; null when there is none. */
   restEndsAt: number | null
   /**
+   * The whole running rest in seconds, as started and then made longer or shorter: what a full
+   * ring is. Missing without a rest, and in older sessions.
+   */
+  restSpan?: number
+  /**
    * The reps and load kept for each set, by exercise and set; a field missing (or a null set)
    * shows the default. Missing in a workout saved before sets had numbers.
    */
@@ -195,7 +200,12 @@ export function tickSet(
   const finished = progress(next, exercises)
   const rest = ticking && finished.done < finished.total
   const seconds = exercise.rest_seconds ?? DEFAULT_REST_SECONDS
-  return { ...next, restEndsAt: rest && seconds > 0 ? now + seconds * 1000 : null }
+  const resting = rest && seconds > 0
+  return {
+    ...next,
+    restEndsAt: resting ? now + seconds * 1000 : null,
+    restSpan: resting ? seconds : undefined,
+  }
 }
 
 /**
@@ -268,15 +278,15 @@ export function advanceRest(
   now: number,
 ): { session: GuidedSession; ended: boolean } {
   if (session.restEndsAt === null || restLeft(session, now) > 0) return { session, ended: false }
-  return { session: { ...session, restEndsAt: null }, ended: true }
+  return { session: { ...session, restEndsAt: null, restSpan: undefined }, ended: true }
 }
 
 export function skipRest(session: GuidedSession): GuidedSession {
-  return { ...session, restEndsAt: null }
+  return { ...session, restEndsAt: null, restSpan: undefined }
 }
 
 export function finish(session: GuidedSession, now: number): GuidedSession {
-  return { ...session, endedAt: session.endedAt ?? now, restEndsAt: null }
+  return { ...session, endedAt: session.endedAt ?? now, restEndsAt: null, restSpan: undefined }
 }
 
 /** The details changed, the rest kept. */
@@ -374,6 +384,7 @@ function isSession(value: unknown): value is Kept {
   const session = value as Record<string, unknown>
   if (!isDetails(session.details)) return false
   if (session.saveTried !== undefined && typeof session.saveTried !== 'boolean') return false
+  if (session.restSpan !== undefined && typeof session.restSpan !== 'number') return false
   const entries = session.entries
   const extra = session.extra
   return (

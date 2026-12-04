@@ -1,20 +1,23 @@
 // Entreno guiado: a routine done at the gym, one exercise at a time on the whole screen. Each set
 // is ticked as it is done, with its reps and load already filled in from the last time; the rest
-// after it counts down by the clock and rings when it is over, and the screen stays on. Leaving
+// after it counts down by the clock as a ring that can be made shorter or longer, and rings when it
+// is over (GuidedClock.tsx); a set that is a time ("30 s") counts itself and ticks itself. On an
+// iPhone the rest can also start the phone's own timer through a shortcut (rest.ts), from the same
+// tap that ticks the set: iOS only opens another app from a tap. The screen stays on. Leaving
 // keeps what was done (guided.ts); finishing shows a summary that saves it in one tap. The screen
 // is read at a glance (GuidedExercise.tsx): a picture, the name, a few big numbers and the sets;
 // the detail is on the exercise's card, and the list of exercises jumps to any of them.
-import { ChevronLeft, ChevronRight, Flag, ListChecks, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { ListChecks, X } from 'lucide-react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import { $api, type Routine } from '../../api/client'
 import { accent } from '../../app/areas'
 import { useSession } from '../../app/session'
 import { primeAlarm, ringAlarm } from '../../lib/alarm'
-import { formatCountdown } from '../../lib/countdown'
+import { secondsLeft } from '../../lib/countdown'
 import { today } from '../../lib/dates'
+import { openApp } from '../../lib/openApp'
 import { Button, IconButton } from '../../ui/Button'
-import { Panel } from '../../ui/Page'
 import { useWakeLock } from '../../ui/useWakeLock'
 import {
   addSet,
@@ -46,15 +49,40 @@ import { GuidedExercise } from './GuidedExercise'
 import { Elapsed, GuidelinesLine, Segments } from './GuidedHeader'
 import { useCatalog } from './useCatalog'
 import { GuidedFinish } from './GuidedFinish'
+import { GuidedNav } from './GuidedNav'
 import { lastTimeSets, type SetDraft } from './progress'
+import { RestClock, RestOver, SetClock, SetStart } from './GuidedClock'
+import {
+  adjustRest,
+  isAppleTouch,
+  loadPhoneTimer,
+  SEEN_LATE_MS,
+  shortcutName,
+  shortcutUrl,
+  timedSeconds,
+} from './rest'
 
 /** How long after a tick a change of the bottom bar's height still follows the next set. */
 const FOLLOW_MS = 2000
+
+/** A rest that ended longer ago than this, found when the screen opens, is not mentioned. */
+const FORGET_REST_MS = 3600_000
 
 /** The time, read only in event handlers and effects, never while rendering. */
 function clockNow(): number {
   return Date.now()
 }
+
+/** A rest that is over: when it ended, and whether that was out of sight. */
+type RestEnd = { at: number; late: boolean }
+
+/** How long ago a rest ended, when that was out of sight; null when it was seen at once. */
+function restAgo(end: RestEnd, now: number): number | null {
+  return end.late ? Math.max(0, now - end.at) : null
+}
+
+/** A set that is a time, counting: which one and when it ends. */
+type SetCount = { index: number; number: number; endsAt: number; seconds: number }
 
 type Props = {
   routine: Routine
@@ -66,17 +94,31 @@ export function GuidedWorkout({ routine, onClose }: Props) {
   useWakeLock()
   const { user } = useSession()
   const exercises = routine.exercises ?? []
-  const [session, setSession] = useState<GuidedSession>(() => {
+  const [opened] = useState(() => {
     const now = Date.now()
     const kept = loadSession(deviceStorage(), user.id, routine.id, now)
-    // A rest that ran out while the screen was closed is simply over: nothing rings for it.
-    return kept ? advanceRest(kept, now).session : startSession(routine.id, today(), now)
+    if (!kept) return { session: startSession(routine.id, today(), now), restEnd: null }
+    // A rest that ran out while the screen was closed is simply over: nothing rings for it, and
+    // the screen says how long ago, unless it was long ago.
+    const { session, ended } = advanceRest(kept, now)
+    const at = kept.restEndsAt ?? 0
+    const restEnd = ended && now - at < FORGET_REST_MS ? { at, late: true } : null
+    return { session, restEnd }
   })
+  const [session, setSession] = useState<GuidedSession>(opened.session)
   const [now, setNow] = useState(() => Date.now())
-  const [rested, setRested] = useState(false)
+  const [restEnd, setRestEnd] = useState<RestEnd | null>(opened.restEnd)
+  const [setCount, setSetCount] = useState<SetCount | null>(null)
+  // The iPhone's timer: a setting of this device, read once (Ajustes changes it).
+  const [phone] = useState(() => {
+    const timer = loadPhoneTimer(deviceStorage())
+    return timer.on && isAppleTouch(navigator) ? shortcutName(timer) : null
+  })
   const [listing, setListing] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const bar = useRef<HTMLElement>(null)
+  // When a set was last ticked: a change of the bar's height soon after follows the next set.
+  const followedAt = useRef(0)
   const catalog = useCatalog()
   // Each exercise's last session, by position. Without a connection, the copy kept on the device;
   // without one either, the plan.
@@ -107,38 +149,84 @@ export function GuidedWorkout({ routine, onClose }: Props) {
 
   useEffect(() => saveSession(deviceStorage(), user.id, session), [session, user.id])
 
-  // While a rest runs, look at the clock every second and whenever the page comes back to view:
-  // a phone that slept or a tab in the background catch up at once.
+  // While a rest or a set runs, look at the clock every second and whenever the page comes back
+  // to view: a phone that slept or a tab in the background catch up at once.
   const endsAt = session.restEndsAt
-  useEffect(() => {
-    if (endsAt === null) return
-    const tick = () => {
-      const time = Date.now()
-      setNow(time)
-      if (time < endsAt) return
+  const countEndsAt = setCount?.endsAt ?? null
+  const look = useEffectEvent(() => {
+    const time = Date.now()
+    setNow(time)
+    if (setCount && time >= setCount.endsAt) {
+      // A set that is a time ticks itself when its time is up, and its rest starts from then.
+      const count = setCount
+      const shown = known ? shownIn(count.index) : undefined
+      setSetCount(null)
+      setRestEnd(null)
       ringAlarm()
-      setRested(true)
-      setSession((current) => (current.restEndsAt === endsAt ? skipRest(current) : current))
+      followedAt.current = time
+      setSession((current) =>
+        (current.done[count.index] ?? 0) < count.number
+          ? tickSet(current, exercises, count.index, count.number, count.endsAt, shown)
+          : current,
+      )
+      return
     }
-    const interval = window.setInterval(tick, 1000)
-    document.addEventListener('visibilitychange', tick)
+    if (endsAt === null || time < endsAt) return
+    ringAlarm(3)
+    setRestEnd({ at: endsAt, late: time - endsAt >= SEEN_LATE_MS })
+    setSession((current) => (current.restEndsAt === endsAt ? skipRest(current) : current))
+  })
+  useEffect(() => {
+    if (endsAt === null && countEndsAt === null) return
+    const check = () => look()
+    const interval = window.setInterval(check, 1000)
+    document.addEventListener('visibilitychange', check)
     return () => {
       window.clearInterval(interval)
-      document.removeEventListener('visibilitychange', tick)
+      document.removeEventListener('visibilitychange', check)
     }
-  }, [endsAt])
+  }, [endsAt, countEndsAt])
 
-  function change(next: GuidedSession) {
-    setRested(false)
+  /**
+   * The session changed by the person. Anything but a number corrected (`keep`) also clears the
+   * word that the rest is over and stops a set that was counting.
+   */
+  function change(next: GuidedSession, keep = false) {
+    if (!keep) {
+      setRestEnd(null)
+      setSetCount(null)
+    }
     setNow(clockNow())
     setSession(next)
   }
 
   function tick(index: number, number: number) {
     primeAlarm()
+    const time = clockNow()
     // What a set shows is kept when it is ticked, once the defaults are known.
     const shown = known ? shownIn(index) : undefined
-    change(tickSet(session, exercises, index, number, clockNow(), shown))
+    const next = tickSet(session, exercises, index, number, time, shown)
+    // The iPhone's own timer, within this very tap; the rest on screen runs all the same.
+    if (phone && next.restEndsAt !== null) {
+      openApp(shortcutUrl(phone, (next.restEndsAt - time) / 1000))
+    }
+    change(next)
+  }
+
+  function moveRest(seconds: number) {
+    const time = clockNow()
+    const moved = adjustRest(session, seconds, time)
+    change(moved.session)
+    if (moved.ended) setRestEnd({ at: time, late: false })
+  }
+
+  function startSet(index: number, number: number, seconds: number) {
+    primeAlarm()
+    const time = clockNow()
+    // The bar grows with the count: the set stays in view above it.
+    followedAt.current = time
+    change(skipRest(session))
+    setSetCount({ index, number, endsAt: time + seconds * 1000, seconds })
   }
 
   const index = Math.min(session.current, Math.max(0, exercises.length - 1))
@@ -147,6 +235,9 @@ export function GuidedWorkout({ routine, onClose }: Props) {
   const sets = progress(session, exercises)
   const doneHere = Math.min(session.done[index] ?? 0, setsIn(session, exercises, index))
   const totalHere = setsIn(session, exercises, index)
+  // A set that is a time ("30 s") has its own count, started with a tap.
+  const timed = exercise ? timedSeconds(exercise.reps) : null
+  const counting = setCount?.index === index ? setCount : null
   const states = exercises.map((_, place) => ({
     done: Math.min(session.done[place] ?? 0, setsIn(session, exercises, place)),
     total: setsIn(session, exercises, place),
@@ -157,7 +248,6 @@ export function GuidedWorkout({ routine, onClose }: Props) {
   // with five sets or more it would otherwise be hidden behind it. The bar's height is read when
   // scrolling, never taken from an earlier measure, and a change of its height a moment after a
   // tick (the rest appearing or ending) brings the set into view again.
-  const followedAt = useRef(0)
   function followNext() {
     const element = bar.current
     const screen = dialog.current
@@ -183,6 +273,8 @@ export function GuidedWorkout({ routine, onClose }: Props) {
     if (index !== before.index) {
       followedAt.current = 0
       dialog.current?.scrollTo({ top: 0 })
+      // Back to an exercise half done: its next set in view, above the bar.
+      if (doneHere > 0) followNext()
     } else if (doneHere > before.done) {
       followedAt.current = Date.now()
       followNext()
@@ -258,7 +350,7 @@ export function GuidedWorkout({ routine, onClose }: Props) {
             done={doneHere}
             onTick={(number) => tick(index, number)}
             onEdit={(number, edit) =>
-              change(editSet(session, exercises, index, number, edit, shownIn(index)))
+              change(editSet(session, exercises, index, number, edit, shownIn(index)), true)
             }
             onAdd={() => change(addSet(session, index))}
           />
@@ -272,66 +364,41 @@ export function GuidedWorkout({ routine, onClose }: Props) {
             ref={bar}
             className="sticky bottom-0 -mx-4 grid gap-3 border-t border-line bg-paper px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
           >
-            <RestBar
-              rest={restLeft(session, now)}
-              rested={rested}
-              onSkipRest={() => change(skipRest(session))}
+            {counting ? (
+              <SetClock
+                number={counting.number}
+                left={secondsLeft(counting.endsAt, now)}
+                span={counting.seconds}
+                onStop={() => setSetCount(null)}
+              />
+            ) : restLeft(session, now) > 0 ? (
+              <RestClock
+                left={restLeft(session, now)}
+                span={Math.max(restLeft(session, now), session.restSpan ?? 0)}
+                onMove={moveRest}
+                onSkip={() => change(skipRest(session))}
+              />
+            ) : timed !== null && doneHere < totalHere ? (
+              <SetStart
+                number={doneHere + 1}
+                seconds={timed}
+                over={restEnd && <RestOver compact ago={restAgo(restEnd, now)} />}
+                onStart={() => startSet(index, doneHere + 1, timed)}
+              />
+            ) : (
+              restEnd && <RestOver ago={restAgo(restEnd, now)} />
+            )}
+            <GuidedNav
+              first={index === 0}
+              last={isLast}
+              next={exercise && doneHere < totalHere ? doneHere + 1 : null}
+              secondary={timed !== null && restLeft(session, now) === 0}
+              onBack={() => change(goTo(session, exercises, index - 1))}
+              onTick={(number) => tick(index, number)}
+              onForward={() =>
+                change(isLast ? finish(session, Date.now()) : goTo(session, exercises, index + 1))
+              }
             />
-            <nav className="flex gap-3" aria-label="Ejercicios">
-              <Button
-                variant="outline"
-                aria-label="Anterior"
-                title="Anterior"
-                className="min-h-14 w-14 shrink-0 px-0"
-                disabled={index === 0}
-                onClick={() => change(goTo(session, exercises, index - 1))}
-              >
-                <ChevronLeft className="size-7" aria-hidden />
-              </Button>
-              {exercise && doneHere < totalHere ? (
-                <Button
-                  className="min-h-14 flex-1 text-xl"
-                  onClick={() => tick(index, doneHere + 1)}
-                >
-                  Marcar serie {doneHere + 1}
-                </Button>
-              ) : isLast ? (
-                // The exercise is done: what comes next is the big button.
-                <Button
-                  className="min-h-14 flex-1 text-xl"
-                  onClick={() => change(finish(session, Date.now()))}
-                >
-                  Terminar
-                </Button>
-              ) : (
-                <Button
-                  className="min-h-14 flex-1 text-xl"
-                  onClick={() => change(goTo(session, exercises, index + 1))}
-                >
-                  Siguiente
-                  <ChevronRight className="size-6" aria-hidden />
-                </Button>
-              )}
-              {exercise && doneHere < totalHere && (
-                <Button
-                  variant="outline"
-                  aria-label={isLast ? 'Terminar' : 'Siguiente'}
-                  title={isLast ? 'Terminar' : 'Siguiente'}
-                  className="min-h-14 w-14 shrink-0 px-0"
-                  onClick={() =>
-                    change(
-                      isLast ? finish(session, Date.now()) : goTo(session, exercises, index + 1),
-                    )
-                  }
-                >
-                  {isLast ? (
-                    <Flag className="size-6" aria-hidden />
-                  ) : (
-                    <ChevronRight className="size-7" aria-hidden />
-                  )}
-                </Button>
-              )}
-            </nav>
           </footer>
         )}
       </div>
@@ -348,44 +415,6 @@ export function GuidedWorkout({ routine, onClose }: Props) {
         }}
       />
     </dialog>
-  )
-}
-
-/** The rest that runs after a set, and the word that it is over. */
-function RestBar({
-  rest,
-  rested,
-  onSkipRest,
-}: {
-  rest: number
-  rested: boolean
-  onSkipRest: () => void
-}) {
-  return (
-    <>
-      {rest > 0 && (
-        <Panel className="flex items-center justify-between gap-3 px-4 py-2">
-          <div className="flex items-baseline gap-3">
-            <p className="text-base text-ink-soft">Descanso</p>
-            <p
-              role="timer"
-              aria-label={`Descanso: quedan ${formatCountdown(rest)}`}
-              className="text-3xl font-semibold tabular-nums"
-            >
-              {formatCountdown(rest)}
-            </p>
-          </div>
-          <Button variant="outline" className="min-h-11" onClick={onSkipRest}>
-            Saltar
-          </Button>
-        </Panel>
-      )}
-      {rest === 0 && rested && (
-        <p role="alert" className="text-xl font-semibold text-accent">
-          Descanso terminado
-        </p>
-      )}
-    </>
   )
 }
 
