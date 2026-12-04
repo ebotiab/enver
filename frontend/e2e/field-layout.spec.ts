@@ -8,6 +8,7 @@ import { mockApi } from './api.ts'
 
 const TABS = ['Tarea', 'Cita', 'Gasto', 'Entreno', 'Peso']
 const SIZES = [
+  { width: 320, height: 667 },
   { width: 375, height: 667 },
   { width: 390, height: 800 },
   { width: 1280, height: 800 },
