@@ -71,6 +71,38 @@ describe('searching the exercise catalog', () => {
     }
   })
 
+  it('finds the same with a word in the singular or the plural', () => {
+    for (const [one, many] of [
+      ['abdominal', 'abdominales'],
+      ['mancuerna', 'mancuernas'],
+      ['talón', 'talones'],
+      ['pared', 'paredes'],
+      ['hombro', 'hombros'],
+    ] as const) {
+      expect(search(catalog, one).map((e) => e.id)).toEqual(search(catalog, many).map((e) => e.id))
+    }
+    // A muscle shows its basic exercises first, whether or not the name says the word.
+    const abs = search(catalog, 'abdominales').slice(0, 3)
+    expect(abs.every((one) => one.common_rank !== null)).toBe(true)
+    expect(abs.every((one) => one.primary_muscles.includes('abdominales'))).toBe(true)
+  })
+
+  it('does not take a word that is no plural for one', () => {
+    // "pies" is not "pie" (which "pierna" holds); "tríceps" and "press" are not plurals.
+    expect(
+      search(catalog, 'pies').every((one) => plain(one.name + one.name_en).includes('pies')),
+    ).toBe(true)
+    expect(
+      search(catalog, 'press').every((one) => /press/.test(plain(one.name + one.name_en))),
+    ).toBe(true)
+    expect(
+      search(catalog, 'triceps').every(
+        (one) =>
+          /triceps/.test(plain(one.name + one.name_en)) || one.primary_muscles.includes('tríceps'),
+      ),
+    ).toBe(true)
+  })
+
   it('puts the likeliest exercise first, as the backend does', () => {
     // Every word must be in the name; then a name that starts with the text, a common exercise
     // (the most common first), a strength exercise before a stretch, a beginner's before an

@@ -59,6 +59,63 @@ function folded(text: string): string {
   return plain(text).replaceAll('-', '')
 }
 
+const VOWELS = 'aeiou'
+/** Shortest stem a plural may be cut down to: "pies" is no plural of "pie", which "pierna" holds. */
+const MIN_STEM = 4
+/**
+ * Words of a muscle's or a piece of equipment's name that name nothing alone ("media" of
+ * "espalda media", "corporal" of "peso corporal"), so a search for them is not one for the group.
+ */
+const GENERIC: ReadonlySet<string> = new Set(['media', 'medicinal', 'corporal', 'otro', 'peso'])
+
+/**
+ * What a Spanish plural may be a plural of: "abdominales" → "abdominal", "talones" → "talon",
+ * "mancuernas" → "mancuerna", for a stem of four letters at least. Nothing for a word that is no
+ * plural: "press", "triceps" (no vowel before the "s"), "pies", "res" (too short).
+ */
+function stems(word: string): string[] {
+  const found: string[] = []
+  if (word.endsWith('es') && word.length - 2 >= MIN_STEM && !VOWELS.includes(word.at(-3)!))
+    found.push(word.slice(0, -2))
+  if (word.endsWith('s') && word.length - 1 >= MIN_STEM && VOWELS.includes(word.at(-2)!))
+    found.push(word.slice(0, -1))
+  return found
+}
+
+/** The word and what it may be the plural of: any of them in a name is a hit. */
+function forms(word: string): string[] {
+  return [word, ...stems(word)]
+}
+
+/** The word without its plural, to compare a typed word with a muscle's or a kit's name. */
+function singular(word: string): string {
+  return stems(word)[0] ?? word
+}
+
+/**
+ * The words of the muscles an exercise mainly works and of the equipment it uses, in the
+ * singular: typing one is asking for the group ("abdominales", "gemelo", "mancuernas").
+ */
+const GROUPS = new WeakMap<CatalogExercise, Set<string>>()
+
+function groupWords(exercise: CatalogExercise): Set<string> {
+  let found = GROUPS.get(exercise)
+  if (!found) {
+    const phrases = [
+      ...exercise.primary_muscles,
+      ...(exercise.equipment ? [exercise.equipment] : []),
+    ]
+    found = new Set(
+      phrases
+        .flatMap((phrase) => folded(phrase).split(/\s+/))
+        .filter((word) => word.length >= 3 && !GENERIC.has(word))
+        .map(singular),
+    )
+    GROUPS.set(exercise, found)
+  }
+  return found
+}
+
 /** Which kinds of exercise a routine is usually built from come first in a search. */
 const CATEGORY_ORDER: Record<CatalogExercise['category'], number> = {
   fuerza: 0,
@@ -75,7 +132,7 @@ const LEVEL_ORDER: Record<CatalogExercise['level'], number> = {
   avanzado: 2,
 }
 
-type Rank = [number, number, number, number, number, number, string]
+type Rank = [number, number, number, number, number, number, number, string]
 
 /** Where an exercise that is not a common one goes: after all of those. */
 const UNCOMMON = 1_000_000
@@ -89,13 +146,17 @@ function compare(a: Rank, b: Rank): number {
 }
 
 /**
- * The exercises whose Spanish or English name contains every word of `text` (ignoring case,
- * accents and hyphens), that work `muscle` (as a main or a secondary one) and use `equipment`
- * (an exercise without any counts as one of "peso corporal"). The likeliest first: a name
- * whose first word starts with the text's, then one with a word that does; a main muscle before
- * a secondary one; a common exercise before the rest, the most common first (`common_rank`:
- * "press" gives the bench press); strength before stretching; a beginner's before an expert's;
- * then the plainer, shorter name. backend/tests/exercise_search.json holds the cases that both
+ * The exercises that match every word of `text` (ignoring case, accents and hyphens), that work
+ * `muscle` (as a main or a secondary one) and use `equipment` (an exercise without any counts as
+ * one of "peso corporal"). A word matches a Spanish or English name that contains it or, if it is
+ * a plural, what it is the plural of ("abdominales" finds "abdominal", "talones" finds "talón";
+ * `stems`), and a muscle the exercise mainly works or the equipment it uses, in the singular or
+ * the plural ("gemelos", "mancuerna"). The likeliest first: a name whose first word starts with
+ * the text's (or an exercise of the muscle or equipment the text names), then one with a word
+ * that does; a main muscle before a secondary one; a common exercise before the rest, the most
+ * common first (`common_rank`: "press" gives the bench press); strength before stretching; a
+ * beginner's before an expert's; a name in the plural before one in the singular ("Elevación de
+ * talones" before "Toques de talón"); then the plainer, shorter name. backend/tests/exercise_search.json holds the cases that both
  * this and the backend's search must give.
  */
 export function search(
@@ -106,11 +167,16 @@ export function search(
 ): CatalogExercise[] {
   const query = folded(text).trim()
   const words = query.split(/\s+/).filter(Boolean)
+  const wordForms = words.map(forms)
 
   function wanted(exercise: CatalogExercise): boolean {
     const names = folded(`${exercise.name} ${exercise.name_en}`)
+    const group = groupWords(exercise)
     return (
-      words.every((word) => names.includes(word)) &&
+      words.every(
+        (word, index) =>
+          wordForms[index]!.some((form) => names.includes(form)) || group.has(singular(word)),
+      ) &&
       (muscle === undefined ||
         exercise.primary_muscles.includes(muscle) ||
         exercise.secondary_muscles.includes(muscle)) &&
@@ -121,9 +187,23 @@ export function search(
   function rank(exercise: CatalogExercise): Rank {
     const name = folded(exercise.name)
     const parts = name.split(/\s+/).filter(Boolean)
+    const first = wordForms[0] ?? []
+    const startsLikeText = (part: string) => first.some((form) => part.startsWith(form))
     let byText = 2
-    if (words.length === 0 || parts[0]?.startsWith(words[0]!)) byText = 0
-    else if (parts.some((part) => part.startsWith(words[0]!))) byText = 1
+    if (
+      words.length === 0 ||
+      (parts[0] !== undefined && startsLikeText(parts[0])) ||
+      groupWords(exercise).has(singular(words[0]!))
+    )
+      byText = 0
+    else if (parts.some(startsLikeText)) byText = 1
+    // Names say "talones" more than "talón": the plural first, whichever number was typed.
+    const stem = words.length > 0 ? singular(words[0]!) : ''
+    const byNumber = parts.some(
+      (part) => part.startsWith(`${stem}s`) || part.startsWith(`${stem}es`),
+    )
+      ? 0
+      : 1
     const byMuscle = muscle !== undefined && !exercise.primary_muscles.includes(muscle) ? 1 : 0
     return [
       byText,
@@ -131,6 +211,7 @@ export function search(
       exercise.common_rank ?? UNCOMMON,
       CATEGORY_ORDER[exercise.category],
       LEVEL_ORDER[exercise.level],
+      byNumber,
       name.length,
       name,
     ]
