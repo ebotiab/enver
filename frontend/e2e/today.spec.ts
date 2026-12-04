@@ -71,8 +71,8 @@ const full = {
     },
   ],
   routines: [
-    gym,
     { ...gym, id: 4, name: 'Pierna', paused: true, pause_note: 'En pausa por el fisio' },
+    gym,
   ],
   weight: { day: '2026-11-23', weight_kg: 73.1, waist_cm: null, note: '' },
   spending: { month: '2026-11', spent_cents: 41250, budget_cents: 166500 },
@@ -105,6 +105,17 @@ test('logs a planned routine and leaves a paused one alone', async ({ page }) =>
   const api = await mockApi(page, { 'GET /api/today': full })
   await page.goto('/')
   await expect(page.getByText('En pausa', { exact: true })).toBeVisible()
+  // What is to do comes first, before what is on hold.
+  const training = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Entrenar' }) })
+  await expect(training.locator('[data-routine]')).toHaveText([/Tren superior/, /Pierna/])
+  // The reason it is on hold is folded: tapping the row shows it whole.
+  const paused = training.getByRole('button', { name: /Pierna, en pausa/ })
+  await expect(page.getByText('En pausa por el fisio')).toHaveCount(0)
+  await paused.click()
+  await expect(paused).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByText('En pausa por el fisio')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Registrar' })).toHaveCount(1)
   await page.getByRole('button', { name: 'Registrar' }).click()
   const sheet = page.getByRole('dialog', { name: 'Registrar entreno' })

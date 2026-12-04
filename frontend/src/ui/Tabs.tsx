@@ -53,7 +53,7 @@ export function Tabs<T extends string>({ label, value, onChange, options }: Prop
           className={cx(
             '-mb-px border-b-[3px] font-medium whitespace-nowrap transition-colors',
             icons
-              ? 'flex min-h-12 min-w-0 flex-auto flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs sm:flex-none sm:flex-row sm:gap-2 sm:px-3 sm:py-2.5 sm:text-base'
+              ? 'flex min-h-11 min-w-0 flex-auto flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs sm:flex-none sm:flex-row sm:gap-2 sm:px-3 sm:py-2.5 sm:text-base'
               : 'px-3 py-2.5',
             option.value === value
               ? 'border-accent text-ink'

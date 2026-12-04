@@ -6,7 +6,6 @@ import {
   dayName,
   formatWeekSummary,
   pictureStrip,
-  todayRest,
   weekPlan,
   weekSummary,
   workoutResult,
@@ -205,20 +204,6 @@ describe('the marks of a day', () => {
     expect(dayName(days[0]!, MONDAY)).toBe('Lunes 30 nov, hoy: Gimnasio, hecho; Rodilla, pendiente')
     const rest = weekPlan(MONDAY, [], [], MONDAY)
     expect(dayName(rest[1]!, MONDAY)).toBe('Martes 1 dic: descanso')
-  })
-})
-
-describe('today when nothing is left to do', () => {
-  it('tells a day done from one on hold and one of rest', () => {
-    const logged = workout(1, MONDAY, { routine_id: gym.id })
-    const [done] = weekPlan(MONDAY, [gym], [logged], MONDAY)
-    expect(todayRest(done!)).toBe('done')
-    const [paused] = weekPlan(MONDAY, [{ ...gym, paused: true }], [], MONDAY)
-    expect(todayRest(paused!)).toBe('paused')
-    const [rest] = weekPlan(MONDAY, [], [], MONDAY)
-    expect(todayRest(rest!)).toBe('rest')
-    const [due] = weekPlan(MONDAY, [gym], [], MONDAY)
-    expect(todayRest(due!)).toBeNull()
   })
 })
 

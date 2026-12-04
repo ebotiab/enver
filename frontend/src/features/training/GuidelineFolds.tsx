@@ -7,14 +7,19 @@ import type { Guideline, Routine } from '../../api/client'
 import { cx } from '../../lib/cx'
 import { routinesLabel } from './guidelines'
 
-/** The line a folded guideline (or several) shows: a pin, its text in one line, and a chevron. */
+/**
+ * The line a folded guideline (or several) shows: a pin, its text and a chevron. Folded, the
+ * text takes `lines` lines at most (one where room is short); open, it is always read whole.
+ */
 export function FoldLine({
   open,
   onToggle,
+  lines = 1,
   children,
 }: {
   open: boolean
   onToggle: () => void
+  lines?: 1 | 2
   children: ReactNode
 }) {
   return (
@@ -22,10 +27,18 @@ export function FoldLine({
       type="button"
       aria-expanded={open}
       onClick={onToggle}
-      className="flex min-h-10 w-full min-w-0 items-center gap-2 rounded-xl bg-accent-soft px-3 text-left text-base"
+      className="flex min-h-10 w-full min-w-0 items-center gap-2 rounded-xl bg-accent-soft px-3 py-1.5 text-left text-base"
     >
       <Pin className="size-4 shrink-0 text-accent" aria-hidden />
-      <span className="min-w-0 flex-1 truncate font-medium">{children}</span>
+      <span
+        data-title
+        className={cx(
+          'min-w-0 flex-1 font-medium',
+          open ? '[overflow-wrap:anywhere]' : lines === 1 ? 'truncate' : 'line-clamp-2',
+        )}
+      >
+        {children}
+      </span>
       <ChevronDown
         className={cx('size-5 shrink-0 text-ink-soft transition-transform', open && 'rotate-180')}
         aria-hidden
@@ -62,7 +75,7 @@ function Fold({ guideline, routines }: { guideline: Guideline; routines?: Routin
   const [open, setOpen] = useState(false)
   return (
     <>
-      <FoldLine open={open} onToggle={() => setOpen((shown) => !shown)}>
+      <FoldLine open={open} lines={2} onToggle={() => setOpen((shown) => !shown)}>
         {guideline.title}
       </FoldLine>
       {open && (

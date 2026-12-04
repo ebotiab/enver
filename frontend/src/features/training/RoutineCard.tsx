@@ -3,7 +3,9 @@
 // it by hand is the second action.
 import { CalendarCheck, Clock, Dumbbell, ListChecks } from 'lucide-react'
 
-import type { Routine } from '../../api/client'
+import { useState } from 'react'
+
+import type { CatalogExercise, Routine } from '../../api/client'
 import { Button } from '../../ui/Button'
 import { Chip } from '../../ui/Chip'
 import { Panel } from '../../ui/Page'
@@ -34,7 +36,7 @@ export function RoutineCard({
   const { shown, more } = pictureStrip(exercises, TILES)
   return (
     <article aria-label={routine.name}>
-      <Panel className="grid grid-cols-[minmax(0,1fr)] gap-2.5 px-4 py-3.5">
+      <Panel className="grid grid-cols-[minmax(0,1fr)] gap-2 px-4 py-3">
         <div className="flex items-start gap-3">
           <h3 className="min-w-0 flex-1 font-display text-xl leading-tight font-semibold [overflow-wrap:anywhere]">
             {routine.name}
@@ -42,7 +44,7 @@ export function RoutineCard({
           {!pictured && (
             <span
               aria-hidden
-              className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent"
+              className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent"
             >
               <Dumbbell className="size-5" />
             </span>
@@ -56,13 +58,11 @@ export function RoutineCard({
                 // Two exercises of a routine can share a name: their place tells them apart.
                 // oxlint-disable-next-line react/no-array-index-key
                 <li key={place} className="min-w-0">
-                  {exercise.catalog_id ? (
-                    <ExercisePicture exercise={linked} size="lg" />
-                  ) : (
-                    <span className="flex aspect-[4/3] w-full items-center justify-center rounded-xl bg-line text-ink-faint">
-                      <Dumbbell className="size-5" aria-hidden />
-                    </span>
-                  )}
+                  <Tile
+                    catalogId={exercise.catalog_id}
+                    linked={linked}
+                    loaded={catalog.data !== undefined}
+                  />
                   <span className="sr-only">{exercise.name}</span>
                 </li>
               )
@@ -102,5 +102,37 @@ export function RoutineCard({
         </div>
       </Panel>
     </article>
+  )
+}
+
+/**
+ * One exercise's picture, or the neutral icon when it has none: no link, a link the catalog no
+ * longer has, or a picture that fails to load. While the catalog is on its way, an empty frame.
+ */
+function Tile({
+  catalogId,
+  linked,
+  loaded,
+}: {
+  catalogId: string | null | undefined
+  linked: CatalogExercise | undefined
+  loaded: boolean
+}) {
+  const [failed, setFailed] = useState(false)
+  if (!catalogId || failed || (loaded && !linked)) {
+    return (
+      <span
+        data-picture="none"
+        className="flex aspect-[4/3] w-full items-center justify-center rounded-xl bg-line text-ink-faint"
+      >
+        <Dumbbell className="size-5" aria-hidden />
+      </span>
+    )
+  }
+  return (
+    // A picture's error does not bubble in the page, but React passes it up its own tree.
+    <span className="block" onError={() => setFailed(true)}>
+      <ExercisePicture exercise={linked} size="lg" />
+    </span>
   )
 }

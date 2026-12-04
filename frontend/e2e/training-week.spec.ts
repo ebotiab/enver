@@ -98,7 +98,14 @@ const noJumps = {
   for_routines: true,
   state: 'current',
 }
-const water = { ...noJumps, id: 41, title: 'Beber agua', body: '', routine_ids: [] }
+const water = {
+  ...noJumps,
+  id: 41,
+  title: 'Beber agua',
+  body: '',
+  routine_ids: [],
+  for_routines: false,
+}
 const shoulder = {
   ...noJumps,
   id: 42,
@@ -148,6 +155,7 @@ test.describe('the week', () => {
     const form = page.getByRole('dialog', { name: 'Registrar entreno' })
     await expect(form.getByLabel('Qué has hecho')).toHaveValue('Fuerza A')
     await expect(form.getByLabel('Día')).toHaveValue(TODAY)
+    await expect(form.getByLabel('Minutos')).toHaveValue('45')
     await form.getByLabel('Esfuerzo').fill('7')
     api.answer('GET /api/workouts', [gymToday])
     await form.getByRole('button', { name: 'Registrar' }).click()
@@ -245,7 +253,10 @@ test.describe('the week', () => {
     await dayButton(page, /^Martes 24 nov/).click()
     const tuesday = page.getByRole('region', { name: 'Martes 24 nov' })
     await expect(tuesday.getByText('En pausa', { exact: true })).toBeVisible()
-    await expect(tuesday.getByRole('button', { name: /Trote/ })).toHaveCount(0)
+    // Nothing to log on hold: its row only opens to show why it is paused.
+    await expect(tuesday.getByText('Registrar')).toHaveCount(0)
+    await tuesday.getByRole('button', { name: /Trote, en pausa/ }).click()
+    await expect(tuesday.getByText('Hasta que lo diga el fisio')).toBeVisible()
     await dayButton(page, /^Jueves 26 nov/).click()
     await expect(page.getByRole('region', { name: 'Jueves 26 nov' })).toContainText('Descanso')
 
@@ -295,6 +306,208 @@ test.describe('the week', () => {
     )
     await expect(pinned.getByText('Bici sí, carrera no.')).toBeVisible()
     await expect(pinned.getByText('Para Rodilla')).toBeVisible()
+    await pinned.getByRole('button', { name: 'Beber agua' }).click()
+    await expect(pinned.getByText('Para todo el entrenamiento')).toBeVisible()
+  })
+
+  test('keeps routines apart: logging one leaves the other pending', async ({ page }) => {
+    const api = await mockApi(page, { 'GET /api/routines': [gym, knee] })
+    await page.goto('/deporte')
+    const gymCard = page.getByRole('article', { name: 'Fuerza A' })
+    const kneeCard = page.getByRole('article', { name: 'Rodilla' })
+    await gymCard.getByRole('button', { name: 'Registrar' }).click()
+    const form = page.getByRole('dialog', { name: 'Registrar entreno' })
+    const walk = {
+      ...gymToday,
+      id: 11,
+      routine_id: null,
+      title: 'Paseo',
+      minutes: 30,
+      effort: null,
+    }
+    api.answer('GET /api/workouts', [gymToday, walk])
+    await form.getByRole('button', { name: 'Registrar' }).click()
+    await expect(form).toBeHidden()
+
+    // Only the gym session is logged: the knee card is still there to start or log.
+    await expect(gymCard).toHaveCount(0)
+    await expect(kneeCard.getByRole('button', { name: 'Registrar' })).toBeVisible()
+    // Three gym days and seven knee days; the walk only adds its minutes.
+    await expect(page.getByRole('meter', { name: 'Sesiones de la semana' })).toHaveAttribute(
+      'aria-valuetext',
+      '1 de 10 sesiones, 75 min',
+    )
+    const today = page.getByRole('region', { name: 'Hoy' })
+    await expect(today.getByRole('button', { name: /Paseo, hecho/ })).toContainText('30 min')
+
+    await today.getByRole('button', { name: /Fuerza A, hecho/ }).click()
+    const edit = page.getByRole('dialog', { name: 'Editar entreno' })
+    await expect(edit.getByLabel('Esfuerzo')).toHaveValue('7')
+    await edit.getByLabel('Resultado').selectOption('Adaptado')
+    await edit.getByRole('button', { name: 'Guardar' }).click()
+    await expect(edit).toBeHidden()
+    expect(api.sent('PUT /api/workouts/10')).toEqual([
+      {
+        routine_id: gym.id,
+        day: TODAY,
+        title: 'Fuerza A',
+        status: 'adapted',
+        minutes: 45,
+        effort: 7,
+        pain: null,
+        notes: '',
+        sets: [],
+        started_at: null,
+        ended_at: null,
+      },
+    ])
+  })
+
+  test('folds a paused routine to its name and shows why when tapped', async ({ page }) => {
+    const quiet = { ...run, id: 4, name: 'Natación', pause_note: '' }
+    await mockApi(page, {
+      'GET /api/routines': [gym, { ...run, weekdays: [1] }, { ...quiet, weekdays: [1] }],
+    })
+    await page.goto('/deporte')
+    const today = page.getByRole('region', { name: 'Hoy' })
+    // Nothing to log on hold today: only the gym session can be logged.
+    await expect(today.getByRole('button', { name: 'Registrar' })).toHaveCount(1)
+    const paused = today.getByRole('button', { name: /Trote, en pausa/ })
+    await expect(paused).toHaveAttribute('aria-expanded', 'false')
+    await expect(today.getByText('Hasta que lo diga el fisio')).toHaveCount(0)
+    await paused.click()
+    await expect(paused).toHaveAttribute('aria-expanded', 'true')
+    await expect(today.getByText('Hasta que lo diga el fisio')).toBeVisible()
+    // On hold without a reason: nothing to open.
+    await expect(today.getByText('Natación', { exact: true })).toBeVisible()
+    await expect(today.getByRole('button', { name: /Natación/ })).toHaveCount(0)
+  })
+
+  test('draws a session not logged in the colour of the area, unlike one to come', async ({
+    page,
+  }) => {
+    await mockApi(page, { 'GET /api/routines': [knee], 'GET /api/workouts': [] })
+    await page.clock.setFixedTime(new Date('2026-12-02T10:00:00+01:00'))
+    await page.goto('/deporte')
+    const colour = (mark: string) =>
+      days(page)
+        .locator(`[data-mark="${mark}"]`)
+        .first()
+        .evaluate((element) => getComputedStyle(element).color)
+    const accentColour = await days(page)
+      .locator('[data-mark="due"]')
+      .first()
+      .evaluate((element) => getComputedStyle(element).borderTopColor)
+    expect(await colour('missed')).toBe(accentColour)
+    expect(await colour('upcoming')).not.toBe(accentColour)
+  })
+})
+
+test.describe('a busy day', () => {
+  test.use({ viewport: { width: 375, height: 667 } })
+  const daily = (id: number) => ({ ...knee, id, name: `Rutina ${id}`, position: id })
+
+  for (const count of [3, 4]) {
+    test(`keeps the marks of ${count} routines inside their day`, async ({ page }) => {
+      const routines = [1, 2, 3, 4].slice(0, count).map(daily)
+      // On Monday the first ones were done and only the last one was not logged.
+      const logged = routines.slice(0, -1).map((routine, place) => ({
+        ...gymToday,
+        id: 20 + place,
+        routine_id: routine.id,
+        title: routine.name,
+      }))
+      await mockApi(page, { 'GET /api/routines': routines, 'GET /api/workouts': logged })
+      await page.clock.setFixedTime(new Date('2026-12-02T10:00:00+01:00'))
+      await page.goto('/deporte')
+      await expect(dayButton(page, /^Lunes/)).toBeVisible()
+      expect(await days(page).getByRole('button').count()).toBe(7)
+      for (const day of await days(page).getByRole('button').all()) {
+        const cell = await day.boundingBox()
+        for (const mark of await day.locator('[data-mark]').all()) {
+          const box = await mark.boundingBox()
+          expect(box!.x).toBeGreaterThanOrEqual(cell!.x)
+          expect(box!.x + box!.width).toBeLessThanOrEqual(cell!.x + cell!.width)
+        }
+        // The count of the rest too: inside the cell, never over the next day.
+        const row = await day.locator('[data-mark]').first().locator('..').boundingBox()
+        expect(row!.x).toBeGreaterThanOrEqual(cell!.x)
+        expect(row!.x + row!.width).toBeLessThanOrEqual(cell!.x + cell!.width)
+      }
+      // What asks for something is never the one left out: a past day shows "sin registrar".
+      await expect(
+        dayButton(page, /^Lunes/)
+          .locator('[data-mark="missed"]')
+          .first(),
+      ).toBeVisible()
+    })
+  }
+})
+
+test.describe('the pictures of the card', () => {
+  test('shows the neutral icon for a picture that fails and a link the catalog lost', async ({
+    page,
+  }) => {
+    const lost = { ...row, name: 'Ya no está', catalog_id: 'Gone_Exercise' }
+    const squat = { ...row, name: 'Sentadilla', catalog_id: 'Barbell_Squat' }
+    await page.route('**/exercises/Barbell_Squat/**', (route) => route.fulfill({ status: 404 }))
+    await mockApi(page, {
+      'GET /api/routines': [{ ...gym, exercises: [press, squat, lost] }],
+      'GET /api/exercises': catalog,
+    })
+    await page.goto('/deporte')
+    const card = page.getByRole('article', { name: 'Fuerza A' })
+    await expect(card.locator(`img[src^="/exercises/${press.catalog_id}/"]`)).toBeVisible()
+    // The broken picture and the lost link both become the icon, never a broken image or a gap.
+    await expect(card.locator('[data-picture="none"]')).toHaveCount(2)
+    await expect(card.locator('img[src^="/exercises/Barbell_Squat/"]')).toHaveCount(0)
+  })
+})
+
+test.describe('long guideline titles', () => {
+  test.use({ viewport: { width: 375, height: 667 } })
+  const title45 = 'Hombro: sin press por encima de la cabeza ya!'.slice(0, 45)
+  const title80 = `${title45} y sin dominadas hasta la próxima revisión`.slice(0, 80)
+
+  test('reads a title of two lines folded and every title whole when open', async ({ page }) => {
+    await mockApi(page, {
+      'GET /api/routines': [gym],
+      'GET /api/guidelines': [
+        { ...noJumps, title: title45 },
+        { ...water, title: title80 },
+      ],
+    })
+    await page.goto('/deporte')
+    const pinned = page.getByRole('region', { name: 'Indicaciones de la semana' })
+    const whole = (name: string) =>
+      pinned
+        .getByRole('button', { name, exact: true })
+        .locator('[data-title]')
+        .evaluate((element) => element.scrollHeight <= element.clientHeight + 1)
+    expect(await whole(title45)).toBe(true)
+    await pinned.getByRole('button', { name: title80, exact: true }).click()
+    expect(await whole(title80)).toBe(true)
+  })
+
+  test('shows the whole line of the guided workout once it is open', async ({ page }) => {
+    await mockApi(page, {
+      'GET /api/routines': [gym],
+      'GET /api/guidelines': [{ ...noJumps, title: title80, routine_ids: [gym.id] }],
+    })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    const line = screen.getByRole('button', { name: title80 })
+    const text = line.locator('[data-title]')
+    // Folded, one line, so as not to push the screen down.
+    expect(await text.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
+    await line.click()
+    expect(
+      await text.evaluate(
+        (element) =>
+          element.scrollWidth <= element.clientWidth &&
+          element.scrollHeight <= element.clientHeight + 1,
+      ),
+    ).toBe(true)
   })
 })
 
