@@ -69,28 +69,37 @@ export function workoutDuration(workout: Workout): string | null {
 
 export type FactKey = 'duration' | 'time' | 'effort' | 'pain' | 'sets' | 'kilos'
 
-/** One figure of a workout: what it is ("Duración") and its value ("45 min"). */
-export type Fact = { key: FactKey; label: string; value: string }
+/**
+ * One figure of a workout: what it is ("Series"), its value as a figure shows it over that word
+ * ("11"), as a card shows it alone ("11 series") and as it is read out ("11 series").
+ */
+export type Fact = { key: FactKey; label: string; value: string; short: string; spoken: string }
 
 /** The figures a workout has, in the order they are shown; none for what was not noted. */
 export function workoutFacts(workout: Workout, timeZone?: string | null): Fact[] {
   const facts: Fact[] = []
+  const add = (key: FactKey, label: string, value: string, short = value, spoken?: string) =>
+    facts.push({ key, label, value, short, spoken: spoken ?? `${label.toLowerCase()} ${value}` })
   const duration = workoutDuration(workout)
-  if (duration) facts.push({ key: 'duration', label: 'Duración', value: duration })
+  if (duration) add('duration', 'Duración', duration)
   if (workout.started_at && workout.ended_at) {
-    const value = formatSpan(workout.started_at, workout.ended_at, timeZone)
-    facts.push({ key: 'time', label: 'Horario', value })
+    add('time', 'Horario', formatSpan(workout.started_at, workout.ended_at, timeZone))
   }
+  // Their icons say what they are; read out, they say their scale.
   if (workout.effort != null) {
-    facts.push({ key: 'effort', label: 'Esfuerzo', value: String(workout.effort) })
+    add('effort', 'Esfuerzo', String(workout.effort), undefined, `esfuerzo ${workout.effort} de 10`)
   }
-  if (workout.pain != null) facts.push({ key: 'pain', label: 'Dolor', value: String(workout.pain) })
+  if (workout.pain != null) {
+    add('pain', 'Dolor', String(workout.pain), undefined, `dolor ${workout.pain} de 10`)
+  }
   const sets = workout.sets ?? []
   if (sets.length > 0) {
-    const value = sets.length === 1 ? '1 serie' : `${sets.length} series`
-    facts.push({ key: 'sets', label: 'Series', value })
+    const count = sets.length === 1 ? '1 serie' : `${sets.length} series`
+    add('sets', 'Series', String(sets.length), count, count)
     const kilos = movedKg(sets)
-    if (kilos > 0) facts.push({ key: 'kilos', label: 'Kilos movidos', value: formatKg(kilos) })
+    if (kilos > 0) {
+      add('kilos', 'Kilos movidos', formatKg(kilos), undefined, `${formatKg(kilos)} movidos`)
+    }
   }
   return facts
 }

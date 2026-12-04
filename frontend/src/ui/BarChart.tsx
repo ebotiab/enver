@@ -2,6 +2,7 @@
 // so that it reads without touching anything. Each bar is its own small SVG, named for screen
 // readers; a period with nothing keeps its place as a stub on the baseline. No chart library.
 import { cx } from '../lib/cx'
+import { barHeight } from './bars'
 
 export type Bar = {
   key: string
@@ -44,9 +45,7 @@ export function BarChart({ bars, label }: { bars: Bar[]; label: string }) {
                 viewBox="0 0 10 10"
                 preserveAspectRatio="none"
                 className="block w-full max-w-10 md:max-w-16 overflow-hidden rounded-t-md"
-                style={{
-                  height: bar.value ? `calc((100% - 1.5rem) * ${bar.value / max})` : '3px',
-                }}
+                style={{ height: barHeight(bar.value, max) }}
               >
                 <rect
                   width="10"

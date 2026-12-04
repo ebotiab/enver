@@ -43,9 +43,15 @@ describe('the training log', () => {
 
   it('gives the facts of a workout, with effort and pain when they were noted', () => {
     expect(workoutFacts(workout(1, '2026-11-23', { effort: 7, pain: 0 }))).toEqual([
-      { key: 'duration', label: 'Duración', value: '45 min' },
-      { key: 'effort', label: 'Esfuerzo', value: '7' },
-      { key: 'pain', label: 'Dolor', value: '0' },
+      {
+        key: 'duration',
+        label: 'Duración',
+        value: '45 min',
+        short: '45 min',
+        spoken: 'duración 45 min',
+      },
+      { key: 'effort', label: 'Esfuerzo', value: '7', short: '7', spoken: 'esfuerzo 7 de 10' },
+      { key: 'pain', label: 'Dolor', value: '0', short: '0', spoken: 'dolor 0 de 10' },
     ])
     expect(workoutFacts(workout(2, '2026-11-24', { status: 'skipped', minutes: null }))).toEqual([])
   })
@@ -57,8 +63,20 @@ describe('the training log', () => {
       minutes: 46,
     })
     expect(workoutFacts(timed, 'Europe/Madrid')).toEqual([
-      { key: 'duration', label: 'Duración', value: '46 min' },
-      { key: 'time', label: 'Horario', value: '18:05 – 18:51' },
+      {
+        key: 'duration',
+        label: 'Duración',
+        value: '46 min',
+        short: '46 min',
+        spoken: 'duración 46 min',
+      },
+      {
+        key: 'time',
+        label: 'Horario',
+        value: '18:05 – 18:51',
+        short: '18:05 – 18:51',
+        spoken: 'horario 18:05 – 18:51',
+      },
     ])
   })
 
@@ -69,13 +87,26 @@ describe('the training log', () => {
       { exercise: 'Plancha', reps: null, load_kg: null },
     ]
     expect(workoutFacts(workout(1, '2026-11-23', { minutes: 125, sets }))).toEqual([
-      { key: 'duration', label: 'Duración', value: '2 h 5 min' },
-      { key: 'sets', label: 'Series', value: '3 series' },
-      { key: 'kilos', label: 'Kilos movidos', value: '580 kg' },
+      {
+        key: 'duration',
+        label: 'Duración',
+        value: '2 h 5 min',
+        short: '2 h 5 min',
+        spoken: 'duración 2 h 5 min',
+      },
+      // The figure says «3» over «Series»; the card «3 series», and nothing says it twice.
+      { key: 'sets', label: 'Series', value: '3', short: '3 series', spoken: '3 series' },
+      {
+        key: 'kilos',
+        label: 'Kilos movidos',
+        value: '580 kg',
+        short: '580 kg',
+        spoken: '580 kg movidos',
+      },
     ])
     const one = [{ exercise: 'Plancha', reps: null, load_kg: null }]
     expect(workoutFacts(workout(2, '2026-11-23', { minutes: null, sets: one }))).toEqual([
-      { key: 'sets', label: 'Series', value: '1 serie' },
+      { key: 'sets', label: 'Series', value: '1', short: '1 serie', spoken: '1 serie' },
     ])
   })
 

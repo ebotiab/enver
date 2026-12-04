@@ -88,7 +88,7 @@ test.describe('the log', () => {
 
     await page
       .getByRole('button', {
-        name: 'Fuerza A, vie 27 nov: duración 50 min, esfuerzo 7, dolor 1',
+        name: 'Fuerza A, vie 27 nov: duración 50 min, esfuerzo 7 de 10, dolor 1 de 10',
       })
       .click()
     const summary = page.getByRole('dialog', { name: 'Fuerza A' })
@@ -143,7 +143,9 @@ test.describe('the log', () => {
       'GET /api/workouts': [{ ...gymToday, minutes: 125, sets, notes }],
     })
     await page.goto('/deporte?v=registro')
-    const card = page.getByRole('button', { name: /^Fuerza A, lun 30 nov/ })
+    const card = page.getByRole('button', {
+      name: 'Fuerza A, lun 30 nov: duración 2 h 5 min, esfuerzo 7 de 10, 3 series, 740 kg movidos',
+    })
     await expect(card.getByText('2 h 5 min')).toBeVisible()
     await expect(card.getByText('3 series')).toBeVisible()
     await expect(card.getByText('740 kg')).toBeVisible()
@@ -161,6 +163,9 @@ test.describe('the log', () => {
     )
     await expect(summary.getByText('2 h 5 min')).toBeVisible()
     await expect(summary.getByText('740 kg')).toBeVisible()
+    // The figure says the number over its word, not the word twice.
+    await expect(summary.getByRole('definition').filter({ hasText: /^3$/ })).toBeVisible()
+    await expect(summary.getByRole('term').filter({ hasText: 'Series' })).toBeVisible()
     // The note starts folded: «más» shows it whole.
     await summary.getByRole('button', { name: 'más' }).click()
     await expect(summary.getByRole('button', { name: 'menos' })).toBeVisible()
@@ -315,5 +320,94 @@ test.describe('the log', () => {
       await summary.getByRole('button', { name: 'más' }).click()
       await noSideScroll(page)
     }
+  })
+
+  test('keeps the four figures of a strength workout on one line of a short card', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 })
+    const sets = Array.from({ length: 11 }, (_, index) => ({
+      exercise: `Ejercicio ${Math.floor(index / 4) + 1}`,
+      reps: 10,
+      load_kg: index < 7 ? 20 : 30,
+    }))
+    await mockApi(page, {
+      'GET /api/routines': [gym],
+      'GET /api/workouts': [{ ...gymToday, minutes: 42, effort: 7, sets }],
+    })
+    await page.goto('/deporte?v=registro')
+    const card = page.getByRole('button', {
+      name: 'Fuerza A, lun 30 nov: duración 42 min, esfuerzo 7 de 10, 11 series, 2.600 kg movidos',
+    })
+    const tops = await Promise.all(
+      ['42 min', '7', '11 series', '2.600 kg'].map(async (text) => {
+        const box = await card.getByText(text, { exact: true }).boundingBox()
+        return Math.round(box?.y ?? -1)
+      }),
+    )
+    expect(new Set(tops).size).toBe(1)
+    expect((await card.boundingBox())?.height).toBeLessThanOrEqual(84)
+  })
+
+  test('draws a week with one session clearly taller than an empty one', async ({ page }) => {
+    const busy = Array.from({ length: 14 }, (_, index) => workout(200 + index, TODAY))
+    await mockApi(page, {
+      'GET /api/routines': [gym],
+      'GET /api/workouts': [...busy, workout(1, '2026-11-24')],
+    })
+    await page.goto('/deporte?v=registro')
+    const chart = page.getByRole('figure', { name: 'Sesiones por semana' })
+    const one = await chart.getByRole('img', { name: 'Semana del 23 nov: 1 sesión' }).boundingBox()
+    const none = await chart
+      .getByRole('img', { name: 'Semana del 16 nov: 0 sesiones' })
+      .boundingBox()
+    expect(one?.height).toBeGreaterThanOrEqual(8)
+    expect(none?.height).toBeLessThan(one?.height ?? 0)
+  })
+
+  test('shows the first exercise and its sets without scrolling the summary', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 })
+    const sets = [
+      { exercise: 'Press de banca con mancuernas', reps: 10, load_kg: 20 },
+      { exercise: 'Press de banca con mancuernas', reps: 9, load_kg: 20 },
+      { exercise: 'Press de banca con mancuernas', reps: 8, load_kg: 20 },
+      { exercise: 'Remo en polea baja', reps: 10, load_kg: 47.5 },
+    ]
+    await mockApi(page, {
+      'GET /api/routines': [gym],
+      'GET /api/workouts': [
+        {
+          ...gymToday,
+          minutes: 42,
+          pain: 2,
+          sets,
+          started_at: '2026-11-30T17:05:00Z',
+          ended_at: '2026-11-30T17:47:00Z',
+        },
+      ],
+    })
+    await page.goto('/deporte?v=registro')
+    await page.getByRole('button', { name: /^Fuerza A, lun 30 nov/ }).click()
+    const summary = page.getByRole('dialog', { name: 'Fuerza A' })
+    const first = summary
+      .getByRole('list', { name: 'Series por ejercicio' })
+      .getByRole('listitem')
+      .first()
+    // Six figures take at most two short rows, not three rows of big tiles.
+    const figures = await summary.locator('dl').boundingBox()
+    expect(figures?.height).toBeLessThanOrEqual(130)
+    await expect(first).toBeInViewport({ ratio: 1 })
+    await expect(first.getByText('8 × 20 kg')).toBeInViewport({ ratio: 1 })
+  })
+
+  test('keeps the day apart from the result in the form on a small phone', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 })
+    await mockApi(page)
+    await page.goto('/deporte?v=registro')
+    await page.getByRole('button', { name: 'Registrar entreno' }).click()
+    const form = page.getByRole('dialog', { name: 'Registrar entreno' })
+    const day = await form.getByLabel('Día').boundingBox()
+    const result = await form.getByLabel('Resultado').boundingBox()
+    expect((day?.x ?? 0) + (day?.width ?? 0)).toBeLessThanOrEqual((result?.x ?? 0) - 8)
   })
 })
