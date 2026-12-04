@@ -1,13 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="680" height="510" viewBox="0 0 680 510">
   <title>Elevación de talones de pie sin peso</title>
-  <rect width="680" height="510" fill="#F2F1ED"/>
-  <line x1="30" y1="473" x2="650" y2="473" stroke="#C8C4BB" stroke-width="6" stroke-linecap="round"/>
-  <g transform="translate(-26.8 -37.0) scale(1.079)">
-  <polyline points="337.9,138.6 344.6,202.2 355.0,261.5" fill="none" stroke="#A2A8B1" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
-  <polyline points="337.9,253.0 339.4,342.3 341.0,429.6" fill="none" stroke="#A2A8B1" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="328.4,435.5 357.4,459.8" fill="none" stroke="#A2A8B1" stroke-width="20.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <polyline points="337.9,253.0 337.9,138.6" fill="none" stroke="#3A414E" stroke-width="38.8" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="337.9" cy="90.1" r="24.2" fill="#3A414E"/>
-  <polyline points="337.9,253.0 337.9,342.3 337.9,429.6" fill="none" stroke="#F2F1ED" stroke-width="38.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="337.9,253.0 337.9,342.3 337.9,429.6" fill="none" stroke="#3A414E" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="325.3,435.5 354.3,459.8" fill="none" stroke="#F2F1ED" stroke-width="34.4" stroke-linecap="round" stroke-linejoin="round"/><polyline points="325.3,435.5 354.3,459.8" fill="none" stroke="#3A414E" stroke-width="20.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <polyline points="337.9,138.6 349.0,201.6 363.5,260.0" fill="none" stroke="#F2F1ED" stroke-width="38.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="337.9,138.6 349.0,201.6 363.5,260.0" fill="none" stroke="#3A414E" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect width="680" height="510" fill="#2F3542"/>
+  <line x1="20" y1="473.0" x2="660" y2="473.0" stroke="#7C879B" stroke-width="6" stroke-linecap="round"/>
+  <g transform="translate(323.6 -37.6) scale(1.080) scale(1 1)">
+    <rect x="96.7" y="-400" width="400" height="873.0" fill="#505B6F" stroke="#7C879B" stroke-width="4"/>
+    <polyline points="-21.3,247.7 -14.3,336.7 -15.3,424.0" fill="none" stroke="#9EA6B2" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="-29.9,426.7 0.0,459.8" fill="none" stroke="#9EA6B2" stroke-width="20.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="-5.4,134.4 35.9,183.3 84.5,148.0" fill="none" stroke="#9EA6B2" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="-21.3,247.7 -5.4,134.4" fill="none" stroke="#EDEBE6" stroke-width="38.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="1.4" cy="86.3" r="24.2" fill="#EDEBE6"/>
+    <polyline points="-18.5,283.3 -14.3,336.7 -15.3,424.0" fill="none" stroke="#2F3542" stroke-width="38.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="-21.3,247.7 -14.3,336.7 -15.3,424.0" fill="none" stroke="#EDEBE6" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="-29.9,426.7 0.0,459.8" fill="none" stroke="#2F3542" stroke-width="34.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="-29.9,426.7 0.0,459.8" fill="none" stroke="#EDEBE6" stroke-width="20.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="11.1,154.0 35.9,183.3 84.5,148.0" fill="none" stroke="#2F3542" stroke-width="38.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="-5.4,134.4 35.9,183.3 84.5,148.0" fill="none" stroke="#EDEBE6" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
 </svg>

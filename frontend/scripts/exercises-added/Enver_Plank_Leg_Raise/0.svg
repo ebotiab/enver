@@ -1,13 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="680" height="510" viewBox="0 0 680 510">
   <title>Plancha con elevación de pierna</title>
-  <rect width="680" height="510" fill="#F2F1ED"/>
-  <line x1="30" y1="473" x2="650" y2="473" stroke="#C8C4BB" stroke-width="6" stroke-linecap="round"/>
-  <g transform="translate(-102.0 -141.0) scale(1.300)">
-  <polyline points="459.3,377.1 461.6,441.1 521.7,441.1" fill="none" stroke="#A2A8B1" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
-  <polyline points="346.3,395.0 258.4,410.5 172.4,425.7" fill="none" stroke="#A2A8B1" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="158.8,423.1 167.9,459.8" fill="none" stroke="#A2A8B1" stroke-width="20.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <polyline points="346.3,395.0 459.3,377.1" fill="none" stroke="#3A414E" stroke-width="38.8" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="507.8" cy="374.6" r="24.2" fill="#3A414E"/>
-  <polyline points="346.3,395.0 258.2,409.0 171.9,422.7" fill="none" stroke="#F2F1ED" stroke-width="38.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="346.3,395.0 258.2,409.0 171.9,422.7" fill="none" stroke="#3A414E" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="158.3,420.1 167.4,456.8" fill="none" stroke="#F2F1ED" stroke-width="34.4" stroke-linecap="round" stroke-linejoin="round"/><polyline points="158.3,420.1 167.4,456.8" fill="none" stroke="#3A414E" stroke-width="20.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <polyline points="459.3,377.1 459.3,441.2 519.5,441.2" fill="none" stroke="#F2F1ED" stroke-width="38.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="459.3,377.1 459.3,441.2 519.5,441.2" fill="none" stroke="#3A414E" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect width="680" height="510" fill="#2F3542"/>
+  <line x1="20" y1="473.0" x2="660" y2="473.0" stroke="#7C879B" stroke-width="6" stroke-linecap="round"/>
+  <g transform="translate(103.9 -23.5) scale(1.050) scale(-1 1)">
+    <polyline points="-114.0,404.5 -202.8,412.8 -289.7,420.9" fill="none" stroke="#9EA6B2" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="-304.0,416.9 -291.7,459.8" fill="none" stroke="#9EA6B2" stroke-width="20.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="0.0,393.9 0.0,457.9 60.1,457.9" fill="none" stroke="#9EA6B2" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="-114.0,404.5 0.0,393.9" fill="none" stroke="#EDEBE6" stroke-width="38.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="47.9" cy="386.0" r="24.2" fill="#EDEBE6"/>
+    <polyline points="-149.5,407.8 -202.8,412.8 -289.7,420.9" fill="none" stroke="#2F3542" stroke-width="38.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="-114.0,404.5 -202.8,412.8 -289.7,420.9" fill="none" stroke="#EDEBE6" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="-304.0,416.9 -291.7,459.8" fill="none" stroke="#2F3542" stroke-width="34.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="-304.0,416.9 -291.7,459.8" fill="none" stroke="#EDEBE6" stroke-width="20.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="0.0,419.5 0.0,457.9 60.1,457.9" fill="none" stroke="#2F3542" stroke-width="38.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="0.0,393.9 0.0,457.9 60.1,457.9" fill="none" stroke="#EDEBE6" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
 </svg>

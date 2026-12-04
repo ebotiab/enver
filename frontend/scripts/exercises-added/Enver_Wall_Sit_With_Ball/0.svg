@@ -1,14 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="680" height="510" viewBox="0 0 680 510">
   <title>Sentadilla isométrica en pared con fitball</title>
-  <rect width="680" height="510" fill="#F2F1ED"/>
-  <line x1="30" y1="473" x2="650" y2="473" stroke="#C8C4BB" stroke-width="6" stroke-linecap="round"/>
-  <g transform="translate(-69.1 -95.6) scale(1.203)">
-  <rect x="187.2" y="-10.0" width="70.0" height="483.0" rx="6" fill="#DEDAD2" stroke="#B9B4AA" stroke-width="4"/><circle cx="307.7" cy="246.8" r="50.4" fill="#DEDAD2" stroke="#B9B4AA" stroke-width="4"/><path d="M265.2,234.8 Q307.7,262.8 350.1,234.8" fill="none" stroke="#B9B4AA" stroke-width="4" stroke-linecap="round"/>
-  <polyline points="371.5,180.4 382.6,243.5 409.0,297.5" fill="none" stroke="#A2A8B1" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
-  <polyline points="371.5,294.9 416.6,371.9 460.8,447.2" fill="none" stroke="#A2A8B1" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="454.9,459.8 492.8,459.8" fill="none" stroke="#A2A8B1" stroke-width="20.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <polyline points="371.5,294.9 371.5,180.4" fill="none" stroke="#3A414E" stroke-width="38.8" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="371.5" cy="131.9" r="24.2" fill="#3A414E"/>
-  <polyline points="371.5,294.9 416.6,371.9 460.8,447.2" fill="none" stroke="#F2F1ED" stroke-width="38.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="371.5,294.9 416.6,371.9 460.8,447.2" fill="none" stroke="#3A414E" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="454.9,459.8 492.8,459.8" fill="none" stroke="#F2F1ED" stroke-width="34.4" stroke-linecap="round" stroke-linejoin="round"/><polyline points="454.9,459.8 492.8,459.8" fill="none" stroke="#3A414E" stroke-width="20.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <polyline points="371.5,180.4 387.0,242.5 417.1,294.6" fill="none" stroke="#F2F1ED" stroke-width="38.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="371.5,180.4 387.0,242.5 417.1,294.6" fill="none" stroke="#3A414E" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect width="680" height="510" fill="#2F3542"/>
+  <line x1="20" y1="473.0" x2="660" y2="473.0" stroke="#7C879B" stroke-width="6" stroke-linecap="round"/>
+  <g transform="translate(43.6 -103.4) scale(1.220) scale(1 1)">
+    <rect x="-400.0" y="-400" width="400" height="873.0" fill="#505B6F" stroke="#7C879B" stroke-width="4"/>
+    <circle cx="48.5" cy="247.8" r="48.5" fill="#505B6F" stroke="#7C879B" stroke-width="4"/><path d="M8.0,235.8 Q48.5,263.8 89.0,235.8" fill="none" stroke="#7C879B" stroke-width="4" stroke-linecap="round"/>
+    <polyline points="112.4,295.9 165.1,367.9 201.6,447.2" fill="none" stroke="#9EA6B2" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="193.9,459.8 238.5,459.8" fill="none" stroke="#9EA6B2" stroke-width="20.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="112.4,181.4 125.7,244.1 150.2,299.0" fill="none" stroke="#9EA6B2" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="112.4,295.9 112.4,181.4" fill="none" stroke="#EDEBE6" stroke-width="38.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="112.4" cy="132.9" r="24.2" fill="#EDEBE6"/>
+    <polyline points="133.5,324.7 165.1,367.9 201.6,447.2" fill="none" stroke="#2F3542" stroke-width="38.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="112.4,295.9 165.1,367.9 201.6,447.2" fill="none" stroke="#EDEBE6" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="193.9,459.8 238.5,459.8" fill="none" stroke="#2F3542" stroke-width="34.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="193.9,459.8 238.5,459.8" fill="none" stroke="#EDEBE6" stroke-width="20.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="117.7,206.5 125.7,244.1 150.2,299.0" fill="none" stroke="#2F3542" stroke-width="38.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="112.4,181.4 125.7,244.1 150.2,299.0" fill="none" stroke="#EDEBE6" stroke-width="24.2" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
 </svg>
