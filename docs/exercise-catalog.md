@@ -1,6 +1,6 @@
 # The exercise catalog
 
-Enver has a catalog of 873 exercises, each with two pictures (where it starts and where it ends),
+Enver has a catalog of 883 exercises, each with two pictures (where it starts and where it ends),
 the muscles it works, its equipment, its level, its category and how it is done in a few short
 Spanish steps. It is the same for everyone and
 holds nothing of anyone: a routine's exercise can link to one (`catalog_id`), and keeps its own
@@ -17,7 +17,8 @@ name.
 
 Enver keeps the source's ids and English names and adds the Spanish names, the Spanish values
 for muscles, equipment, level and category, and its own Spanish steps. The source has 876 exercises; the three without
-pictures are left out.
+pictures are left out. Ten more, which the source lacks, are Enver's own ("Exercises added to
+the source", below).
 
 ### What is known about the pictures
 
@@ -46,7 +47,8 @@ files under `frontend/public/exercises/` with the same paths.
 | `frontend/scripts/exercises.mjs` | The script (`make exercises`): downloads the source at the commit above and writes the two below. The commit, the size of the pictures and the Spanish tables for muscles, equipment, level and category are at its top. |
 | `frontend/scripts/exercises-es.json` | The Spanish name of each exercise, by id, as a gym in Spain says it. Written by hand. |
 | `frontend/scripts/exercises-steps-es.json` | How each exercise is done, by id: 2 to 4 Spanish steps (below). Written by hand. |
-| `frontend/scripts/exercises-common.json` | The exercises anyone does in a gym, by id, the most common first ("Common exercises", below). Written by hand. These three files are the only inputs that are not the source. |
+| `frontend/scripts/exercises-common.json` | The exercises anyone does in a gym, by id, the most common first ("Common exercises", below). Written by hand. |
+| `frontend/scripts/exercises-added.json` and `frontend/scripts/exercises-added/<id>/` | The exercises the source lacks, in its shape, and their original pictures ("Exercises added to the source", below). Written by hand. These five are the only inputs that are not the source. |
 | `backend/src/enver/exercises.json` | The catalog, generated: one exercise per line. `GET /api/exercises` serves it and the MCP tool `search_exercises` searches it (`src/enver/exercises.py`). |
 | `frontend/public/exercises/<id>/<n>.webp` | The pictures, generated: WebP, at most 680 pixels on their longest side, served by the visor at `/exercises/<id>/<n>.webp`. About 23 MB in all; a test keeps them under 25 MB. |
 
@@ -60,6 +62,64 @@ the first; null for the rest). A search puts them first within the same match of
 shows them, with their pictures, before anything is typed. `backend/tests/exercise_search.json`
 holds what a search must show first, checked by pytest and by Vitest; add a case there when the
 list changes. Change the list, then `make exercises`.
+
+## Exercises added to the source
+
+free-exercise-db is a gym's catalog, with equipment: it lacks very usual exercises done without
+weights, or has them only with a bar or dumbbells. These are written by hand, in the source's own
+shape, in `frontend/scripts/exercises-added.json`, with their original pictures in
+`frontend/scripts/exercises-added/<id>/`:
+
+- `Enver_Wall_Sit`: Sentadilla isométrica en pared.
+- `Enver_Wall_Sit_With_Ball`: Sentadilla isométrica en pared con fitball.
+- `Enver_Half_Squat`: Media sentadilla sin peso.
+- `Enver_Reverse_Lunge`: Zancada atrás sin peso.
+- `Enver_Step_Up`: Subida al escalón sin peso.
+- `Enver_Calf_Raise`: Elevación de talones de pie sin peso.
+- `Enver_Side_Lunge`: Zancada lateral sin peso.
+- `Enver_Plank_Leg_Raise`: Plancha con elevación de pierna.
+- `Enver_Single_Leg_Squat_To_Bench`: Sentadilla a una pierna hasta un banco.
+- `Enver_Walking`: Caminar.
+
+- **Ids.** They start with `Enver_`, which the source never uses: `make exercises` stops if the
+  source ever brings one, so a newer commit can never take an id a routine links to.
+- **Names and steps** are in `exercises-es.json` and `exercises-steps-es.json`, like every other
+  exercise's, under the same rules.
+- **Pictures.** Each is a drawing made for Enver, all in one style: one neutral figure (no face,
+  no clothes, no equipment unless the name says so) in flat strokes, the side nearest to the eye
+  dark (`#3A414E`) and the far side grey (`#A2A8B1`), on a pale paper background (`#F2F1ED`), with
+  the floor and anything the exercise uses (a wall, a step, a bench, a fitball) in light grey.
+  The figure and everything it uses fit whole inside 680×510, the 4:3 of every frame of the
+  visor, and stand at the same place in both pictures, so that nothing jumps when they alternate.
+  The SVG is the original: change it and run `make exercises ARGS=--pictures` (a picture already
+  encoded is otherwise kept). The script reads JPEG and PNG too, for a photograph whose licence
+  allows it; a picture of unclear origin is never added.
+
+Where each added picture comes from, its author and its licence (a test checks that every one has
+its row):
+
+| Picture | Origin | Author | Licence |
+| --- | --- | --- | --- |
+| `Enver_Wall_Sit/0.svg` | [Drawn for Enver](../frontend/scripts/exercises-added/Enver_Wall_Sit/0.svg) | Enver's contributors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Enver_Wall_Sit/1.svg` | [Drawn for Enver](../frontend/scripts/exercises-added/Enver_Wall_Sit/1.svg) | Enver's contributors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Enver_Wall_Sit_With_Ball/0.svg` | [Drawn for Enver](../frontend/scripts/exercises-added/Enver_Wall_Sit_With_Ball/0.svg) | Enver's contributors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Enver_Wall_Sit_With_Ball/1.svg` | [Drawn for Enver](../frontend/scripts/exercises-added/Enver_Wall_Sit_With_Ball/1.svg) | Enver's contributors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Enver_Half_Squat/0.svg` | [Drawn for Enver](../frontend/scripts/exercises-added/Enver_Half_Squat/0.svg) | Enver's contributors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Enver_Half_Squat/1.svg` | [Drawn for Enver](../frontend/scripts/exercises-added/Enver_Half_Squat/1.svg) | Enver's contributors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Enver_Reverse_Lunge/0.svg` | [Drawn for Enver](../frontend/scripts/exercises-added/Enver_Reverse_Lunge/0.svg) | Enver's contributors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Enver_Reverse_Lunge/1.svg` | [Drawn for Enver](../frontend/scripts/exercises-added/Enver_Reverse_Lunge/1.svg) | Enver's contributors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Enver_Step_Up/0.svg` | [Drawn for Enver](../frontend/scripts/exercises-added/Enver_Step_Up/0.svg) | Enver's contributors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Enver_Step_Up/1.svg` | [Drawn for Enver](../frontend/scripts/exercises-added/Enver_Step_Up/1.svg) | Enver's contributors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Enver_Calf_Raise/0.svg` | [Drawn for Enver](../frontend/scripts/exercises-added/Enver_Calf_Raise/0.svg) | Enver's contributors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Enver_Calf_Raise/1.svg` | [Drawn for Enver](../frontend/scripts/exercises-added/Enver_Calf_Raise/1.svg) | Enver's contributors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Enver_Side_Lunge/0.svg` | [Drawn for Enver](../frontend/scripts/exercises-added/Enver_Side_Lunge/0.svg) | Enver's contributors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Enver_Side_Lunge/1.svg` | [Drawn for Enver](../frontend/scripts/exercises-added/Enver_Side_Lunge/1.svg) | Enver's contributors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Enver_Plank_Leg_Raise/0.svg` | [Drawn for Enver](../frontend/scripts/exercises-added/Enver_Plank_Leg_Raise/0.svg) | Enver's contributors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Enver_Plank_Leg_Raise/1.svg` | [Drawn for Enver](../frontend/scripts/exercises-added/Enver_Plank_Leg_Raise/1.svg) | Enver's contributors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Enver_Single_Leg_Squat_To_Bench/0.svg` | [Drawn for Enver](../frontend/scripts/exercises-added/Enver_Single_Leg_Squat_To_Bench/0.svg) | Enver's contributors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Enver_Single_Leg_Squat_To_Bench/1.svg` | [Drawn for Enver](../frontend/scripts/exercises-added/Enver_Single_Leg_Squat_To_Bench/1.svg) | Enver's contributors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Enver_Walking/0.svg` | [Drawn for Enver](../frontend/scripts/exercises-added/Enver_Walking/0.svg) | Enver's contributors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `Enver_Walking/1.svg` | [Drawn for Enver](../frontend/scripts/exercises-added/Enver_Walking/1.svg) | Enver's contributors | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
 ## How it is done
 

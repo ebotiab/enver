@@ -1,0 +1,105 @@
+{
+  "about": "Exercises the source (free-exercise-db) does not have, written by hand in its own shape, with their pictures in scripts/exercises-added/<id>/. Their ids start with Enver_, which the source never uses. Their Spanish names and steps are in exercises-es.json and exercises-steps-es.json like every other exercise's, and where each picture comes from, its author and its licence are in docs/exercise-catalog.md.",
+  "exercises": [
+    {
+      "id": "Enver_Wall_Sit",
+      "name": "Wall Sit",
+      "primaryMuscles": ["quadriceps"],
+      "secondaryMuscles": ["glutes"],
+      "equipment": "body only",
+      "level": "beginner",
+      "category": "strength",
+      "images": ["Enver_Wall_Sit/0.svg", "Enver_Wall_Sit/1.svg"]
+    },
+    {
+      "id": "Enver_Wall_Sit_With_Ball",
+      "name": "Wall Sit with Exercise Ball",
+      "primaryMuscles": ["quadriceps"],
+      "secondaryMuscles": ["glutes"],
+      "equipment": "exercise ball",
+      "level": "beginner",
+      "category": "strength",
+      "images": ["Enver_Wall_Sit_With_Ball/0.svg", "Enver_Wall_Sit_With_Ball/1.svg"]
+    },
+    {
+      "id": "Enver_Half_Squat",
+      "name": "Bodyweight Half Squat",
+      "primaryMuscles": ["quadriceps"],
+      "secondaryMuscles": ["glutes", "hamstrings"],
+      "equipment": "body only",
+      "level": "beginner",
+      "category": "strength",
+      "images": ["Enver_Half_Squat/0.svg", "Enver_Half_Squat/1.svg"]
+    },
+    {
+      "id": "Enver_Reverse_Lunge",
+      "name": "Bodyweight Reverse Lunge",
+      "primaryMuscles": ["quadriceps"],
+      "secondaryMuscles": ["glutes", "hamstrings"],
+      "equipment": "body only",
+      "level": "beginner",
+      "category": "strength",
+      "images": ["Enver_Reverse_Lunge/0.svg", "Enver_Reverse_Lunge/1.svg"]
+    },
+    {
+      "id": "Enver_Step_Up",
+      "name": "Bodyweight Step-Up",
+      "primaryMuscles": ["quadriceps"],
+      "secondaryMuscles": ["glutes", "hamstrings"],
+      "equipment": "body only",
+      "level": "beginner",
+      "category": "strength",
+      "images": ["Enver_Step_Up/0.svg", "Enver_Step_Up/1.svg"]
+    },
+    {
+      "id": "Enver_Calf_Raise",
+      "name": "Bodyweight Standing Calf Raise",
+      "primaryMuscles": ["calves"],
+      "secondaryMuscles": [],
+      "equipment": "body only",
+      "level": "beginner",
+      "category": "strength",
+      "images": ["Enver_Calf_Raise/0.svg", "Enver_Calf_Raise/1.svg"]
+    },
+    {
+      "id": "Enver_Side_Lunge",
+      "name": "Bodyweight Side Lunge",
+      "primaryMuscles": ["quadriceps"],
+      "secondaryMuscles": ["adductors", "glutes"],
+      "equipment": "body only",
+      "level": "beginner",
+      "category": "strength",
+      "images": ["Enver_Side_Lunge/0.svg", "Enver_Side_Lunge/1.svg"]
+    },
+    {
+      "id": "Enver_Plank_Leg_Raise",
+      "name": "Plank with Leg Raise",
+      "primaryMuscles": ["abdominals"],
+      "secondaryMuscles": ["glutes", "lower back"],
+      "equipment": "body only",
+      "level": "intermediate",
+      "category": "strength",
+      "images": ["Enver_Plank_Leg_Raise/0.svg", "Enver_Plank_Leg_Raise/1.svg"]
+    },
+    {
+      "id": "Enver_Single_Leg_Squat_To_Bench",
+      "name": "Single-Leg Squat to Bench",
+      "primaryMuscles": ["quadriceps"],
+      "secondaryMuscles": ["glutes", "hamstrings"],
+      "equipment": "body only",
+      "level": "intermediate",
+      "category": "strength",
+      "images": ["Enver_Single_Leg_Squat_To_Bench/0.svg", "Enver_Single_Leg_Squat_To_Bench/1.svg"]
+    },
+    {
+      "id": "Enver_Walking",
+      "name": "Walking",
+      "primaryMuscles": ["quadriceps"],
+      "secondaryMuscles": ["calves", "glutes", "hamstrings"],
+      "equipment": "body only",
+      "level": "beginner",
+      "category": "cardio",
+      "images": ["Enver_Walking/0.svg", "Enver_Walking/1.svg"]
+    }
+  ]
+}

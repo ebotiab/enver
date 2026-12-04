@@ -1,6 +1,7 @@
 """The exercise catalog and the routines' exercises linked to it (issue 93, part 1)."""
 
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -13,8 +14,13 @@ from enver.db.pool import connect
 
 from .conftest import Api, use_tool
 
-PUBLIC = Path(__file__).resolve().parents[2] / "frontend" / "public"
+ROOT = Path(__file__).resolve().parents[2]
+PUBLIC = ROOT / "frontend" / "public"
 MAX_PICTURE_BYTES = 25_000_000
+#: The exercises the source lacks, written by hand with their original pictures (issue 131).
+ADDED = json.loads((ROOT / "frontend" / "scripts" / "exercises-added.json").read_text())
+ADDED_PICTURES = ROOT / "frontend" / "scripts" / "exercises-added"
+CATALOG_DOC = ROOT / "docs" / "exercise-catalog.md"
 
 BENCH = "Barbell_Bench_Press_-_Medium_Grip"
 SQUAT = "Barbell_Squat"
@@ -25,7 +31,8 @@ SQUAT = "Barbell_Squat"
 
 def test_every_exercise_has_a_spanish_name_and_its_pictures() -> None:
     catalog = exercises.catalog()
-    assert len(catalog) == 873
+    # 873 from free-exercise-db and 10 added by hand (issue 131).
+    assert len(catalog) == 883
     for exercise in catalog:
         assert exercise.name.strip(), exercise.id
         assert exercise.name_en.strip(), exercise.id
@@ -49,6 +56,49 @@ def test_the_pictures_are_only_the_catalogs_and_weigh_at_most_25_mb() -> None:
     assert files == {image for e in exercises.catalog() for image in e.images}
     total = sum((PUBLIC / f.lstrip("/")).stat().st_size for f in files)
     assert total <= MAX_PICTURE_BYTES
+
+
+def test_the_added_exercises_are_in_the_catalog_with_their_pictures() -> None:
+    by_id = {e.id: e for e in exercises.catalog()}
+    added = ADDED["exercises"]
+    assert len(added) == 10
+    for entry in added:
+        exercise = by_id[entry["id"]]
+        assert exercise.name_en == entry["name"]
+        assert exercise.images == [
+            f"/exercises/{exercise.id}/{n}.webp" for n in range(len(entry["images"]))
+        ]
+        for image, original in zip(exercise.images, entry["images"], strict=True):
+            assert (PUBLIC / image.lstrip("/")).is_file(), image
+            assert (ADDED_PICTURES / original).is_file(), original
+
+
+def test_the_added_ids_can_never_be_the_sources() -> None:
+    added = {e["id"] for e in ADDED["exercises"]}
+    for exercise in exercises.catalog():
+        assert exercise.id.startswith("Enver_") == (exercise.id in added), exercise.id
+
+
+def credits() -> dict[str, list[str]]:
+    """The rows of the added pictures' table in the docs, by the picture they are about."""
+    rows: dict[str, list[str]] = {}
+    for line in CATALOG_DOC.read_text().splitlines():
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if line.startswith("| `Enver_") and len(cells) == 4:
+            rows[cells[0].strip("`")] = cells[1:]
+    return rows
+
+
+def test_every_added_picture_says_where_it_comes_from_its_author_and_licence() -> None:
+    rows = credits()
+    pictures = [path for e in ADDED["exercises"] for path in e["images"]]
+    assert sorted(rows) == sorted(pictures)
+    for picture in pictures:
+        origin, author, licence = rows[picture]
+        # The origin links to the page of the picture itself (a drawing's is its original here).
+        assert re.search(r"\]\((https://|\.\./)[^)\s]+\)", origin), picture
+        assert author, picture
+        assert licence, picture
 
 
 def test_the_search_ignores_case_and_accents_in_both_languages() -> None:

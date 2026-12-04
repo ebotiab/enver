@@ -25,6 +25,15 @@
     { "text": "aductores", "first": ["Thigh_Adductor"] },
     { "text": "", "muscle": "pecho", "first": ["Barbell_Bench_Press_-_Medium_Grip", "Dumbbell_Bench_Press"] },
     { "text": "", "equipment": "mancuernas", "first": ["Dumbbell_Bench_Press", "Incline_Dumbbell_Press"] },
-    { "text": "press", "muscle": "hombros", "first": ["Standing_Military_Press"] }
+    { "text": "press", "muscle": "hombros", "first": ["Standing_Military_Press"] },
+    { "text": "pared", "first": ["Enver_Wall_Sit", "Enver_Wall_Sit_With_Ball"] },
+    { "text": "media sentadilla", "first": ["Enver_Half_Squat"] },
+    { "text": "zancada atrás", "first": ["Enver_Reverse_Lunge"] },
+    { "text": "escalón", "first": ["Enver_Step_Up"] },
+    { "text": "talones", "first": ["Single_Leg_Butt_Kick", "Enver_Calf_Raise"] },
+    { "text": "zancada lateral", "first": ["Enver_Side_Lunge"] },
+    { "text": "plancha pierna", "first": ["Enver_Plank_Leg_Raise"] },
+    { "text": "una pierna banco", "first": ["Enver_Single_Leg_Squat_To_Bench"] },
+    { "text": "caminar", "first": ["Enver_Walking"] }
   ]
 }

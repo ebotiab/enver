@@ -19,6 +19,13 @@
 // What it downloads is data, never code: two JSON files' worth of text and JPEG pictures, which
 // Chrome decodes. Set FREE_EXERCISE_DB to a checkout of the source at the pinned commit to read
 // it from disk instead of the network.
+//
+// The source lacks some very usual exercises (bodyweight ones above all). Those are written by
+// hand in scripts/exercises-added.json, in the source's own shape, with their original pictures
+// in scripts/exercises-added/<id>/ (SVG drawn for Enver, or a photograph whose licence allows
+// it), so that regenerating never depends on another site. Their ids start with ADDED_PREFIX,
+// which the source never uses, so that a newer source can never take one. Where each of their
+// pictures comes from, its author and its licence are in docs/exercise-catalog.md.
 import { access, link, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
@@ -29,6 +36,11 @@ const RAW = `https://raw.githubusercontent.com/yuhonas/free-exercise-db/${COMMIT
 const LOCAL = process.env.FREE_EXERCISE_DB
 
 const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url))
+const ADDED_PICTURES = fileURLToPath(new URL('./exercises-added/', import.meta.url))
+const ADDED_PREFIX = 'Enver_'
+const ADDED = JSON.parse(
+  await readFile(new URL('./exercises-added.json', import.meta.url), 'utf8'),
+).exercises
 const CATALOG = fileURLToPath(new URL('../../backend/src/enver/exercises.json', import.meta.url))
 const NAMES = JSON.parse(await readFile(new URL('./exercises-es.json', import.meta.url), 'utf8'))
 // How each exercise is done, written by hand in Spanish from the source's English steps and its
@@ -137,6 +149,12 @@ async function source(path) {
   }
 }
 
+const present = (path) =>
+  access(path).then(
+    () => true,
+    () => false,
+  )
+
 /** A download started ahead of its turn: its failure waits until it is awaited. */
 function ahead(path) {
   const download = source(path)
@@ -145,8 +163,23 @@ function ahead(path) {
 }
 
 const exercises = JSON.parse((await source('dist/exercises.json')).toString('utf8'))
-// Three exercises have no pictures: the catalog is of exercises that can be seen.
-const shown = exercises.filter((e) => e.images.length > 0).sort((a, b) => (a.id < b.id ? -1 : 1))
+const taken = exercises.filter((e) => e.id.startsWith(ADDED_PREFIX)).map((e) => e.id)
+if (taken.length) throw new Error(`The source uses ids of the added exercises: ${taken.join(', ')}`)
+for (const e of ADDED) {
+  if (!e.id.startsWith(ADDED_PREFIX))
+    throw new Error(`${e.id}: an added id starts with ${ADDED_PREFIX}`)
+  if (e.images.length === 0) throw new Error(`${e.id}: an added exercise without pictures`)
+  for (const path of e.images)
+    if (!path.startsWith(`${e.id}/`) || !(await present(`${ADDED_PICTURES}${path}`)))
+      throw new Error(`${e.id}: no picture at scripts/exercises-added/${path}`)
+}
+if (new Set(ADDED.map((e) => e.id)).size !== ADDED.length)
+  throw new Error('exercises-added.json repeats an id')
+// Three exercises of the source have no pictures: the catalog is of exercises that can be seen.
+const shown = [
+  ...exercises.filter((e) => e.images.length > 0),
+  ...ADDED.map((e) => ({ ...e, added: true })),
+].sort((a, b) => (a.id < b.id ? -1 : 1))
 
 const catalog = shown.map((e) => {
   if (!/^[A-Za-z0-9_-]+$/.test(e.id)) throw new Error(`An id this cannot name a file by: ${e.id}`)
@@ -192,15 +225,20 @@ const REENCODE = process.argv.includes('--pictures')
 const FINAL = `${PUBLIC}exercises`
 const NEXT = `${PUBLIC}.exercises-next`
 const OLD = `${PUBLIC}.exercises-old`
-const present = (path) =>
-  access(path).then(
-    () => true,
-    () => false,
-  )
 
 await rm(NEXT, { recursive: true, force: true })
+// Where each picture's original is: the source's on the network (or FREE_EXERCISE_DB), an added
+// exercise's in this repository.
+const TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', svg: 'image/svg+xml' }
 const pictures = shown.flatMap((e) =>
-  e.images.map((path, n) => ({ id: e.id, path: `exercises/${path}`, file: `${e.id}/${n}.webp` })),
+  e.images.map((path, n) => {
+    const type = TYPES[path.split('.').pop().toLowerCase()]
+    if (!type) throw new Error(`${e.id}: a picture this cannot read: ${path}`)
+    const original = e.added
+      ? () => readFile(`${ADDED_PICTURES}${path}`)
+      : () => ahead(`exercises/${path}`)
+    return { id: e.id, original, type, file: `${e.id}/${n}.webp` }
+  }),
 )
 const missing = []
 for (const picture of pictures) {
@@ -216,12 +254,12 @@ if (missing.length) {
   )
   try {
     const page = await browser.newPage()
-    /** A JPEG of the source as WebP, inside BOX, never enlarged. */
-    const encode = (jpeg) =>
+    /** An original (a JPEG of the source, an added SVG) as WebP, inside BOX, never enlarged. */
+    const encode = (original, type) =>
       page.evaluate(
-        async ({ data, box, quality }) => {
+        async ({ data, type, box, quality }) => {
           const picture = new Image()
-          picture.src = `data:image/jpeg;base64,${data}`
+          picture.src = `data:${type};base64,${data}`
           await picture.decode()
           const scale = Math.min(1, box / picture.naturalWidth, box / picture.naturalHeight)
           const canvas = document.createElement('canvas')
@@ -234,16 +272,16 @@ if (missing.length) {
           if (!url.startsWith('data:image/webp')) throw new Error('This browser cannot write WebP.')
           return url.slice(url.indexOf(',') + 1)
         },
-        { data: jpeg.toString('base64'), box: BOX, quality: QUALITY },
+        { data: original.toString('base64'), type, box: BOX, quality: QUALITY },
       )
 
     // A few downloads at a time; the encoding happens one by one in the page.
-    const downloads = missing.map((item, i) => ({ ...item, jpeg: i < 8 ? ahead(item.path) : null }))
+    const downloads = missing.map((item, i) => ({ ...item, data: i < 8 ? item.original() : null }))
     for (const [i, item] of downloads.entries()) {
       const next = downloads[i + 8]
-      if (next) next.jpeg = ahead(next.path)
-      const webp = Buffer.from(await encode(await item.jpeg), 'base64')
-      item.jpeg = null
+      if (next) next.data = next.original()
+      const webp = Buffer.from(await encode(await item.data, item.type), 'base64')
+      item.data = null
       await writeFile(`${NEXT}/${item.file}`, webp)
       if ((i + 1) % 200 === 0) console.log(`${i + 1} of ${missing.length} pictures`)
     }

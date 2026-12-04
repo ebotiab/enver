@@ -89,6 +89,7 @@ describe('searching the exercise catalog', () => {
     expect(names(search(catalog, 'plancha'))).toEqual([
       'Plancha',
       'Plancha lateral',
+      'Plancha con elevación de pierna',
       'Flexión con plancha lateral',
       'Elevación de cadera en plancha (butt-ups)',
     ])
@@ -189,6 +190,8 @@ describe('an exercise of the catalog like one written by hand', () => {
     expect(nearest(catalog, 'Goblet squat')?.id).toBe('Goblet_Squat')
     expect(nearest(catalog, 'Elevacion lateral con mancuernas')?.id).toBe('Side_Lateral_Raise')
     expect(nearest(catalog, 'Sentadila goblet')?.id).toBe('Goblet_Squat')
+    // An exercise added to the source (issue 131).
+    expect(nearest(catalog, 'Caminar')?.id).toBe('Enver_Walking')
   })
 
   it('never takes one word for another of the catalog', () => {
@@ -206,7 +209,8 @@ describe('an exercise of the catalog like one written by hand', () => {
     expect(nearest(catalog, 'Press militar')).toBeNull()
     expect(nearest(catalog, 'Sentadilla')).toBeNull()
     expect(nearest(catalog, 'Isométrico en pared')).toBeNull()
-    expect(nearest(catalog, 'Caminar')).toBeNull()
+    // "Correr o caminar por montaña" shares one word only.
+    expect(nearest(catalog, 'Correr')).toBeNull()
     expect(nearest(catalog, '')).toBeNull()
     expect(nearest(catalog, 'de')).toBeNull()
   })
