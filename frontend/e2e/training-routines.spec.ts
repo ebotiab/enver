@@ -183,11 +183,10 @@ test.describe('the routines as cards', () => {
     await sheet.getByRole('button', { name: 'Cerrar' }).click()
     await expect(sheet).toBeHidden()
 
-    await second.getByRole('button').click()
-    const plain = page.getByRole('dialog', { name: 'Remo' })
-    await expect(plain).toBeVisible()
-    await expect(plain).not.toContainText('Última vez')
-    await expect(plain.getByRole('img')).toHaveCount(0)
+    // Remo has nothing more to show (no catalog, no note, no history): not a button, no arrow.
+    await expect(second.getByRole('button')).toHaveCount(0)
+    await expect(second.locator('svg.lucide-chevron-right')).toHaveCount(0)
+    await expect(second.getByRole('img')).toHaveCount(0)
   })
 
   test('shows an icon when a picture fails or its exercise left the catalog', async ({ page }) => {
@@ -208,6 +207,49 @@ test.describe('the routines as cards', () => {
     await expect(items.locator('img')).toHaveCount(0)
   })
 
+  test('opens the card of an exercise only when it has something to show', async ({ page }) => {
+    const plank = { ...row, name: 'Plancha', reps: '30 s', notes: 'Sin hundir la cadera' }
+    const curl = { ...row, name: 'Curl', catalog_id: bench }
+    const squat = { ...row, name: 'Sentadilla' }
+    await mockApi(page, {
+      'GET /api/routines': [{ ...gym, exercises: [plank, curl, squat, row] }],
+      'GET /api/exercises': catalog,
+      'GET /api/routines/1/progress': [
+        { exercise: 'Plancha', last: null, history: [] },
+        { exercise: 'Curl', last: null, history: [] },
+        {
+          exercise: 'Sentadilla',
+          last: { day: '2026-11-27', sets: [{ reps: 12, load_kg: null }] },
+          history: [],
+        },
+        { exercise: 'Remo', last: null, history: [] },
+      ],
+    })
+    await page.goto('/deporte?v=rutinas')
+    await page.getByText('Fuerza A', { exact: true }).click()
+    const items = page.getByRole('list', { name: 'Ejercicios de Fuerza A' }).getByRole('listitem')
+    // A note, the catalog or a last session: each one is worth opening.
+    for (const [place, name] of [
+      [0, 'Plancha'],
+      [1, 'Curl'],
+      [2, 'Sentadilla'],
+    ] as const) {
+      const item = items.nth(place)
+      await expect(item.locator('svg.lucide-chevron-right')).toHaveCount(1)
+      await item.getByRole('button').click()
+      const sheet = page.getByRole('dialog', { name })
+      await expect(sheet).toBeVisible()
+      await sheet.getByRole('button', { name: 'Cerrar' }).click()
+      await expect(sheet).toBeHidden()
+    }
+    await expect(page.getByRole('dialog', { name: 'Plancha' })).toBeHidden()
+    // Nothing behind it: a plain row, with its numbers still there.
+    const plain = items.nth(3)
+    await expect(plain.getByRole('button')).toHaveCount(0)
+    await expect(plain.locator('svg.lucide-chevron-right')).toHaveCount(0)
+    await expect(plain).toContainText('Series: 3 × 12')
+  })
+
   test('cuts long notes to two lines with «más», and leaves short ones whole', async ({ page }) => {
     const long = `${'Calentar bien los hombros antes de empezar con las series. '.repeat(5)}Fin.`
     await mockApi(page, {
@@ -224,6 +266,14 @@ test.describe('the routines as cards', () => {
       await card.getByText(name, { exact: true }).click()
       const note = card.getByText(long)
       const cut = (await note.boundingBox())?.height ?? 0
+      // Cut, it is exactly two lines.
+      const line = await note.evaluate((element) =>
+        parseFloat(getComputedStyle(element).lineHeight),
+      )
+      expect(Math.abs(cut - 2 * line)).toBeLessThanOrEqual(2)
+      const more = await card.getByRole('button', { name: 'más' }).boundingBox()
+      expect(more?.width).toBeGreaterThanOrEqual(40)
+      expect(more?.height).toBeGreaterThanOrEqual(40)
       await card.getByRole('button', { name: 'más' }).click()
       await expect(card.getByRole('button', { name: 'menos' })).toHaveAttribute(
         'aria-expanded',
@@ -298,6 +348,52 @@ test.describe('the routines on a phone and on a wide screen', () => {
     }
   })
 
+  test('keeps a row of an opened routine short, its numbers on one line', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 })
+    const fly = { ...press, name: 'Aperturas', load: '18 kg' }
+    await mockApi(page, {
+      'GET /api/routines': [{ ...gym, exercises: [fly, { ...fly, name: 'Cruce' }] }],
+      'GET /api/exercises': catalog,
+      'GET /api/routines/1/progress': [progress[0], { exercise: 'Cruce', last: null, history: [] }],
+    })
+    await page.goto('/deporte?v=rutinas')
+    await page.getByText('Fuerza A', { exact: true }).click()
+    const items = page.getByRole('list', { name: 'Ejercicios de Fuerza A' }).getByRole('listitem')
+    for (const item of [items.first(), items.last()]) {
+      const tops = await Promise.all(
+        ['4 × 8-10', '18 kg', '90 s'].map(
+          async (text) => (await item.getByText(text, { exact: true }).boundingBox())?.y ?? -1,
+        ),
+      )
+      expect(new Set(tops.map(Math.round)).size, 'figures on one line').toBe(1)
+    }
+    // Without a last session, one line of numbers; with one, it may take a second line.
+    expect((await items.last().boundingBox())?.height ?? 0).toBeLessThanOrEqual(76)
+    expect((await items.first().boundingBox())?.height ?? 0).toBeLessThanOrEqual(96)
+  })
+
+  test('gives a long name the whole width, with «En pausa» among the chips', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 })
+    const name = 'Fuerza de tren superior con trabajo de equilibrio'
+    await mockApi(page, {
+      'GET /api/routines': [{ ...run, name, exercises: [press] }],
+      'GET /api/exercises': catalog,
+    })
+    await page.goto('/deporte?v=rutinas')
+    const card = page.getByRole('article', { name })
+    const title = await card.getByText(name, { exact: true }).boundingBox()
+    const paused = await card.getByText('En pausa', { exact: true }).boundingBox()
+    const days = await card.getByText('L', { exact: true }).boundingBox()
+    // Below the name, on the line of the chips; the name in at most two lines.
+    expect(paused?.y ?? 0).toBeGreaterThanOrEqual((title?.y ?? 0) + (title?.height ?? 0))
+    expect(
+      Math.abs(
+        (paused?.y ?? 0) + (paused?.height ?? 0) / 2 - ((days?.y ?? 0) + (days?.height ?? 0) / 2),
+      ),
+    ).toBeLessThanOrEqual(4)
+    expect(title?.height ?? 0).toBeLessThanOrEqual(60)
+  })
+
   test('puts the cards in two columns on a wide screen', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     await mockApi(page, { 'GET /api/routines': [gym, run] })
@@ -306,6 +402,13 @@ test.describe('the routines on a phone and on a wide screen', () => {
     const right = await page.getByRole('article', { name: 'Trote' }).boundingBox()
     expect(right?.y).toBe(left?.y)
     expect(right?.x ?? 0).toBeGreaterThan((left?.x ?? 0) + (left?.width ?? 0))
+    // A routine with nothing linked keeps its name where the others have it.
+    const names = await Promise.all(
+      ['Fuerza A', 'Trote'].map(
+        async (name) => (await page.getByText(name, { exact: true }).boundingBox())?.x ?? 0,
+      ),
+    )
+    expect(names[1] - (right?.x ?? 0)).toBeCloseTo(names[0] - (left?.x ?? 0), 0)
   })
 
   for (const width of [375, 1280]) {
