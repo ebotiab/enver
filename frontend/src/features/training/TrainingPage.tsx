@@ -31,7 +31,7 @@ export function TrainingPage() {
     <>
       <PageHeader title="Deporte" />
       <Tabs label="Vistas de deporte" value={view} onChange={setView} options={VIEW_OPTIONS} />
-      <div className="pt-4">
+      <div className="pt-2">
         {view === 'semana' && <WeekView onPlan={() => setView('rutinas')} onStart={guide} />}
         {view === 'registro' && <LogView />}
         {view === 'rutinas' && <RoutinesView onStart={guide} />}

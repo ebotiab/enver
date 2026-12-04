@@ -141,18 +141,6 @@ export function dayName(day: DayPlan, today: string): string {
 }
 
 /**
- * Why there is nothing to start today: everything done, only routines on hold, or a day of rest.
- * Null when something is still due.
- */
-export function todayRest(day: DayPlan): 'done' | 'paused' | 'rest' | null {
-  if (day.planned.some((entry) => entry.state === 'due')) return null
-  const entries = dayEntries(day)
-  if (entries.some((entry) => entry.mark === 'done' || entry.mark === 'skipped')) return 'done'
-  if (entries.some((entry) => entry.mark === 'paused')) return 'paused'
-  return 'rest'
-}
-
-/**
  * The pictures a routine's card shows: all of them up to `max`, or one less and a count of the
  * rest, so that a long routine never asks for a dozen pictures at once.
  */

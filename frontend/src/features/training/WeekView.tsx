@@ -91,7 +91,7 @@ export function WeekView({ onPlan, onStart }: Props) {
       days.find((day) => day.day === date) ??
       (days[0] as DayPlan)
     body = (
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-x-8">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-2 lg:gap-y-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-x-8">
         <div className="grid content-start gap-3 lg:col-start-1 lg:row-start-1">
           <Progress days={days} />
           <WeekStrip days={days} date={date} selected={selected.day} onSelect={setPicked} />
