@@ -247,7 +247,10 @@ test.describe('the iPhone timer', () => {
         'shortcuts://run-shortcut?name=Mi%20descanso&input=text&text=90',
       ])
 
-      // Turned off, nothing more.
+      // Turned off, nothing more. Left with «Salir» first: a page opened in a running rest
+      // goes back to the workout (#128).
+      await screen.getByRole('button', { name: 'Salir' }).click()
+      await expect(screen).toBeHidden()
       await page.goto('/ajustes')
       await page.getByLabel('Usar el temporizador del iPhone').uncheck()
       await page.goto('/deporte?entreno=1')
