@@ -2402,6 +2402,54 @@ test.describe('the guided workout with everyday data', () => {
     })
   })
 
+  for (const [width, height] of [
+    [375, 667],
+    [375, 553],
+    [390, 800],
+    [1280, 800],
+  ]) {
+    for (const [what, exercise] of [
+      ['a short name with a note', linkedPress],
+      [
+        'a name of two lines without a note',
+        { ...linkedPress, name: 'Remo con cuerda en polea para deltoides posterior', notes: '' },
+      ],
+    ] as const) {
+      test(`keeps the card button off the picture at ${width}x${height}, with ${what}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height })
+        await mockApi(page, {
+          'GET /api/routines': [{ ...gym, exercises: [exercise] }],
+          'GET /api/exercises': catalog,
+        })
+        await page.goto('/deporte?entreno=1')
+        const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+        const picture = screen.locator('span.opacity-100 > img.object-contain')
+        await expect
+          .poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth))
+          .toBeGreaterThan(0)
+        const button = screen.getByRole('button', { name: /Cómo se hace/ })
+        const frame = await picture.locator('xpath=../..').boundingBox()
+        const box = await button.boundingBox()
+        expect(frame && box).toBeTruthy()
+        if (!frame || !box) return
+        expect(box.width).toBeGreaterThanOrEqual(40)
+        expect(box.height).toBeGreaterThanOrEqual(40)
+        const across =
+          Math.max(
+            0,
+            Math.min(frame.x + frame.width, box.x + box.width) - Math.max(frame.x, box.x),
+          ) *
+          Math.max(
+            0,
+            Math.min(frame.y + frame.height, box.y + box.height) - Math.max(frame.y, box.y),
+          )
+        expect(across).toBeLessThan(0.02 * frame.width * frame.height)
+      })
+    }
+  }
+
   test('keeps the card button off the icon of an exercise without a picture', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 })
     await mockApi(page, { 'GET /api/routines': [{ ...gym, exercises: [press] }] })
