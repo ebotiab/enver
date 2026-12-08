@@ -1,7 +1,8 @@
 // After a tick in the guided workout, the next set in view above the bar at the bottom, which grows
 // with the rest: with five sets or more it would otherwise be hidden behind it. The bar's height is
 // read when scrolling, never taken from an earlier measure, and a change of its height a moment
-// after a tick (the rest appearing or ending) brings the set into view again.
+// after a tick (the rest appearing or ending), or after the screen opens on an exercise half done,
+// brings the set into view again.
 import { useEffect, useEffectEvent, useRef, type RefObject } from 'react'
 
 /** How long after a tick a change of the bottom bar's height still follows the next set. */
@@ -56,4 +57,12 @@ export function useFollowNext(options: Options) {
     }
   })
   useEffect(() => moved(), [index, doneHere])
+  // Opened again on an exercise half done (a reload, the app opened again in a rest, «Seguir»):
+  // its next set in view, above the bar, also once the bar has its height.
+  const opened = useEffectEvent(() => {
+    if (doneHere === 0) return
+    followedAtRef.current = Date.now()
+    followNext(dialogRef.current, barRef.current)
+  })
+  useEffect(() => opened(), [])
 }

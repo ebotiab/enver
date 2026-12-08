@@ -80,6 +80,14 @@ finish() {
 
 # The slow part: npm, PostgreSQL and `make setup`, started below with --background --------
 if [ "${1:-}" = "--background" ]; then
+  # Some images ship a Node whose own npm is missing (a global update left half done): install
+  # it again with the npm of another Node in the image, run by this Node so that it lands here.
+  if ! command -v npm >/dev/null 2>&1; then
+    for cli in /opt/node*/lib/node_modules/npm/bin/npm-cli.js; do
+      if [ -f "$cli" ] && node "$cli" install -g npm@11 >> "$LOG" 2>&1; then break; fi
+    done
+    hash -r
+  fi
   npm_version=$(npm --version 2>/dev/null || echo 0)
   oldest=$(printf '%s\n11.10.0\n' "$npm_version" | sort -V | head -n1)
   if [ "$oldest" != "11.10.0" ]; then

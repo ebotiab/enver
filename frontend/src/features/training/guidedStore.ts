@@ -12,6 +12,22 @@ function key(userId: number, routineId: number): string {
   return `enver:entreno:${userId}:${routineId}`
 }
 
+/** The routines this person has a workout of kept on the device, whatever its state. */
+export function keptRoutines(storage: Storage | null, userId: number): number[] {
+  const prefix = key(userId, 0).slice(0, -1)
+  const found: number[] = []
+  try {
+    for (let place = 0; place < (storage?.length ?? 0); place++) {
+      const name = storage?.key(place) ?? ''
+      const rest = name.startsWith(prefix) ? name.slice(prefix.length) : ''
+      if (/^\d+$/.test(rest)) found.push(Number(rest))
+    }
+  } catch {
+    // Storage refused: nothing is kept, as in a private window.
+  }
+  return found
+}
+
 /** The browser's storage, or null where there is none. */
 export function deviceStorage(): Storage | null {
   try {
@@ -54,6 +70,9 @@ function isSession(value: unknown): value is Kept {
   if (session.saveTried !== undefined && typeof session.saveTried !== 'boolean') return false
   if (session.restSpan !== undefined && typeof session.restSpan !== 'number') return false
   if (session.restOnPhone !== undefined && typeof session.restOnPhone !== 'boolean') return false
+  if (session.leftDuringRest !== undefined && typeof session.leftDuringRest !== 'number') {
+    return false
+  }
   if (session.restPhoneButton !== undefined && typeof session.restPhoneButton !== 'boolean') {
     return false
   }

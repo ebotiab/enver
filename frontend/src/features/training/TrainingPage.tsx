@@ -26,7 +26,9 @@ const VIEW_OPTIONS = [
 
 export function TrainingPage() {
   const [view, setView] = useView(VIEWS)
-  const [guided, guide] = useGuided()
+  const [guided, guide, opening] = useGuided()
+  // The workout's own paper while its routine loads: the page behind never shows first.
+  if (opening) return <div aria-hidden className="fixed inset-0 z-30 bg-paper" />
   return (
     <>
       <PageHeader title="Deporte" />
@@ -45,9 +47,9 @@ export function TrainingPage() {
 
 /**
  * The routine being done in a guided workout, kept in the URL (`?entreno=<id>`) so that a reload
- * comes back to it.
+ * comes back to it. The third value is true while that routine is still loading.
  */
-function useGuided(): [Routine | undefined, (routine: Routine | null) => void] {
+function useGuided(): [Routine | undefined, (routine: Routine | null) => void, boolean] {
   const [params, setParams] = useSearchParams()
   const routines = $api.useQuery('get', '/api/routines')
   const id = Number(params.get('entreno'))
@@ -63,5 +65,5 @@ function useGuided(): [Routine | undefined, (routine: Routine | null) => void] {
       { replace: true },
     )
   }
-  return [routine, guide]
+  return [routine, guide, id > 0 && routines.isPending]
 }
