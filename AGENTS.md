@@ -252,7 +252,7 @@ it there in the same pull request.
   setup and actions for local Codex worktrees.
 - `Makefile`: one target per task (below). `scripts/`: what the Makefile runs (`doctor.sh`, `steps.sh`, `db-name.sh`).
 - `docker-compose.yml`: the local PostgreSQL 18 on port 5434, one Compose project (`enver`) shared by every checkout of the repository.
-- `.github/workflows/ci.yml`: the CI; `.github/scripts/what-changed.sh` decides which half a pull request can affect. `make check` audits the workflows with zizmor: keep `persist-credentials: false` on checkouts and pinned actions. Its `ty preview` job is informational: it never fails. `.github/dependabot.yml`: weekly grouped dependency updates.
+- `.github/workflows/ci.yml`: the CI; `.github/scripts/what-changed.sh` decides which half a pull request can affect. `make check` audits the workflows with zizmor: keep `persist-credentials: false` on checkouts and pinned actions. The visor half is `make check-frontend-static` plus the Playwright tests in four parallel shards (`make check-frontend-e2e` with `E2E_SHARD=n/4`, one job each); `make check-frontend` runs both, and the required check `Frontend` fails if any of those jobs fails or is cancelled. Its `ty preview` job is informational: it never fails. `.github/dependabot.yml`: weekly grouped dependency updates.
 - `vercel.json`: one Vercel project with two services, the visor and the API (Python functions) under `/api`. `.github/workflows/deploy.yml`: migrates, then deploys production, and tells the owner on the pull request. `.github/workflows/blocked.yml`: tells the owner when something gets the label `bloqueada`.
 - `.agents/skills/`: skills for agents (`.claude/skills` links here). The project's own procedures
   (`change-the-api`, `add-a-screen`, `ship-a-change`, `use-the-api`, `use-the-mcp-tools`,
@@ -276,7 +276,7 @@ code, and the multi-step ones print a summary of what passed and failed.
 | `make screenshots` | Retakes `docs/screenshots/` from the demo account (needs `make demo` and `make dev` running). |
 | `make icons` | Redraws the installed app's icons and iPhone start-up images (`frontend/public/`) from `frontend/public/icon.svg`. Run it when the mark, the paper colours or `frontend/scripts/splash.json` change, and commit the result. |
 | `make exercises` | Regenerates the exercise catalog (`backend/src/enver/exercises.json`) from free-exercise-db at the pinned commit, keeping the pictures already in `frontend/public/exercises/` (`ARGS=--pictures` encodes them all again). Needs the network; commit the result. |
-| `make check` | Everything the CI checks. Must pass before a pull request. |
+| `make check` | Everything the CI checks. Must pass before a pull request. `make check-frontend-static` and `make check-frontend-e2e` (`E2E_SHARD=1/4` for a quarter) are its visor halves. |
 | `make test` | pytest and Vitest. `make e2e` runs Playwright. |
 | `make coverage` | pytest with the backend lines no test runs. A report to read, with no threshold to pass. |
 | `make fmt` | Formats and auto-fixes (ruff, oxfmt). |
