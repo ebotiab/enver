@@ -136,14 +136,14 @@ export function RestClock({
           {phone && (
             <Button
               variant="outline"
-              className="min-h-12 w-14 shrink-0 px-0"
+              className="min-h-12 w-14 shrink-0 px-0 disabled:opacity-100"
               aria-label="Temporizador del iPhone"
               title="Temporizador del iPhone"
               disabled={phone === 'done'}
               onClick={onPhone}
             >
               <span aria-hidden className="relative">
-                <Smartphone className="size-6" />
+                <Smartphone className={cx('size-6', phone === 'done' && 'opacity-50')} />
                 {phone === 'done' && (
                   <Check
                     strokeWidth={3}

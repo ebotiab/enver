@@ -23,8 +23,9 @@ BACK = '#2F3542'  # dark, as the catalog's photographs mostly are, in light and 
 NEAR, FAR = '#EDEBE6', '#9EA6B2'
 PROP, PROP_EDGE, FLOOR_C = '#505B6F', '#7C879B', '#7C879B'
 
-# The guided workout's "Cómo se hace" button covers this corner of a picture (in its 680×510
-# coordinates, the largest of the screens measured): what matters stays out of it if it can.
+# The guided workout's "Cómo se hace" button used to cover this corner of a picture (in its 680×510
+# coordinates, the largest of the screens measured); it no longer does. The drawings still keep
+# what matters out of it if they can, so that they do not change.
 CORNER = (353, 343)
 MAX_ZOOM, MIN_ZOOM, FALLBACK_ZOOM, MARGIN = 1.22, 0.95, 1.05, 28
 

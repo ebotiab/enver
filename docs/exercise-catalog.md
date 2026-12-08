@@ -105,11 +105,12 @@ shape, in `frontend/scripts/exercises-added.json`, with their original pictures 
     exercise (heels up with the hands on a wall, a leg on its way up a step…).
   - Every supporting foot touches its floor, step or bench (and the glutes the bench, the
     forearms the floor), and no limb goes into a prop.
-  - The guided workout's "Cómo se hace" button covers the bottom right corner of the picture
-    (from x 353 and y 343 of 680×510 at the smallest phone): the feet and what the exercise uses
-    stay left of it. Two poses are too long for that and are drawn as large as they read well,
-    as far left as they fit: in the plank the button covers the feet and the end of the raised
-    leg, and in the single-leg squat to a bench the foot of the leg held out.
+  - The guided workout's "Cómo se hace" button no longer covers the picture (it sits beside the
+    name or the figures), so a drawing may use the whole frame. The drawings were made when it
+    covered the bottom right corner (from x 353 and y 343 of 680×510 at the smallest phone), and
+    `draw.py` still keeps the feet and what the exercise uses left of that corner where the pose
+    allows it; two poses are too long for that and are drawn as large as they read well, as far
+    left as they fit (the plank, and the single-leg squat to a bench).
   - `frontend/scripts/exercises-added/draw.py` draws them all (`python3
     frontend/scripts/exercises-added/draw.py frontend/scripts/exercises-added`): the figure's
     sizes and colours, each pose, and the checks above, which stop it. A test runs it and

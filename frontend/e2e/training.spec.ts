@@ -2450,6 +2450,42 @@ test.describe('the guided workout with everyday data', () => {
     }
   }
 
+  test('gives the name the whole width of its row, and fits a two-line name at 375x667', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 })
+    await mockApi(page, {
+      'GET /api/routines': [{ ...gym, exercises: [{ ...linkedPress, name: name49 }] }],
+      'GET /api/exercises': catalog,
+    })
+    await page.goto('/deporte?entreno=1')
+    const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
+    const heading = screen.getByRole('heading', { name: name49 })
+    const frame = await screen
+      .locator('span.opacity-100 > img.object-contain')
+      .locator('xpath=../..')
+      .boundingBox()
+    const name = await heading.boundingBox()
+    expect(frame && name).toBeTruthy()
+    if (!frame || !name) return
+    // The name is as wide as the picture above it: the button takes none of its row.
+    expect(name.width).toBeGreaterThanOrEqual(frame.width - 1)
+    // Two lines of the name, the figures, four sets and the button to tick, all in view.
+    for (const target of [
+      heading,
+      screen.getByRole('button', { name: /Cómo se hace/ }),
+      screen.getByRole('button', { name: 'Marcar serie 1' }),
+    ]) {
+      await expect(target).toBeInViewport({ ratio: 1 })
+    }
+    const bar = (await screen.locator('footer').boundingBox())?.y ?? 0
+    const last = await screen
+      .getByRole('button', { name: /Serie 4/ })
+      .first()
+      .boundingBox()
+    expect((last?.y ?? 0) + (last?.height ?? 0)).toBeLessThanOrEqual(bar)
+  })
+
   test('keeps the card button off the icon of an exercise without a picture', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 })
     await mockApi(page, { 'GET /api/routines': [{ ...gym, exercises: [press] }] })
