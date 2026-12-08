@@ -31,16 +31,20 @@ BACKEND_STEPS := \
 	"Python tests (pytest + PostgreSQL)::cd backend && ENVER_TEST_DATABASE_URL='$(TEST_DATABASE_URL)' uv run pytest" \
 	"Shared agent instructions and library skills::uv run --project backend python scripts/check-agent-docs.py && bash scripts/check-skills.sh"
 
-FRONTEND_STEPS := \
+FRONTEND_STATIC_STEPS := \
 	"Visor format (oxfmt)::cd frontend && npm run --silent fmt:check" \
 	"Visor lint (oxlint)::cd frontend && npm run --silent lint" \
 	"Visor types (tsc)::cd frontend && npm run --silent typecheck" \
 	"API types up to date (frontend/src/api/schema.d.ts)::$(MAKE) schema-check" \
 	"Visor unit tests (Vitest)::cd frontend && npm run --silent test" \
-	"Visor build (vite build)::cd frontend && npx vite build" \
-	"Visor browser tests (Playwright)::cd frontend && npx playwright test"
+	"Visor build (vite build)::cd frontend && npx vite build"
 
-.PHONY: help doctor setup dev demo screenshots icons exercises check check-backend check-frontend e2e schema-check test coverage fmt types openapi-check migrate db-up db-down
+# E2E_SHARD=2/4 runs only the second quarter of the browser tests (the CI runs four such jobs in
+# parallel, each with its own check); unset, it runs them all.
+FRONTEND_E2E_STEPS := \
+	"Visor browser tests (Playwright)::cd frontend && npx playwright test $${E2E_SHARD:+--shard=$${E2E_SHARD}}"
+
+.PHONY: help doctor setup dev demo screenshots icons exercises check check-backend check-frontend check-frontend-static check-frontend-e2e e2e schema-check test coverage fmt types openapi-check migrate db-up db-down
 
 help: ## List the tasks
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  make %-15s %s\n", $$1, $$2}'
@@ -80,14 +84,20 @@ exercises: ## Regenerate the exercise catalog and its pictures from free-exercis
 
 check: ## Everything the CI checks: format, lint, types, API contract, tests, build, Playwright
 	@$(MAKE) db-up
-	@$(STEPS) $(BACKEND_STEPS) $(FRONTEND_STEPS)
+	@$(STEPS) $(BACKEND_STEPS) $(FRONTEND_STATIC_STEPS) $(FRONTEND_E2E_STEPS)
 
 check-backend: ## The backend half of `make check`
 	@$(if $(CI),true,$(MAKE) db-up)
 	@$(STEPS) $(BACKEND_STEPS)
 
 check-frontend: ## The visor half of `make check`
-	@$(STEPS) $(FRONTEND_STEPS)
+	@$(STEPS) $(FRONTEND_STATIC_STEPS) $(FRONTEND_E2E_STEPS)
+
+check-frontend-static: ## The visor half without the browser tests (the CI runs it apart from them)
+	@$(STEPS) $(FRONTEND_STATIC_STEPS)
+
+check-frontend-e2e: ## Only the browser tests, all of them or one shard (E2E_SHARD=1/4)
+	@$(STEPS) $(FRONTEND_E2E_STEPS)
 
 test: ## Run the tests: pytest against PostgreSQL and Vitest (Playwright: make e2e)
 	@$(if $(CI),true,$(MAKE) db-up)

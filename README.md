@@ -113,7 +113,7 @@ the new development database before running `make setup`. Custom connection URLs
 | Command | What it does |
 | --- | --- |
 | `make demo` | Creates (or refills) a local demo account with made-up data. |
-| `make check` | Formatting, lint, types, API contract, tests, build and Playwright: what the CI runs. |
+| `make check` | Formatting, lint, types, API contract, tests, build and Playwright: what the CI runs (it splits the visor half into `make check-frontend-static` and four parallel `make check-frontend-e2e` shards). |
 | `make test` | pytest and Vitest; `make e2e` runs Playwright. |
 | `make coverage` | The backend lines that no test runs (a report, no threshold). |
 | `make fmt` | Formats and auto-fixes the code. |
