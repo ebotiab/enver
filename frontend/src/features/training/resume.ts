@@ -6,7 +6,7 @@
 // The rules: only a rest still running brings the person back (a rest that is over, or a workout
 // without one, opens nothing by itself); never a rest they left the screen in with «Salir»; and
 // only once, when the app opens, so that moving between screens never pulls them back.
-import { advanceRest, loadSession, startSession, type GuidedSession } from './guided'
+import { advanceRest, loadSession, saveSession, startSession, type GuidedSession } from './guided'
 import { keptRoutines } from './guidedStore'
 
 /** A rest that ended longer ago than this, found when the screen opens, is not mentioned. */
@@ -63,4 +63,15 @@ export function restToResume(storage: Storage | null, userId: number, now: numbe
     if (!found || endsAt > found.endsAt) found = { routineId, endsAt }
   }
   return found?.routineId ?? null
+}
+
+/** The running rest of this routine no longer brings the person back (its routine is gone). */
+export function forgetRest(
+  storage: Storage | null,
+  userId: number,
+  routineId: number,
+  now: number,
+) {
+  const session = loadSession(storage, userId, routineId, now)
+  if (session && session.restEndsAt !== null) saveSession(storage, userId, leave(session))
 }

@@ -30,10 +30,13 @@ export function adjustRest(
 }
 
 /**
- * A rest seen over this long after it ended ended out of sight (the phone asleep, another app):
- * the screen says how long ago.
+ * A rest whose end is first seen this long after it, or later, ended out of sight and does not
+ * ring: the page could not run meanwhile (an iPhone in another app, asleep), a beep on coming back
+ * says nothing new, and the screen says how long ago instead.
+ * The page's clock looks every second, so an end seen on time is well within it, also in a tab
+ * behind whose timers keep running.
  */
-export const SEEN_LATE_MS = 10_000
+export const RING_LATE_MS = 2500
 
 /** "hace 40 s", "hace 2 min", "hace 1 h": how long ago, in as few letters as it goes. */
 export function agoText(ms: number): string {

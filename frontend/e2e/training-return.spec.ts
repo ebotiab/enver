@@ -228,3 +228,162 @@ test.describe('back to the workout with the iPhone timer', () => {
     expect((await device(page)).opened).toEqual([])
   })
 })
+
+test.describe('back to the guided workout, when things go wrong', () => {
+  test.use({ viewport: { width: 375, height: 667 } })
+
+  /** Answers `/api/routines` with `answer` from now on, and counts the requests. */
+  async function routinesAnswer(page: Page, answer: 'error' | 'no network' | 'hang') {
+    const count = { calls: 0 }
+    await page.route(
+      (url) => url.pathname === '/api/routines',
+      async (route) => {
+        count.calls += 1
+        if (answer === 'error') return route.fulfill({ status: 500, json: { detail: 'Fallo' } })
+        if (answer === 'no network') return route.abort('internetdisconnected')
+        // Never answers.
+        await new Promise(() => undefined)
+      },
+    )
+    return count
+  }
+
+  for (const answer of ['error', 'no network'] as const) {
+    test(`shows Deporte, its error and the navigation when the routine does not load (${answer})`, async ({
+      page,
+    }) => {
+      await twoSetsAndRest(page)
+      const count = await routinesAnswer(page, answer)
+      await page.goto('/')
+      await expect(page.getByRole('heading', { name: 'Deporte', level: 1 })).toBeVisible()
+      await expect(page.getByRole('alert').first()).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Hoy' })).toBeVisible()
+      // No loop of requests: the first try, its one retry and the views that read it.
+      await page.waitForTimeout(3000)
+      expect(count.calls).toBeLessThanOrEqual(6)
+      await page.getByRole('link', { name: 'Hoy' }).click()
+      await expect(page).toHaveURL(/\/$/)
+    })
+  }
+
+  test('covers the screen only for a moment while the routine hangs', async ({ page }) => {
+    await twoSetsAndRest(page)
+    await routinesAnswer(page, 'hang')
+    await page.goto('/')
+    // Within a second the page, its loading and the navigation are there.
+    await expect(page.getByRole('heading', { name: 'Deporte', level: 1 })).toBeVisible({
+      timeout: 1500,
+    })
+    await expect(page.getByRole('link', { name: 'Hoy' })).toBeVisible()
+  })
+
+  test('does not take anyone to a routine that no longer exists', async ({ page }) => {
+    await twoSetsAndRest(page)
+    // The routine deleted elsewhere while its rest runs.
+    await page.route(
+      (url) => url.pathname === '/api/routines',
+      (route) => route.fulfill({ json: [{ ...gym, id: 2, name: 'Otra' }] }),
+    )
+    await page.goto('/')
+    await expect(page.getByRole('heading', { name: 'Deporte', level: 1 })).toBeVisible()
+    await expect(page).not.toHaveURL(/entreno=/)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    // Nor again later, in the same rest.
+    await page.goto('/agenda')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page).toHaveURL(/\/agenda$/)
+  })
+
+  test('leaves alone an address that asks for a workout', async ({ page }) => {
+    await twoSetsAndRest(page)
+    await page.route(
+      (url) => url.pathname === '/api/routines',
+      (route) => route.fulfill({ json: [gym, { ...gym, id: 2, name: 'Fuerza B' }] }),
+    )
+    await page.goto('/deporte?entreno=2')
+    await expect(page.getByRole('dialog', { name: 'Entreno: Fuerza B' })).toBeVisible()
+    await expect(page).toHaveURL(/\/deporte\?entreno=2$/)
+  })
+
+  test('keeps the tab of Deporte, and «Salir» goes back to it', async ({ page }) => {
+    await mockGym(page)
+    await page.goto('/deporte?v=rutinas&entreno=1')
+    for (const number of [1, 2]) {
+      await workout(page)
+        .getByRole('button', { name: `Marcar serie ${number}` })
+        .click()
+    }
+    await page.goto('/deporte?v=rutinas')
+    await expect(workout(page).getByRole('timer')).toBeVisible()
+    await expect(page).toHaveURL(/\/deporte\?v=rutinas&entreno=1$/)
+    await workout(page).getByRole('button', { name: 'Salir' }).click()
+    await expect(page).toHaveURL(/\/deporte\?v=rutinas$/)
+    await expect(page.getByRole('tab', { name: 'Rutinas' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+  })
+
+  test('«Salir» goes to the page that was asked for, when the app brought the workout', async ({
+    page,
+  }) => {
+    await twoSetsAndRest(page)
+    await page.goto('/agenda?v=tareas')
+    await expect(workout(page).getByRole('timer')).toBeVisible()
+    await workout(page).getByRole('button', { name: 'Salir' }).click()
+    await expect(page).toHaveURL(/\/agenda\?v=tareas$/)
+    await expect(workout(page)).toHaveCount(0)
+  })
+})
+
+test.describe('the end of a rest, in sight or not', () => {
+  test.use({ viewport: { width: 375, height: 667 } })
+
+  /** The page told it is out of sight, as a tab behind or another app in front would. */
+  async function hide(page: Page) {
+    await page.evaluate(`
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
+    `)
+  }
+  async function show(page: Page) {
+    await page.evaluate(`
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => false })
+      document.dispatchEvent(new Event('visibilitychange'))
+    `)
+  }
+
+  test('rings once on time in a page behind whose clock keeps running', async ({ page }) => {
+    await recordDevice(page)
+    const screen = await twoSetsAndRest(page)
+    await hide(page)
+    // Its clock looks every second: the end is seen on time.
+    await page.clock.setFixedTime(later(90.3))
+    await expect.poll(async () => (await device(page)).vibrations.length).toBe(1)
+    expect((await device(page)).tones).toBeGreaterThan(0)
+    await page.waitForTimeout(2500)
+    expect((await device(page)).vibrations).toHaveLength(1)
+    await show(page)
+    await expect(screen.getByRole('alert')).toContainText('Descanso terminado')
+    expect((await device(page)).vibrations).toHaveLength(1)
+  })
+
+  for (const seconds of [3, 8, 120]) {
+    test(`does not ring on coming back ${seconds} s after an end it could not see`, async ({
+      page,
+    }) => {
+      await recordDevice(page)
+      const screen = await twoSetsAndRest(page)
+      await hide(page)
+      // A page that could not run (an iPhone in another app) sees the end only when back.
+      await page.clock.setFixedTime(later(90 + seconds))
+      await show(page)
+      await page.evaluate("window.dispatchEvent(new Event('pageshow'))")
+      await expect(screen.getByRole('alert')).toContainText('Descanso terminado hace')
+      await page.waitForTimeout(1500)
+      expect((await device(page)).tones).toBe(0)
+      expect((await device(page)).vibrations).toEqual([])
+    })
+  }
+})
