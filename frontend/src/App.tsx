@@ -8,8 +8,11 @@ import { MealsPage } from './features/meals/MealsPage'
 import { SettingsPage } from './features/settings/SettingsPage'
 import { TodayPage } from './features/today/TodayPage'
 import { TrainingPage } from './features/training/TrainingPage'
+import { useResumeRest } from './features/training/useResumeRest'
 
 export function App() {
+  // In the middle of a rest, the app opens on the guided workout (features/training/resume.ts).
+  if (useResumeRest()) return null
   return (
     <Routes>
       <Route element={<Shell />}>

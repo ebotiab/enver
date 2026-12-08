@@ -64,6 +64,12 @@ export type GuidedSession = {
    * in its place, done, until the rest ends. Missing otherwise, and in older sessions.
    */
   restPhoneButton?: boolean
+  /**
+   * When the rest the person left the screen in ends (its `restEndsAt`): opening the app again
+   * during that rest does not bring them back to it (resume.ts). Missing otherwise, and in older
+   * sessions.
+   */
+  leftDuringRest?: number
 }
 
 /** The details of the summary; a field missing is its default. */

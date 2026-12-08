@@ -9,7 +9,7 @@
 // Leaving keeps what was done (guided.ts); finishing shows a summary that saves it in one tap. The
 // screen is read at a glance (GuidedExercise.tsx): a picture, the name, a few big numbers and the
 // sets; the detail is on the exercise's card, and the list of exercises jumps to any of them.
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 
 import { $api, type Routine } from '../../api/client'
 import { accent } from '../../app/areas'
@@ -21,7 +21,6 @@ import { openApp } from '../../lib/openApp'
 import { useWakeLock } from '../../ui/useWakeLock'
 import {
   addSet,
-  advanceRest,
   clearSession,
   deviceStorage,
   doneSets,
@@ -37,7 +36,6 @@ import {
   setsOf,
   shownSets,
   skipRest,
-  startSession,
   tickSet,
   withDetails,
   type GuidedSession,
@@ -52,6 +50,7 @@ import { GuidedFinish } from './GuidedFinish'
 import { GuidedNav } from './GuidedNav'
 import { lastTimeSets, type SetDraft } from './progress'
 import { RestClock, RestOver, SetClock, SetStart } from './GuidedClock'
+import { leave, reopen, restAgo, type RestEnd } from './resume'
 import {
   adjustRest,
   isAppleTouch,
@@ -68,20 +67,9 @@ import {
 /** How often "hace 2 min" looks at the clock while it shows: it never lags a minute behind. */
 const AGO_EVERY_MS = 5000
 
-/** A rest that ended longer ago than this, found when the screen opens, is not mentioned. */
-const FORGET_REST_MS = 3600_000
-
 /** The time, read only in event handlers and effects, never while rendering. */
 function clockNow(): number {
   return Date.now()
-}
-
-/** A rest that is over: when it ended, and whether that was out of sight. */
-type RestEnd = { at: number; late: boolean }
-
-/** How long ago a rest ended, when that was out of sight; null when it was seen at once. */
-function restAgo(end: RestEnd, now: number): number | null {
-  return end.late ? Math.max(0, now - end.at) : null
 }
 
 /** A set that is a time, counting: which one and when it ends. */
@@ -100,13 +88,7 @@ export function GuidedWorkout({ routine, onClose }: Props) {
   const [opened] = useState(() => {
     const now = Date.now()
     const kept = loadSession(deviceStorage(), user.id, routine.id, now)
-    if (!kept) return { session: startSession(routine.id, today(), now), restEnd: null }
-    // A rest that ran out while the screen was closed is simply over: nothing rings for it, and
-    // the screen says how long ago, unless it was long ago.
-    const { session, ended } = advanceRest(kept, now)
-    const at = kept.restEndsAt ?? 0
-    const restEnd = ended && now - at < FORGET_REST_MS ? { at, late: true } : null
-    return { session, restEnd }
+    return reopen(kept, routine.id, today(), now)
   })
   const [session, setSession] = useState<GuidedSession>(opened.session)
   const [now, setNow] = useState(() => Date.now())
@@ -141,7 +123,8 @@ export function GuidedWorkout({ routine, onClose }: Props) {
   const shownIn = (place: number) =>
     shownSets(session, exercises, place, defaults[place] ?? ([] as SetDraft[]))
 
-  useEffect(() => {
+  // Before the first paint: the app opened in a rest shows the workout, never the page behind.
+  useLayoutEffect(() => {
     const element = dialog.current
     if (element && !element.open) {
       element.showModal()
@@ -175,11 +158,11 @@ export function GuidedWorkout({ routine, onClose }: Props) {
       return
     }
     if (endsAt === null || time < endsAt) return
-    ringAlarm(3)
     // Out of sight when it ended (another app, the phone asleep, a tab behind), whether or not the
-    // page's timers kept running meanwhile: the screen will say how long ago.
-    const hidden = document.visibilityState === 'hidden'
-    setRestEnd({ at: endsAt, late: hidden || time - endsAt >= SEEN_LATE_MS })
+    // page's timers kept running meanwhile: the screen says how long ago, and nothing rings late.
+    const late = document.visibilityState === 'hidden' || time - endsAt >= SEEN_LATE_MS
+    if (!late) ringAlarm(3)
+    setRestEnd({ at: endsAt, late })
     setSession((current) => (current.restEndsAt === endsAt ? skipRest(current) : current))
   })
   // While it says how long ago a rest ended, that keeps up with the clock, and catches up at once
@@ -190,19 +173,24 @@ export function GuidedWorkout({ routine, onClose }: Props) {
     const update = () => setNow(Date.now())
     const interval = window.setInterval(update, AGO_EVERY_MS)
     document.addEventListener('visibilitychange', update)
+    window.addEventListener('pageshow', update)
     return () => {
       window.clearInterval(interval)
       document.removeEventListener('visibilitychange', update)
+      window.removeEventListener('pageshow', update)
     }
   }, [sayingAgo])
   useEffect(() => {
     if (endsAt === null && countEndsAt === null) return
     const check = () => look()
     const interval = window.setInterval(check, 1000)
+    // Back from another app without a reload, or from the browser's page cache.
     document.addEventListener('visibilitychange', check)
+    window.addEventListener('pageshow', check)
     return () => {
       window.clearInterval(interval)
       document.removeEventListener('visibilitychange', check)
+      window.removeEventListener('pageshow', check)
     }
   }, [endsAt, countEndsAt])
 
@@ -217,6 +205,12 @@ export function GuidedWorkout({ routine, onClose }: Props) {
     }
     setNow(clockNow())
     setSession(next)
+  }
+
+  /** Leave the screen; the rest running, if any, does not bring the person back (resume.ts). */
+  function close() {
+    saveSession(deviceStorage(), user.id, leave(session))
+    onClose()
   }
 
   function tick(index: number, number: number) {
@@ -286,7 +280,7 @@ export function GuidedWorkout({ routine, onClose }: Props) {
       tabIndex={-1}
       // A sheet opened from this screen (a card, the list) reports its own closing up the tree.
       onClose={(event) => {
-        if (event.target === dialog.current) onClose()
+        if (event.target === dialog.current) close()
       }}
       style={accent('training')}
       className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-paper p-0 text-ink outline-none"
@@ -300,7 +294,7 @@ export function GuidedWorkout({ routine, onClose }: Props) {
           index={index}
           states={states}
           onList={() => setListing(true)}
-          onClose={onClose}
+          onClose={close}
         />
 
         {session.endedAt !== null ? (

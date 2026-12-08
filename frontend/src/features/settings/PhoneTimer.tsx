@@ -49,7 +49,7 @@ export function PhoneTimer() {
       <Panel className="grid gap-4 px-4 py-3">
         <CheckField
           label="Usar el temporizador del iPhone"
-          hint="Suena aunque Enver no esté en pantalla."
+          hint="Cada serie abre Atajos; vuelve a Enver con un toque arriba a la izquierda. Apagado, Enver avisa sola si el iPhone no está en silencio."
           checked={setting.on}
           onChange={(event) => update({ ...setting, on: event.target.checked })}
         />

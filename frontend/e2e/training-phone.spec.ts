@@ -179,6 +179,25 @@ test.describe('the iPhone timer', () => {
       expect((await device(page)).opened).toEqual([])
     })
 
+    test('says next to the switch that each set opens Shortcuts and how to come back', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 375, height: 667 })
+      await mockApi(page)
+      await page.goto('/ajustes')
+      const use = page.getByLabel('Usar el temporizador del iPhone')
+      await expect(use).not.toBeChecked()
+      const row = page.locator('label', { has: use })
+      await expect(row).toContainText('Cada serie abre Atajos')
+      await expect(row).toContainText('arriba a la izquierda')
+      await expect(row).toContainText('si el iPhone no está en silencio')
+      // Two short sentences, within the phone's width.
+      const hint = (await row.innerText()).replace('Usar el temporizador del iPhone', '').trim()
+      expect(hint.split('. ').length).toBeLessThanOrEqual(2)
+      expect(hint.length).toBeLessThanOrEqual(140)
+      expect(await page.evaluate('document.documentElement.scrollWidth')).toBeLessThanOrEqual(375)
+    })
+
     test('is off until turned on, and then opens nothing either', async ({ page }) => {
       await recordDevice(page)
       const screen = await open(page)
@@ -228,7 +247,10 @@ test.describe('the iPhone timer', () => {
         'shortcuts://run-shortcut?name=Mi%20descanso&input=text&text=90',
       ])
 
-      // Turned off, nothing more.
+      // Turned off, nothing more. Left with «Salir» first: a page opened in a running rest
+      // goes back to the workout (#128).
+      await screen.getByRole('button', { name: 'Salir' }).click()
+      await expect(screen).toBeHidden()
       await page.goto('/ajustes')
       await page.getByLabel('Usar el temporizador del iPhone').uncheck()
       await page.goto('/deporte?entreno=1')
