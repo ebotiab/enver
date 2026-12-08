@@ -6,7 +6,7 @@
 // The two pictures are not called start and end: in a few exercises of the catalog the first one
 // is the end of the movement (docs/exercise-catalog.md).
 import { Dumbbell, Pause } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 
 import { cx } from '../../lib/cx'
 
@@ -55,15 +55,9 @@ function Whole({
 }
 
 /** The neutral sign of an exercise without a picture: not linked, or the catalog not there. */
-function NoPicture({ aside = false }: { aside?: boolean }) {
+function NoPicture() {
   return (
-    <span
-      className={cx(
-        'absolute inset-0 flex items-center text-ink-faint',
-        // Beside the card's button, not under it, in a short frame.
-        aside ? 'justify-start pl-6' : 'justify-center',
-      )}
-    >
+    <span className="absolute inset-0 flex items-center justify-center text-ink-faint">
       <Dumbbell className="size-10" aria-hidden />
       <span className="sr-only">Sin foto</span>
     </span>
@@ -75,8 +69,6 @@ type MotionProps = {
   pictures: string[]
   /** Smaller, for an exercise that is not linked to the catalog and so never has a picture. */
   compact?: boolean
-  /** Laid over the picture's corner: the button of the exercise's card. */
-  children?: ReactNode
 }
 
 /**
@@ -84,7 +76,7 @@ type MotionProps = {
  * them; once stopped, a tap shows the other one. With reduced motion asked for, they never move
  * by themselves: a tap changes the picture.
  */
-export function ExerciseMotion({ pictures: asked, compact = false, children }: MotionProps) {
+export function ExerciseMotion({ pictures: asked, compact = false }: MotionProps) {
   const [playing, setPlaying] = useState(() => !prefersReducedMotion())
   const [shown, setShown] = useState(0)
   const [failed, setFailed] = useState<readonly string[]>([])
@@ -109,7 +101,7 @@ export function ExerciseMotion({ pictures: asked, compact = false, children }: M
       )}
     >
       {pictures.length === 0 ? (
-        <NoPicture aside={compact} />
+        <NoPicture />
       ) : (
         pictures.map((src, place) => (
           <Whole key={src} src={src} shown={place === shown % pictures.length} onError={fail} />
@@ -135,7 +127,6 @@ export function ExerciseMotion({ pictures: asked, compact = false, children }: M
           className="absolute inset-0 size-full cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-accent"
         />
       )}
-      {children}
     </div>
   )
 }

@@ -1,7 +1,7 @@
 // The exercise on the guided workout's screen, to be read at a glance with the phone in one hand:
 // its picture, its name, the plan as a few big numbers and its sets. Everything else (how it is
 // done, the person's note, the last time, the best mark) is one tap away, on its card.
-import { BookOpen, Repeat, Timer, Weight } from 'lucide-react'
+import { Info, Repeat, Timer, Weight } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 
 import type { CatalogExercise, Exercise, ExerciseProgress } from '../../api/client'
@@ -54,30 +54,35 @@ export function GuidedExercise({
         key={exercise.name}
         pictures={linked ? motionPictures(linked) : []}
         compact={!exercise.catalog_id}
-      >
+      />
+
+      {/* The card's button sits beside the name, never over the picture. */}
+      <div className="flex items-start gap-2">
+        <h2 className="line-clamp-2 min-w-0 flex-1 font-display text-2xl leading-tight font-semibold tracking-tight [overflow-wrap:anywhere]">
+          {exercise.name}
+        </h2>
         {hasCard(exercise, linked, progress) && (
           <button
             type="button"
+            title="Cómo se hace"
             // The dot says there is a note of the person's own.
-            aria-label={note ? 'Cómo se hace, con tu nota' : undefined}
+            aria-label={note ? 'Cómo se hace, con tu nota' : 'Cómo se hace'}
             onClick={() => setCard(true)}
-            className="absolute right-2 bottom-2 inline-flex min-h-10 items-center gap-2 rounded-full border border-line bg-surface px-4 text-base font-medium text-ink hover:border-accent"
+            // 40 px to touch, in a row that stays as tall as the name's first line.
+            className="relative -my-1.5 -mr-1 inline-flex size-10 shrink-0 items-center justify-center rounded-full text-accent hover:bg-accent-soft"
           >
-            <BookOpen className="size-4 text-accent" aria-hidden />
-            Cómo se hace
+            <span className="flex size-8 items-center justify-center rounded-full border border-accent">
+              <Info className="size-5" aria-hidden />
+            </span>
             {note && (
               <span
                 aria-hidden
-                className="absolute -top-0.5 -right-0.5 size-3 rounded-full border-2 border-surface bg-accent"
+                className="absolute top-0.5 right-0.5 size-3 rounded-full border-2 border-paper bg-accent"
               />
             )}
           </button>
         )}
-      </ExerciseMotion>
-
-      <h2 className="line-clamp-2 font-display text-2xl leading-tight font-semibold tracking-tight [overflow-wrap:anywhere]">
-        {exercise.name}
-      </h2>
+      </div>
 
       {(plan || (!showsKilos && exercise.load) || rest > 0) && (
         <div className="flex flex-wrap gap-2">
