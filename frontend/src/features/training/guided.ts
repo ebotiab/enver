@@ -59,6 +59,11 @@ export type GuidedSession = {
    * not offered again for the same rest. Missing otherwise, and in older sessions.
    */
   restOnPhone?: boolean
+  /**
+   * Set when that was done from the rest's own button (a set by time ended it): the button stays
+   * in its place, done, until the rest ends. Missing otherwise, and in older sessions.
+   */
+  restPhoneButton?: boolean
 }
 
 /** The details of the summary; a field missing is its default. */
@@ -211,6 +216,7 @@ export function tickSet(
     restEndsAt: resting ? now + seconds * 1000 : null,
     restSpan: resting ? seconds : undefined,
     restOnPhone: undefined,
+    restPhoneButton: undefined,
   }
 }
 
@@ -288,7 +294,13 @@ export function advanceRest(
 }
 
 export function skipRest(session: GuidedSession): GuidedSession {
-  return { ...session, restEndsAt: null, restSpan: undefined, restOnPhone: undefined }
+  return {
+    ...session,
+    restEndsAt: null,
+    restSpan: undefined,
+    restOnPhone: undefined,
+    restPhoneButton: undefined,
+  }
 }
 
 export function finish(session: GuidedSession, now: number): GuidedSession {

@@ -58,6 +58,7 @@ import {
   loadPhoneTimer,
   onPhone,
   phoneRestSeconds,
+  phoneSlot,
   SEEN_LATE_MS,
   shortcutName,
   shortcutUrl,
@@ -235,7 +236,7 @@ export function GuidedWorkout({ routine, onClose }: Props) {
     const seconds = phone ? phoneRestSeconds(session, clockNow()) : null
     if (!phone || seconds === null) return
     openApp(shortcutUrl(phone, seconds))
-    change(onPhone(session), true)
+    change(onPhone(session, true), true)
   }
 
   function moveRest(seconds: number) {
@@ -354,7 +355,8 @@ export function GuidedWorkout({ routine, onClose }: Props) {
                 span={Math.max(restLeft(session, now), session.restSpan ?? 0)}
                 onMove={moveRest}
                 onSkip={() => change(skipRest(session))}
-                onPhone={phone && phoneRestSeconds(session, now) !== null ? restOnPhone : undefined}
+                phone={phone ? phoneSlot(session, now) : null}
+                onPhone={restOnPhone}
               />
             ) : timed !== null && doneHere < totalHere ? (
               <SetStart

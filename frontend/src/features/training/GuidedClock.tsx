@@ -1,9 +1,9 @@
 // The clocks of the guided workout, in the bar at the bottom where the thumb is: the rest after a
 // set as a ring that empties with the time in big figures and three buttons (−15 s, +15 s, Saltar),
-// with, where the iPhone's timer can still be started for it, a fourth beside «Saltar»; the word
+// with, where the iPhone's timer can be started for it, a small fourth after «Saltar»; the word
 // that it is over, and the count of a set that is a time ("30 s"). Read from arm's length between
 // sets: nothing to read but the time.
-import { BellRing, Play, Timer } from 'lucide-react'
+import { BellRing, Check, Play, Smartphone } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { formatCountdown } from '../../lib/countdown'
@@ -86,6 +86,7 @@ export function RestClock({
   span,
   onMove,
   onSkip,
+  phone = null,
   onPhone,
 }: {
   left: number
@@ -94,9 +95,12 @@ export function RestClock({
   onMove: (seconds: number) => void
   onSkip: () => void
   /**
-   * Starts the iPhone's timer with what is left, when the tap that started the rest could not (a
-   * set by time ends by itself): an icon in half of «Saltar»'s row, so the bar keeps its height.
+   * The iPhone's timer, when the tap that started the rest could not start it (a set by time ends
+   * by itself): a phone at the end of «Saltar»'s row, then the same button done until the rest
+   * ends, so that «Saltar» never moves within a rest and a second tap there does nothing.
    */
+  phone?: 'offer' | 'done' | null
+  /** Starts the iPhone's timer with what is left. */
   onPhone?: () => void
 }) {
   return (
@@ -125,24 +129,31 @@ export function RestClock({
         >
           +{REST_STEP_SECONDS} s
         </Button>
-        <Button
-          variant="outline"
-          className={cx('min-h-12 text-lg', !onPhone && 'col-span-2')}
-          onClick={onSkip}
-        >
-          Saltar
-        </Button>
-        {onPhone && (
-          <Button
-            variant="outline"
-            className="min-h-12 px-2"
-            aria-label="Temporizador del iPhone"
-            title="Temporizador del iPhone"
-            onClick={onPhone}
-          >
-            <Timer className="size-6" aria-hidden />
+        <div className="col-span-2 flex gap-3">
+          <Button variant="outline" className="min-h-12 flex-1 text-lg" onClick={onSkip}>
+            Saltar
           </Button>
-        )}
+          {phone && (
+            <Button
+              variant="outline"
+              className="min-h-12 w-14 shrink-0 px-0"
+              aria-label="Temporizador del iPhone"
+              title="Temporizador del iPhone"
+              disabled={phone === 'done'}
+              onClick={onPhone}
+            >
+              <span aria-hidden className="relative">
+                <Smartphone className="size-6" />
+                {phone === 'done' && (
+                  <Check
+                    strokeWidth={3}
+                    className="absolute -right-1.5 -bottom-1 size-3.5 rounded-full bg-paper text-accent"
+                  />
+                )}
+              </span>
+            </Button>
+          )}
+        </div>
       </div>
     </section>
   )

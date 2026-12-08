@@ -9,6 +9,7 @@ import {
   loadPhoneTimer,
   onPhone,
   phoneRestSeconds,
+  phoneSlot,
   savePhoneTimer,
   shortcutName,
   shortcutUrl,
@@ -206,5 +207,29 @@ describe('the iPhone timer from the rest', () => {
     expect(phoneRestSeconds(next, NOW + 60_000)).toBe(45)
     expect(skipRest(sent).restOnPhone).toBeUndefined()
     expect(onPhone(startSession(1, '2026-12-04', NOW)).restOnPhone).toBeUndefined()
+  })
+})
+
+describe('the place of the iPhone timer in the rest', () => {
+  const plank = { name: 'Plancha', sets: 3, reps: '30 s', load: '', rest_seconds: 45, notes: '' }
+  const ticked = () => tickSet(startSession(1, '2026-12-08', NOW), [plank], 0, 1, NOW)
+
+  it('offers it, then stays done for the rest of that rest, also after moving it', () => {
+    expect(phoneSlot(ticked(), NOW)).toBe('offer')
+    const tapped = onPhone(ticked(), true)
+    expect(phoneSlot(tapped, NOW)).toBe('done')
+    expect(phoneSlot(adjustRest(tapped, 15, NOW).session, NOW)).toBe('done')
+    expect(phoneRestSeconds(tapped, NOW)).toBeNull()
+  })
+
+  it('has no place in a rest the tick started on the phone, nor without a rest', () => {
+    expect(phoneSlot(onPhone(ticked()), NOW)).toBeNull()
+    expect(phoneSlot(startSession(1, '2026-12-08', NOW), NOW)).toBeNull()
+  })
+
+  it('is offered again in the next rest', () => {
+    const tapped = onPhone(ticked(), true)
+    expect(phoneSlot(tickSet(tapped, [plank], 0, 2, NOW + 60_000), NOW + 60_000)).toBe('offer')
+    expect(skipRest(tapped).restPhoneButton).toBeUndefined()
   })
 })

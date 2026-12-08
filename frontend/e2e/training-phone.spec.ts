@@ -89,14 +89,75 @@ test.describe('the iPhone timer', () => {
       expect((await device(page)).opened).toEqual([
         'shortcuts://run-shortcut?name=Descanso%20Enver&input=text&text=14',
       ])
-      // Once per rest, also after moving it or reloading.
-      await expect(button).toHaveCount(0)
+      // Once per rest, also after moving it or reloading: it stays, done, in its place.
+      await expect(button).toBeDisabled()
       await screen.getByRole('button', { name: '+15 s' }).click()
-      await expect(button).toHaveCount(0)
+      await expect(button).toBeDisabled()
+      expect((await device(page)).opened).toHaveLength(1)
       await page.reload()
       await expect(screen.getByRole('timer', { name: /^Descanso/ })).toBeVisible()
-      await expect(button).toHaveCount(0)
+      await expect(button).toBeDisabled()
     })
+
+    for (const [width, height] of [
+      [375, 667],
+      [375, 553],
+    ] as const) {
+      test(`keeps «Saltar» in its place under the thumb, and offers it again in the next rest (${width}×${height})`, async ({
+        page,
+      }) => {
+        await recordDevice(page)
+        await page.addInitScript(ON)
+        await page.setViewportSize({ width, height })
+        const screen = await open(page, { ...gym, exercises: [plank, press] })
+        const button = screen.getByRole('button', { name: 'Temporizador del iPhone' })
+        const skip = screen.getByRole('button', { name: 'Saltar' })
+        const bar = screen.locator('footer')
+        await screen.getByRole('button', { name: 'Empezar', exact: true }).click()
+        await wake(page, later(30))
+        await expect(screen.getByRole('timer', { name: 'Descanso: quedan 0:20' })).toBeVisible()
+
+        // Small, at the end of the row: the middle and the left of the row are «Saltar».
+        const phone = (await button.boundingBox())!
+        const before = (await skip.boundingBox())!
+        expect(phone.width).toBeGreaterThanOrEqual(40)
+        expect(phone.width).toBeLessThanOrEqual(56)
+        expect(phone.height).toBeGreaterThanOrEqual(40)
+        const row = { left: before.x, right: phone.x + phone.width }
+        const middle = (row.left + row.right) / 2
+        expect(before.x + before.width).toBeGreaterThan(middle)
+        expect(phone.x).toBeGreaterThanOrEqual(before.x + before.width)
+        const barWith = (await bar.boundingBox())!.height
+
+        // Tapped twice in the same place: one shortcut, and the rest goes on.
+        const at = { x: phone.x + phone.width / 2, y: phone.y + phone.height / 2 }
+        await page.mouse.click(at.x, at.y)
+        await page.mouse.click(at.x, at.y)
+        await page.waitForTimeout(600)
+        await page.mouse.click(at.x, at.y)
+        expect((await device(page)).opened).toHaveLength(1)
+        await expect(screen.getByRole('timer', { name: /^Descanso/ })).toBeVisible()
+        expect(await skip.boundingBox()).toEqual(before)
+        expect((await bar.boundingBox())!.height).toBe(barWith)
+
+        // The next set by time: its rest offers it again.
+        await skip.click()
+        await screen.getByRole('button', { name: 'Empezar', exact: true }).click()
+        await wake(page, later(65))
+        await expect(screen.getByRole('timer', { name: /^Descanso/ })).toBeVisible()
+        await expect(button).toBeEnabled()
+        await button.click()
+        expect((await device(page)).opened).toHaveLength(2)
+
+        // A rest without it (started on the phone by the tick): the bar measures the same.
+        await skip.click()
+        await screen.getByRole('button', { name: 'Siguiente' }).click()
+        await screen.getByRole('button', { name: 'Marcar serie 1' }).click()
+        await expect(screen.getByRole('timer', { name: 'Descanso: quedan 1:30' })).toBeVisible()
+        await expect(button).toHaveCount(0)
+        expect((await bar.boundingBox())!.height).toBe(barWith)
+      })
+    }
 
     test('is not offered again in a rest the tick already started', async ({ page }) => {
       await recordDevice(page)
