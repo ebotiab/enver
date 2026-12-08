@@ -54,6 +54,9 @@ function isSession(value: unknown): value is Kept {
   if (session.saveTried !== undefined && typeof session.saveTried !== 'boolean') return false
   if (session.restSpan !== undefined && typeof session.restSpan !== 'number') return false
   if (session.restOnPhone !== undefined && typeof session.restOnPhone !== 'boolean') return false
+  if (session.restPhoneButton !== undefined && typeof session.restPhoneButton !== 'boolean') {
+    return false
+  }
   const entries = session.entries
   const extra = session.extra
   return (

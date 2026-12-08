@@ -139,7 +139,19 @@ export function phoneRestSeconds(session: GuidedSession, now: number): number | 
   return left >= 1 ? left : null
 }
 
-/** The rest marked as started on the iPhone's timer too. */
-export function onPhone(session: GuidedSession): GuidedSession {
-  return session.restEndsAt === null ? session : { ...session, restOnPhone: true }
+/** The rest marked as started on the iPhone's timer too; `button` when from the rest's button. */
+export function onPhone(session: GuidedSession, button = false): GuidedSession {
+  if (session.restEndsAt === null) return session
+  return { ...session, restOnPhone: true, ...(button && { restPhoneButton: true }) }
+}
+
+/**
+ * The rest's button for the iPhone's timer: offered while it can still be started, then done in
+ * the same place until the rest ends, so that nothing moves under the thumb within a rest. None in
+ * a rest the tick already started on the phone.
+ */
+export function phoneSlot(session: GuidedSession, now: number): 'offer' | 'done' | null {
+  if (session.restEndsAt === null) return null
+  if (session.restPhoneButton === true) return 'done'
+  return phoneRestSeconds(session, now) === null ? null : 'offer'
 }
