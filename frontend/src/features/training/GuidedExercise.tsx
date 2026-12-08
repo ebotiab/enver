@@ -46,6 +46,25 @@ export function GuidedExercise({
   const showsKilos = waiting || sets.some((set) => set.load !== '')
   const rest = exercise.rest_seconds ?? DEFAULT_REST_SECONDS
   const note = exercise.notes.trim() !== ''
+  const hasFigures = Boolean(plan || (!showsKilos && exercise.load) || rest > 0)
+  const cardButton = hasCard(exercise, linked, progress) && (
+    <button
+      type="button"
+      title="Cómo se hace"
+      // The dot says there is a note of the person's own.
+      aria-label={note ? 'Cómo se hace, con tu nota' : 'Cómo se hace'}
+      onClick={() => setCard(true)}
+      className="relative inline-flex size-10 items-center justify-center rounded-xl bg-accent-soft text-accent hover:bg-accent/20"
+    >
+      <Info className="size-6" aria-hidden />
+      {note && (
+        <span
+          aria-hidden
+          className="absolute -top-0.5 -right-0.5 size-3 rounded-full border-2 border-paper bg-accent"
+        />
+      )}
+    </button>
+  )
 
   return (
     <section className="grid grid-cols-[minmax(0,1fr)] content-start gap-3">
@@ -56,36 +75,17 @@ export function GuidedExercise({
         compact={!exercise.catalog_id}
       />
 
-      {/* The card's button sits beside the name, never over the picture. */}
+      {/* The card's button never covers the picture: at the end of the figures' row, which has
+          room to spare, or beside the name when there are no figures. */}
       <div className="flex items-start gap-2">
         <h2 className="line-clamp-2 min-w-0 flex-1 font-display text-2xl leading-tight font-semibold tracking-tight [overflow-wrap:anywhere]">
           {exercise.name}
         </h2>
-        {hasCard(exercise, linked, progress) && (
-          <button
-            type="button"
-            title="Cómo se hace"
-            // The dot says there is a note of the person's own.
-            aria-label={note ? 'Cómo se hace, con tu nota' : 'Cómo se hace'}
-            onClick={() => setCard(true)}
-            // 40 px to touch, in a row that stays as tall as the name's first line.
-            className="relative -my-1.5 -mr-1 inline-flex size-10 shrink-0 items-center justify-center rounded-full text-accent hover:bg-accent-soft"
-          >
-            <span className="flex size-8 items-center justify-center rounded-full border border-accent">
-              <Info className="size-5" aria-hidden />
-            </span>
-            {note && (
-              <span
-                aria-hidden
-                className="absolute top-0.5 right-0.5 size-3 rounded-full border-2 border-paper bg-accent"
-              />
-            )}
-          </button>
-        )}
+        {!hasFigures && cardButton && <div className="-my-1.5 shrink-0">{cardButton}</div>}
       </div>
 
-      {(plan || (!showsKilos && exercise.load) || rest > 0) && (
-        <div className="flex flex-wrap gap-2">
+      {hasFigures && (
+        <div className="flex flex-wrap items-center gap-2">
           {plan && <Figure icon={<Repeat className="size-5" />} label="Series" value={plan} />}
           {!showsKilos && exercise.load && (
             <Figure icon={<Weight className="size-5" />} label="Carga" value={exercise.load} />
@@ -97,6 +97,7 @@ export function GuidedExercise({
               value={formatCountdown(rest)}
             />
           )}
+          {cardButton && <div className="ml-auto shrink-0">{cardButton}</div>}
         </div>
       )}
 
