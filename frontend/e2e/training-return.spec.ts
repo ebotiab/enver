@@ -284,10 +284,15 @@ test.describe('back to the guided workout, when things go wrong', () => {
       (url) => url.pathname === '/api/routines',
       (route) => route.fulfill({ json: [{ ...gym, id: 2, name: 'Otra' }] }),
     )
+    // Back on the page that was opened, with nothing to show of the routine.
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Deporte', level: 1 })).toBeVisible()
-    await expect(page).not.toHaveURL(/entreno=/)
+    await expect(page).toHaveURL(/\/$/)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await expect(page.getByRole('dialog')).toHaveCount(0)
+    // An address naming it drops it too, and stays in Deporte.
+    await page.goto('/deporte?v=rutinas&entreno=1')
+    await expect(page).toHaveURL(/\/deporte\?v=rutinas$/)
+    await expect(page.getByRole('heading', { name: 'Deporte', level: 1 })).toBeVisible()
     // Nor again later, in the same rest.
     await page.goto('/agenda')
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
