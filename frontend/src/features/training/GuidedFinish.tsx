@@ -157,13 +157,17 @@ export function GuidedFinish({
       // Once a save has been sent, look first: what is on screen now replaces what got there.
       const before = session.saveTried ? await savedBefore(key, signal) : null
       if (!session.saveTried || !session.saveKey) onTried(key)
-      const { error, response } = before
-        ? await api.PUT('/api/workouts/{workout_id}', {
-            params: { path: { workout_id: before.id } },
-            body,
-            signal,
-          })
-        : await api.POST('/api/workouts', { body, signal })
+      const put = (id: number) =>
+        api.PUT('/api/workouts/{workout_id}', {
+          params: { path: { workout_id: id } },
+          body,
+          signal,
+        })
+      const sent = before ? await put(before.id) : await api.POST('/api/workouts', { body, signal })
+      // 200 to a POST: a save sent before got there after the look, and comes back as it was
+      // sent then. What is on screen now replaces it, as when the look finds it.
+      const { error, response } =
+        !before && sent.data && sent.response.status === 200 ? await put(sent.data.id) : sent
       if (error && refused(response.status)) {
         setOpen(true)
         return setSaving('refused')

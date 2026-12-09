@@ -146,10 +146,12 @@ export async function mockApi(page: Page, answers: Answers = {}) {
           typeof answer === 'function' ? await (answer as (r: Route) => unknown)(route) : answer
         return route.fulfill({ json })
       }
-      // Anything not listed: an empty list for a read, "done" for a change that echoes its body.
+      // Anything not listed: an empty list for a read, "done" for a change that echoes its body
+      // (created, for a POST: a guided workout's save answered 200 was already there).
       if (request.method() === 'GET') return route.fulfill({ json: [] })
       if (request.method() === 'DELETE') return route.fulfill({ status: 204 })
-      return route.fulfill({ json: { id: 999, ...(body as object) } })
+      const status = request.method() === 'POST' ? 201 : 200
+      return route.fulfill({ status, json: { id: 999, ...(body as object) } })
     },
   )
   return {
