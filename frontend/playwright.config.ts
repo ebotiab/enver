@@ -33,6 +33,20 @@ const port = Number(process.env.E2E_PORT)
 const baseURL = `http://127.0.0.1:${port}`
 const buildPort = Number(process.env.E2E_BUILD_PORT)
 const buildURL = `http://127.0.0.1:${buildPort}`
+// For the pictures of SHOTS=1 (e2e/shots.ts), which must come out the same every time. The
+// browser draws a page in tiles, and redraws only the part of a tile that changed: the smoothed
+// edge of a shape cut by either border comes out a shade different, and where the borders fall
+// depends on when each answer of the API arrived. So: the whole tile again, and one tile a layer.
+const SHOTS_ARGS =
+  process.env.SHOTS === '1'
+    ? [
+        '--disable-partial-raster',
+        '--default-tile-width=8192',
+        '--default-tile-height=8192',
+        '--max-untiled-layer-width=8192',
+        '--max-untiled-layer-height=8192',
+      ]
+    : []
 /** The tests of the built app, with its service worker. */
 const INSTALLED = /offline\.spec\.ts$/
 
@@ -57,7 +71,7 @@ export default defineConfig({
       ...(process.env.ENVER_CHROME_PATH ? { executablePath: process.env.ENVER_CHROME_PATH } : {}),
       // A microphone that needs neither a device nor a person to allow it: the browser records
       // a made-up tone (e2e/assistant.spec.ts records with the browser's own recorder once).
-      args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+      args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', ...SHOTS_ARGS],
     },
   },
   webServer: [

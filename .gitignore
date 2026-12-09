@@ -35,3 +35,6 @@ test-results-*/
 frontend/public/.exercises-next/
 frontend/public/.exercises-old/
 backend/src/enver/exercises.json.next
+
+# Pictures of the screens taken by the browser tests with SHOTS=1 (frontend/e2e/shots.ts)
+frontend/shots*/

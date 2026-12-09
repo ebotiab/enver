@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { emptyToday, mockApi, NOW, profile, TODAY } from './api.ts'
+import { shot } from './shots.ts'
 
 const event = {
   id: 1,
@@ -99,6 +100,7 @@ test('draws the day as a line, in order, with now in its place', async ({ page }
     /Comida\s*Lentejas/,
     /Cena\s*Tortilla/,
   ])
+  await shot(page, 'today')
 })
 
 test('logs a planned routine and leaves a paused one alone', async ({ page }) => {

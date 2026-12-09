@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import { mockApi, NOW, TODAY } from './api.ts'
+import { shot } from './shots.ts'
 
 // TODAY is Monday 30 November 2026: the week on screen runs from 30 nov to 6 dic.
 const press = {
@@ -1997,6 +1998,9 @@ test.describe('the guided workout at a glance', () => {
     const screen = page.getByRole('dialog', { name: 'Entreno: Fuerza A' })
     await expect(screen.getByRole('button', { name: 'Ver la otra foto' })).toBeVisible()
     await expect(screen.getByRole('button', { name: 'Detener la foto' })).toHaveCount(0)
+    // The only test to take this screen's picture from: elsewhere its two pictures take turns
+    // by real time, so which one is caught depends on how long the test took to get there.
+    await shot(page, 'guided-workout')
   })
 
   test('shows the neutral icon while the catalog is not there', async ({ page }) => {

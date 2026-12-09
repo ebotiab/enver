@@ -3,6 +3,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { emptyToday, mockApi, NOW, TODAY, user } from './api.ts'
+import { shot } from './shots.ts'
 
 // The built app with its service worker (src/sw.ts), in the project `installed`: the only tests
 // that run against `vite build`, because the worker does not exist in development. Opening the
@@ -119,6 +120,7 @@ test('opens again without a connection, with what was last seen', async ({ page 
   expect(
     failed.filter((path) => !path.startsWith('/api/') && !path.startsWith('/_vercel/')),
   ).toEqual([])
+  await shot(page, 'offline-today')
 
   // The shopping list too, at its own address, though its tab was never opened.
   await page.goto('/comida?v=compra')

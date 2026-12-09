@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { mockApi, TODAY } from './api.ts'
+import { shot } from './shots.ts'
 
 function task(
   id: number,
@@ -199,6 +200,7 @@ test('shows each habit with its streaks and which days of the last weeks it was 
   // Nothing before the habit started, nothing after today.
   await expect(running.getByRole('img', { name: /31 de octubre/ })).toHaveCount(0)
   await expect(running.getByRole('img', { name: /1 de diciembre/ })).toHaveCount(0)
+  await shot(page, 'agenda-habits')
 })
 
 test('draws no history while it cannot be read, and offers to retry', async ({ page }) => {
