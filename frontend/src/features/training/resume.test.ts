@@ -71,6 +71,10 @@ describe('bringing the person back to a rest', () => {
     const over = reopen(left, 1, '2026-12-08', T0 + 120_000)
     expect(over.session.restEndsAt).toBeNull()
     expect(over.restEnd).toEqual({ at: T0 + 90_000, late: true })
-    expect(reopen(null, 1, '2026-12-08', T0).session).toEqual(startSession(1, '2026-12-08', T0))
+    // A new workout, with a key of its own (each start makes a different one).
+    expect(reopen(null, 1, '2026-12-08', T0).session).toEqual({
+      ...startSession(1, '2026-12-08', T0),
+      saveKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    })
   })
 })
