@@ -91,7 +91,9 @@ export function GuidedFinish({
   useEffect(() => () => attempt.current?.abort(), [])
   // The summary opens at its top, wherever the workout's screen was scrolled to.
   const sectionRef = useRef<HTMLElement>(null)
-  useEffect(() => sectionRef.current?.scrollIntoView({ block: 'start' }), [])
+  useEffect(() => {
+    sectionRef.current?.scrollIntoView({ block: 'start' })
+  }, [])
   const [discarding, setDiscarding] = useState(false)
   const ended = session.endedAt ?? session.startedAt
   const minutes = workedMinutes(session)
