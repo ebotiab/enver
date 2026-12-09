@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { Exercise } from '../../api/client'
 import {
   DEFAULT_REST_SECONDS,
+  newSaveKey,
   addSet,
   advanceRest,
   clearSession,
@@ -442,6 +443,20 @@ describe('the key of a save', () => {
     expect(startSession(1, '2026-11-30', T0).saveKey).not.toBe(session.saveKey)
     saveSession(storage, 1, session)
     expect(loadSession(storage, 1, 1, T0)?.saveKey).toBe(session.saveKey)
+  })
+
+  it('is a valid UUID where the browser has no randomUUID (not a secure context)', () => {
+    const real = globalThis.crypto
+    vi.stubGlobal('crypto', { getRandomValues: real.getRandomValues.bind(real) })
+    try {
+      const keys = [newSaveKey(), newSaveKey()]
+      for (const key of keys) {
+        expect(key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+      }
+      expect(keys[1]).not.toBe(keys[0])
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('is missing in a session kept before it existed, which still reads', () => {

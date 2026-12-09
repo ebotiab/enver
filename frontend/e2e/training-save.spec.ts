@@ -192,3 +192,69 @@ for (const size of [
     })
   }
 }
+
+/**
+ * The first save, held while the person leaves, comes back and adds a note, reaches the server
+ * just after the second one looked for it: the second answers 200 with the copy without the note.
+ */
+async function lateFirstSave(page: Page, putStatus = 200) {
+  const server = { puts: [] as unknown[] }
+  let first: Route | null = null
+  await page.route('**/api/workouts', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    const body = route.request().postDataJSON() as Record<string, unknown>
+    if (!first) {
+      first = route
+      return
+    }
+    // The first one gets there now: it is the copy kept, and this one gets it back as it is.
+    const kept = { id: 70, ...(first.request().postDataJSON() as object) }
+    await first.fulfill({ status: 201, json: kept }).catch(() => undefined)
+    return route.fulfill({ status: 200, json: { ...kept, client_key: body.client_key } })
+  })
+  await page.route('**/api/workouts/70', (route) => {
+    server.puts.push(route.request().postDataJSON())
+    return putStatus === 200
+      ? route.fulfill({ json: { id: 70, ...(route.request().postDataJSON() as object) } })
+      : route.fulfill({ status: putStatus, json: { detail: 'Unavailable' } })
+  })
+  return server
+}
+
+async function saveAgainWithANote(page: Page) {
+  const screen = await doTheGym(page)
+  await screen.getByRole('button', { name: 'Guardar entreno' }).click()
+  await expect(screen.getByRole('button', { name: 'Guardando…' })).toBeDisabled()
+  await screen.getByRole('button', { name: 'Salir' }).click()
+  await expect(screen).toBeHidden()
+  await comeBack(page)
+  await screen.getByRole('button', { name: 'Añadir detalles' }).click()
+  await screen.getByLabel('Nota').fill('Hombro bien')
+  await screen.getByRole('button', { name: /Guardar entreno|Reintentar/ }).click()
+  return screen
+}
+
+test('what was added before saving again reaches the copy that got there first', async ({
+  page,
+}) => {
+  await mockApi(page, { 'GET /api/routines': [gym] })
+  const server = await lateFirstSave(page)
+  const screen = await saveAgainWithANote(page)
+  await expect(screen).toBeHidden()
+  await expect(page.getByText('Entreno guardado')).toHaveCount(1)
+  expect(server.puts).toMatchObject([{ notes: 'Hombro bien' }])
+})
+
+test('a failed change of the copy that got there first is a failed save', async ({ page }) => {
+  await mockApi(page, { 'GET /api/routines': [gym] })
+  const server = await lateFirstSave(page, 503)
+  const screen = await saveAgainWithANote(page)
+  await expect(screen.getByRole('alert')).toHaveText(
+    'No se ha guardado. Sigue en este dispositivo.',
+  )
+  await expect(screen.getByRole('button', { name: 'Reintentar' })).toBeEnabled()
+  expect(server.puts).toMatchObject([{ notes: 'Hombro bien' }])
+  // The workout is still on the device, with the note.
+  await page.reload()
+  await expect(screen.getByLabel('Nota')).toHaveValue('Hombro bien')
+})

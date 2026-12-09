@@ -102,9 +102,18 @@ export function setsIn(session: GuidedSession, exercises: readonly Exercise[], i
   return exercise ? setsOf(exercise) + (session.extra[index] ?? 0) : 0
 }
 
-/** A new key for one save (`GuidedSession.saveKey`). */
+/**
+ * A new key for one save (`GuidedSession.saveKey`): a random UUID (version 4). Made from random
+ * bytes where the browser has no `randomUUID`, which only exists in a secure context (not on a
+ * phone opening `make dev` by the local network's address).
+ */
 export function newSaveKey(): string {
-  return crypto.randomUUID()
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
 export function startSession(
