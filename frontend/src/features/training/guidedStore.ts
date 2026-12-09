@@ -63,10 +63,18 @@ function isDetails(value: unknown): boolean {
   )
 }
 
+function isCount(value: unknown): boolean {
+  if (value === undefined) return true
+  if (typeof value !== 'object' || value === null) return false
+  const count = value as Record<string, unknown>
+  return ['index', 'number', 'endsAt', 'seconds'].every((field) => typeof count[field] === 'number')
+}
+
 function isSession(value: unknown): value is Kept {
   if (typeof value !== 'object' || value === null) return false
   const session = value as Record<string, unknown>
   if (!isDetails(session.details)) return false
+  if (!isCount(session.counting)) return false
   if (session.saveTried !== undefined && typeof session.saveTried !== 'boolean') return false
   if (session.saveKey !== undefined && typeof session.saveKey !== 'string') return false
   if (session.restSpan !== undefined && typeof session.restSpan !== 'number') return false

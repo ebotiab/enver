@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { saveSession, startSession, type GuidedSession } from './guided'
-import { bringsBack, leave, reopen, restToResume } from './resume'
+import { bringsBack, leave, reopen, restOverShown, restToResume } from './resume'
 
 const T0 = 1_700_000_000_000
 
@@ -76,5 +76,45 @@ describe('bringing the person back to a rest', () => {
       ...startSession(1, '2026-12-08', T0),
       saveKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
     })
+  })
+})
+
+describe('a set by time counting when the screen opens again', () => {
+  const counting = { index: 1, number: 2, endsAt: T0 + 30_000, seconds: 30 }
+  const kept = { ...startSession(1, '2026-12-08', T0), done: [4, 1], current: 1, counting }
+
+  it('goes on counting while its time is not up', () => {
+    const opened = reopen(kept, 1, '2026-12-08', T0 + 12_000)
+    expect(opened.session.counting).toEqual(counting)
+    expect(opened.restEnd).toBeNull()
+  })
+
+  it('is over when its time went by, left to tick by hand, and says nothing of a rest', () => {
+    for (const at of [T0 + 30_000, T0 + 600_000]) {
+      const opened = reopen(kept, 1, '2026-12-08', at)
+      expect(opened.session.counting).toBeUndefined()
+      expect(opened.session.done).toEqual([4, 1])
+      expect(opened.session.restEndsAt).toBeNull()
+      expect(opened.restEnd).toBeNull()
+    }
+  })
+})
+
+describe('the word that a rest is over', () => {
+  it('is said up to an hour after the rest ended, and never after', () => {
+    const end = { at: T0, late: true }
+    expect(restOverShown(end, T0 + 59 * 60_000)).toBe(true)
+    expect(restOverShown(end, T0 + 60 * 60_000 - 1)).toBe(true)
+    expect(restOverShown(end, T0 + 60 * 60_000)).toBe(false)
+    expect(restOverShown(end, T0 + 3 * 3600_000)).toBe(false)
+    // Seen at once or not, the same.
+    expect(restOverShown({ at: T0, late: false }, T0 + 2 * 3600_000)).toBe(false)
+    expect(restOverShown(null, T0)).toBe(false)
+  })
+
+  it('is not mentioned on opening past the same hour', () => {
+    const kept = { ...resting(1, 0), restEndsAt: T0 }
+    expect(reopen(kept, 1, '2026-12-08', T0 + 59 * 60_000).restEnd).toEqual({ at: T0, late: true })
+    expect(reopen(kept, 1, '2026-12-08', T0 + 60 * 60_000).restEnd).toBeNull()
   })
 })
