@@ -1,0 +1,142 @@
+# Takes a picture of every screen the browser tests visit, before and after a pull request, in
+# one job, and hands what changed to NaIA as an artifact. NaIA shows the pictures to the owner
+# and the design gate (design-gate.yml) reads how many screens differ.
+#
+# It comes from NaIA's kit (github.com/ebotiab/naia, docs/design-gate/, which has the agreement on
+# the artifact). One thing is this project's own: only the tests tagged `@shot` run, because the
+# files that take a picture hold half of the browser tests and each side would take minutes.
+# frontend/e2e/shots.ts fails a test that takes a picture without the tag.
+#
+# "After" is main as it would be with the pull request merged; "before" is main as it is. Both are
+# drawn by the same browser on the same machine, minutes apart: pictures of the same screen then
+# come out identical byte for byte, so a file that differs is a screen that changed.
+name: Screenshots
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    name: Before and after
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out main with the pull request merged
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: after
+          # The merge and its two parents: the first is the main it was merged into.
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Find the main it was merged into
+        id: base
+        shell: bash
+        run: echo "sha=$(git -C after rev-parse 'HEAD^1')" >> "$GITHUB_OUTPUT"
+      - name: Check out main as it is
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.base.outputs.sha }}
+          path: before
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            after/frontend/package-lock.json
+            before/frontend/package-lock.json
+      - name: Take the pictures of both
+        shell: bash
+        run: |
+          set -euo pipefail
+          for side in before after; do
+            cd "$GITHUB_WORKSPACE/$side/frontend"
+            # A side from before the project took pictures has none: its screens count as new.
+            if ! [ -f e2e/shots.ts ]; then
+              echo "$side: no e2e/shots.ts, so no pictures."
+              continue
+            fi
+            # Only the test files that take a picture, and in them only the tests tagged for it.
+            mapfile -t specs < <(grep -rlE '\bshot\(' e2e --include='*.spec.ts' --include='*.spec.tsx' || true)
+            if [ "${#specs[@]}" -eq 0 ]; then
+              echo "$side: no test takes a picture."
+              continue
+            fi
+            npm ci
+            # Only the browser: the runner image already has Chromium's system libraries.
+            npx playwright install chromium
+            SHOTS=1 SHOTS_DIR="$GITHUB_WORKSPACE/raw/$side" npx playwright test --reporter=dot --grep @shot "${specs[@]}"
+          done
+      - name: Compare them and pack what changed
+        shell: bash
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p raw/before raw/after out
+          pictures() { (cd "raw/$1" && find . -type f -name '*.png' | sed 's|^\./||'); }
+          # Every picture is at <view>/<name>.png. One anywhere else would be left out of the
+          # comparison without a word, and its screen would pass as unchanged: stop instead.
+          odd="$({ pictures before; pictures after; } | grep -vE '^[^/]+/[^/]+\.png$' || true)"
+          if [ -n "$odd" ]; then
+            echo "::error::These pictures are not at <view>/<name>.png, so they cannot be compared. Give every Playwright project a name, and no slash to a picture's name."
+            echo "$odd"
+            exit 1
+          fi
+          screens='[]'
+          while IFS= read -r file; do
+            view="${file%%/*}"
+            name="${file#*/}"
+            name="${name%.png}"
+            before=""
+            after=""
+            if [ -f "raw/before/$file" ] && [ -f "raw/after/$file" ]; then
+              if cmp -s "raw/before/$file" "raw/after/$file"; then status=same; else status=changed; fi
+            elif [ -f "raw/after/$file" ]; then
+              status=added
+            else
+              status=removed
+            fi
+            # A screen that looks the same is only listed: its pictures stay out of the artifact.
+            if [ "$status" = changed ] || [ "$status" = removed ]; then
+              before="before/$file"
+              mkdir -p "out/before/$view"
+              cp "raw/before/$file" "out/$before"
+            fi
+            if [ "$status" = changed ] || [ "$status" = added ]; then
+              after="after/$file"
+              mkdir -p "out/after/$view"
+              cp "raw/after/$file" "out/$after"
+            fi
+            screens="$(jq -c \
+              --arg name "$name" --arg view "$view" --arg status "$status" \
+              --arg before "$before" --arg after "$after" \
+              '. + [{name: $name, view: $view, status: $status,
+                     before: (($before | select(. != "")) // null),
+                     after: (($after | select(. != "")) // null)}]' <<<"$screens")"
+          done < <({ pictures before; pictures after; } | sort -u)
+          jq -n --arg base "$BASE" --arg head "$HEAD" --argjson screens "$screens" \
+            '{version: 1, base: $base, head: $head, screens: $screens}' > out/manifest.json
+          {
+            echo "### Screenshots, before and after"
+            jq -r '"\([.screens[] | select(.status != "same")] | length) of \(.screens | length) screens differ from main."' out/manifest.json
+            echo
+            jq -r '.screens[] | select(.status != "same") | "- \(.status): \(.name) (\(.view))"' out/manifest.json
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Hand them to NaIA
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # Named for the commit: NaIA and the gate look for exactly this, from a run on it.
+          name: naia-shots-${{ github.event.pull_request.head.sha }}
+          path: out
+          retention-days: 14
+          if-no-files-found: error
+          overwrite: true

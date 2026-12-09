@@ -253,6 +253,7 @@ it there in the same pull request.
 - `Makefile`: one target per task (below). `scripts/`: what the Makefile runs (`doctor.sh`, `steps.sh`, `db-name.sh`).
 - `docker-compose.yml`: the local PostgreSQL 18 on port 5434, one Compose project (`enver`) shared by every checkout of the repository.
 - `.github/workflows/ci.yml`: the CI; `.github/scripts/what-changed.sh` decides which half a pull request can affect. `make check` audits the workflows with zizmor: keep `persist-credentials: false` on checkouts and pinned actions. The visor half is `make check-frontend-static` plus the Playwright tests in four parallel shards (`make check-frontend-e2e` with `E2E_SHARD=n/4`, one job each); `make check-frontend` runs both, and the required check `Frontend` fails if any of those jobs fails or is cancelled. Its `ty preview` job is informational: it never fails. `.github/dependabot.yml`: weekly grouped dependency updates.
+- `.github/workflows/shots.yml` and `design-gate.yml`: the pictures of every pull request, before and after, and the commit status `Design` that makes a visible change wait for the owner (Conventions, "What changes on screen waits for the owner"). They come from NaIA's kit (`github.com/ebotiab/naia`, `docs/design-gate/`); `frontend/e2e/shots.ts` takes the pictures.
 - `vercel.json`: one Vercel project with two services, the visor and the API (Python functions) under `/api`. `.github/workflows/deploy.yml`: migrates, then deploys production, and tells the owner on the pull request. `.github/workflows/blocked.yml`: tells the owner when something gets the label `bloqueada`.
 - `.agents/skills/`: skills for agents (`.claude/skills` links here). The project's own procedures
   (`change-the-api`, `add-a-screen`, `ship-a-change`, `use-the-api`, `use-the-mcp-tools`,
@@ -304,6 +305,20 @@ Single checks while working: `cd backend && uv run pytest tests/test_api.py -k h
   `gh pr merge --squash`. In every case, pass `--subject "$pr_title"` with the final PR title
   as described in `ship-a-change`. This holds only while `main` requires those checks (README, "Deploy"): the
   `ship-a-change` skill looks before marking and, on an unprotected `main`, waits for the CI itself.
+- **What changes on screen waits for the owner.** On every pull request `shots.yml` runs the
+  browser tests tagged `@shot` on `main` and on `main` with the pull request merged, and
+  `design-gate.yml` sets the commit status `Design` from the pictures: `success` when every screen
+  came out the same; `pending` when one differs, is new or is gone, when the pictures could not be
+  taken, or when the pull request changes how agents or checks work (`.claude/`, `.github/`,
+  `.agents/`, `AGENTS.md`, `CLAUDE.md`, `scripts/cloud-setup.sh`, `frontend/e2e/shots.ts`,
+  `frontend/playwright.config.ts`). The owner sees before and after in NaIA, their cockpit over
+  GitHub, and approves there; NaIA merges. So "Merge on green" has one more condition: mark
+  `--auto` only if `main` requires `Design` next to `Backend` and `Frontend`; if it does not, wait
+  for `Design` yourself and merge only on `success`. On `pending`, a complete pull request with
+  its checks green is the end of your task: say that it waits for the owner and stop. Never set
+  `Design` yourself. A new screen, or a state of one worth a look, gets its picture from the test
+  that reaches it: `await shot(page, 'name')` (`e2e/shots.ts`) in a test tagged
+  `{ tag: '@shot' }`; a screen that moves by itself is taken under reduced motion.
 - **Merging is deploying.** A push to `main` deploys through `deploy.yml` (migrate, then deploy). Nothing is deployed by hand.
 - **Check production after merging.** A task that touches `backend/` ends when production runs the
   new commit without errors: `cd backend && uv run enver obs status --commit <merge commit> --wait 15`

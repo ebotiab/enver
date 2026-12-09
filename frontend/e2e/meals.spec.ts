@@ -89,7 +89,7 @@ const shopping = {
   ],
 }
 
-test('shows each planned meal in its day and slot', async ({ page }) => {
+test('shows each planned meal in its day and slot', { tag: '@shot' }, async ({ page }) => {
   await mockApi(page, {
     'GET /api/meals': [
       meal(TODAY, 'lunch', {

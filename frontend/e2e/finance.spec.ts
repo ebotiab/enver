@@ -326,7 +326,7 @@ test('asks for another month, keeps it in the URL and comes back', async ({ page
   await expect.poll(() => asked).toContain('/api/finance/summary?month=2026-02')
 })
 
-test('shows the net worth and the accounts grouped by kind', async ({ page }) => {
+test('shows the net worth and the accounts grouped by kind', { tag: '@shot' }, async ({ page }) => {
   await mockApi(page, everything)
   await page.goto('/dinero?v=patrimonio')
   await expect(page.getByRole('paragraph').filter({ hasText: '27.680 €' })).toBeVisible()
