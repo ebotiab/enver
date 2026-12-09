@@ -55,6 +55,12 @@ export type GuidedSession = {
    */
   saveTried?: boolean
   /**
+   * The key sent with every attempt to save this workout (`client_key`), made when it starts:
+   * the server keeps one workout per key, so a save that arrives late never makes a second one.
+   * Missing in sessions started before it existed: the first save makes it.
+   */
+  saveKey?: string
+  /**
    * Set when the running rest was also started on the iPhone's own timer (rest.ts), so that it is
    * not offered again for the same rest. Missing otherwise, and in older sessions.
    */
@@ -96,10 +102,21 @@ export function setsIn(session: GuidedSession, exercises: readonly Exercise[], i
   return exercise ? setsOf(exercise) + (session.extra[index] ?? 0) : 0
 }
 
-export function startSession(routineId: number, day: string, now: number): GuidedSession {
+/** A new key for one save (`GuidedSession.saveKey`). */
+export function newSaveKey(): string {
+  return crypto.randomUUID()
+}
+
+export function startSession(
+  routineId: number,
+  day: string,
+  now: number,
+  saveKey: string = newSaveKey(),
+): GuidedSession {
   return {
     routineId,
     day,
+    saveKey,
     startedAt: now,
     endedAt: null,
     current: 0,

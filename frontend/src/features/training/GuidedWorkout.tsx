@@ -308,7 +308,9 @@ export function GuidedWorkout({ routine, onClose }: Props) {
             done={sets.done}
             total={sets.total}
             onDetails={(details) => setSession((current) => withDetails(current, details))}
-            onTried={() => setSession((current) => ({ ...current, saveTried: true }))}
+            onTried={(saveKey) =>
+              setSession((current) => ({ ...current, saveTried: true, saveKey }))
+            }
             onBack={() => change({ ...session, endedAt: null })}
             onDone={() => {
               clearSession(deviceStorage(), user.id, routine.id)

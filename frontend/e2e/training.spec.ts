@@ -1057,6 +1057,8 @@ test.describe('the guided workout', () => {
         effort: null,
         pain: null,
         notes: '',
+        // The key of this workout's saves: the server keeps one workout per key.
+        client_key: expect.stringMatching(/^[0-9a-f-]{36}$/),
         // The sets ticked, with what the plan says: there is no last session.
         sets: [
           ...Array.from({ length: 4 }, () => ({ exercise: 'Press banca', reps: 8, load_kg: 40 })),

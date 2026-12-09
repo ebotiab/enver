@@ -432,6 +432,30 @@ describe('a save already sent', () => {
   })
 })
 
+describe('the key of a save', () => {
+  it('is made when the workout starts, different each time, and kept on the device', () => {
+    const storage = memory()
+    const session = startSession(1, '2026-11-30', T0)
+    expect(session.saveKey).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    )
+    expect(startSession(1, '2026-11-30', T0).saveKey).not.toBe(session.saveKey)
+    saveSession(storage, 1, session)
+    expect(loadSession(storage, 1, 1, T0)?.saveKey).toBe(session.saveKey)
+  })
+
+  it('is missing in a session kept before it existed, which still reads', () => {
+    const storage = memory()
+    const { saveKey: _, ...older } = startSession(1, '2026-11-30', T0)
+    storage.setItem('enver:entreno:1:1', JSON.stringify(older))
+    const loaded = loadSession(storage, 1, 1, T0)
+    expect(loaded).not.toBeNull()
+    expect(loaded?.saveKey).toBeUndefined()
+    storage.setItem('enver:entreno:1:1', JSON.stringify({ ...older, saveKey: 7 }))
+    expect(loadSession(storage, 1, 1, T0)).toBeNull()
+  })
+})
+
 describe('where each exercise stands', () => {
   const exercises = [exercise({ sets: 2 }), exercise({ sets: 3 }), exercise({ sets: 1 })]
 

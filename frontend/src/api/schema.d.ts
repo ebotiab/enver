@@ -601,7 +601,11 @@ export interface paths {
          */
         get: operations["list_workouts_api_workouts_get"];
         put?: never;
-        /** Create Workout */
+        /**
+         * Create Workout
+         * @description Log a workout. With a `client_key` the person already saved, it answers 200 with that
+         *     workout as it is, and writes nothing.
+         */
         post: operations["create_workout_api_workouts_post"];
         delete?: never;
         options?: never;
@@ -3971,6 +3975,8 @@ export interface components {
             started_at?: string | null;
             /** Ended At */
             ended_at?: string | null;
+            /** Client Key */
+            client_key?: string | null;
             /** Id */
             id: number;
         };
@@ -4008,6 +4014,8 @@ export interface components {
             started_at?: string | null;
             /** Ended At */
             ended_at?: string | null;
+            /** Client Key */
+            client_key?: string | null;
         };
         /**
          * WorkoutSet
@@ -5361,6 +5369,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Already saved with this `client_key`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workout"];
+                };
+            };
             /** @description Successful Response */
             201: {
                 headers: {

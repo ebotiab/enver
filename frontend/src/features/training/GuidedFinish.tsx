@@ -2,7 +2,9 @@
 // button that saves it, always in reach at the bottom. Everything has a value already, so saving
 // without touching anything is right; effort, pain, the result and a note are there only for
 // whoever wants them, folded away, and kept in the workout on the device like the rest. If saving
-// fails the workout stays on the device, and the same button tries again without saving it twice.
+// fails the workout stays on the device, and the same button tries again without saving it twice:
+// every attempt carries the workout's key, and the server keeps one workout per key. A save with no
+// answer gives up after SAVE_SECONDS; one the server refuses says so instead of offering a retry.
 import { ChevronDown, Clock, Dumbbell, ListChecks, Timer } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
@@ -19,6 +21,7 @@ import {
   movedKg,
   underAMinute,
   workedMinutes,
+  newSaveKey,
   type FinishDetails,
   type GuidedSession,
 } from './guided'
@@ -26,6 +29,22 @@ import { STATUS_LABELS } from './labels'
 import { formatKg, type ExerciseSets } from './progress'
 
 type Status = Workout['status']
+
+/**
+ * How long a save waits for an answer before it counts as failed. A save is a few kilobytes: on
+ * one bar of coverage, with the server waking up (a cold function and database, a few seconds
+ * each), it gets there well within this; longer than this, the person is better off with the
+ * notice and the retry, which carries the same key and cannot make a second workout.
+ */
+export const SAVE_SECONDS = 20
+
+/**
+ * A refusal of what was sent, that sending the same again will not change. Anything else (a 404
+ * of a copy deleted meanwhile, a 5xx, no answer) may go through on a retry.
+ */
+function refused(status: number): boolean {
+  return status === 400 || status === 422
+}
 
 type Props = {
   routine: Routine
@@ -36,8 +55,8 @@ type Props = {
   total: number
   /** A detail chosen: it goes into the workout kept on the device. */
   onDetails: (change: FinishDetails) => void
-  /** A save is about to be sent: the workout on the device remembers it. */
-  onTried: () => void
+  /** A save is about to be sent, with this key: the workout on the device remembers both. */
+  onTried: (saveKey: string) => void
   onBack: () => void
   /** Saved or discarded: the workout is over. */
   onDone: () => void
@@ -56,7 +75,7 @@ export function GuidedFinish({
 }: Props) {
   const timeZone = useProfile().data?.timezone
   // Not a mutation of the shared cache: a failure here is said once, by the summary itself.
-  const [saving, setSaving] = useState<'idle' | 'saving' | 'failed'>('idle')
+  const [saving, setSaving] = useState<'idle' | 'saving' | 'failed' | 'refused'>('idle')
   const details = session.details ?? {}
   const status: Status = details.status ?? (done === total ? 'done' : 'adapted')
   // Open from the start when something was already chosen (a failed save, back from the workout).
@@ -64,6 +83,15 @@ export function GuidedFinish({
     details.effort != null || details.pain != null || Boolean(details.notes) || !!details.status,
   )
   const detailsRef = useRef<HTMLDivElement>(null)
+  // Only a tap on "Añadir detalles" brings them into view: opened from the start, the summary
+  // stays at its top, with the title and the figures.
+  const scrollToDetails = useRef(false)
+  // The save on its way, if any: leaving the summary lets it go, so a late answer changes nothing.
+  const attempt = useRef<AbortController | null>(null)
+  useEffect(() => () => attempt.current?.abort(), [])
+  // The summary opens at its top, wherever the workout's screen was scrolled to.
+  const sectionRef = useRef<HTMLElement>(null)
+  useEffect(() => sectionRef.current?.scrollIntoView({ block: 'start' }), [])
   const [discarding, setDiscarding] = useState(false)
   const ended = session.endedAt ?? session.startedAt
   const minutes = workedMinutes(session)
@@ -74,7 +102,9 @@ export function GuidedFinish({
 
   // Opened, the details come into view instead of staying under the fixed buttons.
   useEffect(() => {
-    if (open) detailsRef.current?.scrollIntoView({ block: 'start' })
+    if (!open || !scrollToDetails.current) return
+    scrollToDetails.current = false
+    detailsRef.current?.scrollIntoView({ block: 'start' })
   }, [open])
 
   /**
@@ -82,23 +112,27 @@ export function GuidedFinish({
    * answer lost on the way. Throws when the server does not answer: then nothing is sent, since
    * it cannot be told whether that would make a second one.
    */
-  async function savedBefore(): Promise<Workout | null> {
+  async function savedBefore(key: string, signal: AbortSignal): Promise<Workout | null> {
     const { data, error } = await api.GET('/api/workouts', {
       params: { query: { start: session.day, end: session.day } },
+      signal,
     })
     if (error || !data) throw new Error('No answer')
     return (
       data.find(
         (workout) =>
-          workout.routine_id === routine.id &&
-          workout.started_at != null &&
-          Date.parse(workout.started_at) === session.startedAt,
+          workout.client_key === key ||
+          // A save sent before sessions had a key.
+          (workout.routine_id === routine.id &&
+            workout.started_at != null &&
+            Date.parse(workout.started_at) === session.startedAt),
       ) ?? null
     )
   }
 
   async function save() {
     setSaving('saving')
+    const key = session.saveKey ?? newSaveKey()
     const body = {
       routine_id: routine.id,
       title: routine.name,
@@ -111,20 +145,33 @@ export function GuidedFinish({
       pain: details.pain ?? null,
       notes: (details.notes ?? '').trim(),
       sets: logged,
+      client_key: key,
     }
+    const controller = new AbortController()
+    attempt.current = controller
+    const timer = window.setTimeout(() => controller.abort(), SAVE_SECONDS * 1000)
+    const { signal } = controller
     try {
       // Once a save has been sent, look first: what is on screen now replaces what got there.
-      const before = session.saveTried ? await savedBefore() : null
-      if (!session.saveTried) onTried()
-      const { error } = before
+      const before = session.saveTried ? await savedBefore(key, signal) : null
+      if (!session.saveTried || !session.saveKey) onTried(key)
+      const { error, response } = before
         ? await api.PUT('/api/workouts/{workout_id}', {
             params: { path: { workout_id: before.id } },
             body,
+            signal,
           })
-        : await api.POST('/api/workouts', { body })
+        : await api.POST('/api/workouts', { body, signal })
+      if (error && refused(response.status)) {
+        setOpen(true)
+        return setSaving('refused')
+      }
       if (error) throw new Error('Refused')
     } catch {
       return setSaving('failed')
+    } finally {
+      window.clearTimeout(timer)
+      if (attempt.current === controller) attempt.current = null
     }
     void queryClient.invalidateQueries()
     toast('Entreno guardado')
@@ -156,7 +203,11 @@ export function GuidedFinish({
 
   return (
     <>
-      <section className="grid content-start gap-3" aria-label="Resumen del entreno">
+      <section
+        ref={sectionRef}
+        className="grid scroll-mt-3 content-start gap-3"
+        aria-label="Resumen del entreno"
+      >
         <h2 className="font-display text-xl font-semibold tracking-tight">
           {empty ? 'Sin series marcadas' : 'Entreno terminado'}
         </h2>
@@ -179,7 +230,10 @@ export function GuidedFinish({
         <Button
           variant="quiet"
           aria-expanded={open}
-          onClick={() => setOpen((shown) => !shown)}
+          onClick={() => {
+            scrollToDetails.current = !open
+            setOpen(!open)
+          }}
           className="justify-self-start"
         >
           Añadir detalles
@@ -228,9 +282,11 @@ export function GuidedFinish({
         aria-label="Acciones"
         className="sticky bottom-0 -mx-4 grid gap-2 border-t border-line bg-paper px-4 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       >
-        {failed && (
+        {(failed || saving === 'refused') && (
           <p role="alert" className="text-sm leading-tight font-medium text-danger">
-            No se ha guardado. Sigue en este dispositivo.
+            {failed
+              ? 'No se ha guardado. Sigue en este dispositivo.'
+              : 'No se puede guardar así. Revisa los detalles.'}
           </p>
         )}
         {empty ? backButton : saveButton}

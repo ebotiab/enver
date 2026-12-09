@@ -2093,6 +2093,7 @@
           "training"
         ],
         "summary": "Create Workout",
+        "description": "Log a workout. With a `client_key` the person already saved, it answers 200 with that\nworkout as it is, and writes nothing.",
         "operationId": "create_workout_api_workouts_post",
         "security": [
           {
@@ -2115,6 +2116,16 @@
         "responses": {
           "201": {
             "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workout"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Already saved with this `client_key`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12579,6 +12590,18 @@
             ],
             "title": "Ended At"
           },
+          "client_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Key"
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -12702,6 +12725,18 @@
               }
             ],
             "title": "Ended At"
+          },
+          "client_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Key"
           }
         },
         "type": "object",
