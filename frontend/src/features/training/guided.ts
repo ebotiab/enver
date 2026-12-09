@@ -76,7 +76,15 @@ export type GuidedSession = {
    * sessions.
    */
   leftDuringRest?: number
+  /**
+   * The set that is a time counting, so that a reload, the phone dropping the page or «Salir» and
+   * «Seguir» go on with what was left of it. Missing when none counts, and in older sessions.
+   */
+  counting?: SetCount
 }
+
+/** A set that is a time, counting: its exercise and number, when it ends and how long it is. */
+export type SetCount = { index: number; number: number; endsAt: number; seconds: number }
 
 /** The details of the summary; a field missing is its default. */
 export type FinishDetails = {

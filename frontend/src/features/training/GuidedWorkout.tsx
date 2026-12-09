@@ -46,11 +46,12 @@ import { GuidedExercise } from './GuidedExercise'
 import { GuidedTop } from './GuidedHeader'
 import { useCatalog } from './useCatalog'
 import { useFollowNext } from './useFollowNext'
+import { useRestOver } from './useRestOver'
 import { GuidedFinish } from './GuidedFinish'
 import { GuidedNav } from './GuidedNav'
 import { lastTimeSets, type SetDraft } from './progress'
 import { RestClock, RestOver, SetClock, SetStart } from './GuidedClock'
-import { leave, reopen, restAgo, type RestEnd } from './resume'
+import { leave, reopen, restAgo, restOverShown, type RestEnd } from './resume'
 import {
   adjustRest,
   isAppleTouch,
@@ -64,16 +65,10 @@ import {
   timedSeconds,
 } from './rest'
 
-/** How often "hace 2 min" looks at the clock while it shows: it never lags a minute behind. */
-const AGO_EVERY_MS = 5000
-
 /** The time, read only in event handlers and effects, never while rendering. */
 function clockNow(): number {
   return Date.now()
 }
-
-/** A set that is a time, counting: which one and when it ends. */
-type SetCount = { index: number; number: number; endsAt: number; seconds: number }
 
 type Props = {
   routine: Routine
@@ -93,7 +88,6 @@ export function GuidedWorkout({ routine, onClose }: Props) {
   const [session, setSession] = useState<GuidedSession>(opened.session)
   const [now, setNow] = useState(() => Date.now())
   const [restEnd, setRestEnd] = useState<RestEnd | null>(opened.restEnd)
-  const [setCount, setSetCount] = useState<SetCount | null>(null)
   // The iPhone's timer: a setting of this device, read once (Ajustes changes it).
   const [phone] = useState(() => {
     const timer = loadPhoneTimer(deviceStorage())
@@ -138,23 +132,26 @@ export function GuidedWorkout({ routine, onClose }: Props) {
   // While a rest or a set runs, look at the clock every second and whenever the page comes back
   // to view: a phone that slept or a tab in the background catch up at once.
   const endsAt = session.restEndsAt
+  // A set that is a time counting: kept in the session, so that a reload goes on with it.
+  const setCount = session.counting ?? null
   const countEndsAt = setCount?.endsAt ?? null
   const look = useEffectEvent(() => {
     const time = Date.now()
     setNow(time)
     if (setCount && time >= setCount.endsAt) {
-      // A set that is a time ticks itself when its time is up, and its rest starts from then.
+      // A set that is a time ticks itself when its time is up, and its rest starts from then. It
+      // rings only on time, as a rest does.
       const count = setCount
       const shown = known ? shownIn(count.index) : undefined
-      setSetCount(null)
       setRestEnd(null)
-      ringAlarm()
+      if (time - count.endsAt < RING_LATE_MS) ringAlarm()
       followedAt.current = time
-      setSession((current) =>
-        (current.done[count.index] ?? 0) < count.number
+      setSession((current) => ({
+        ...((current.done[count.index] ?? 0) < count.number
           ? tickSet(current, exercises, count.index, count.number, count.endsAt, shown)
-          : current,
-      )
+          : current),
+        counting: undefined,
+      }))
       return
     }
     if (endsAt === null || time < endsAt) return
@@ -168,21 +165,7 @@ export function GuidedWorkout({ routine, onClose }: Props) {
     setRestEnd({ at: endsAt, late })
     setSession((current) => (current.restEndsAt === endsAt ? skipRest(current) : current))
   })
-  // While it says how long ago a rest ended, that keeps up with the clock, and catches up at once
-  // when the page comes back to view.
-  const sayingAgo = restEnd?.late === true
-  useEffect(() => {
-    if (!sayingAgo) return
-    const update = () => setNow(Date.now())
-    const interval = window.setInterval(update, AGO_EVERY_MS)
-    document.addEventListener('visibilitychange', update)
-    window.addEventListener('pageshow', update)
-    return () => {
-      window.clearInterval(interval)
-      document.removeEventListener('visibilitychange', update)
-      window.removeEventListener('pageshow', update)
-    }
-  }, [sayingAgo])
+  useRestOver(restEnd, setNow, setRestEnd)
   useEffect(() => {
     if (endsAt === null && countEndsAt === null) return
     const check = () => look()
@@ -202,12 +185,9 @@ export function GuidedWorkout({ routine, onClose }: Props) {
    * word that the rest is over and stops a set that was counting.
    */
   function change(next: GuidedSession, keep = false) {
-    if (!keep) {
-      setRestEnd(null)
-      setSetCount(null)
-    }
+    if (!keep) setRestEnd(null)
     setNow(clockNow())
-    setSession(next)
+    setSession(keep ? next : { ...next, counting: undefined })
   }
 
   /** Leave the screen; the rest running, if any, does not bring the person back (resume.ts). */
@@ -248,8 +228,12 @@ export function GuidedWorkout({ routine, onClose }: Props) {
     const time = clockNow()
     // The bar grows with the count: the set stays in view above it.
     followedAt.current = time
-    change(skipRest(session))
-    setSetCount({ index, number, endsAt: time + seconds * 1000, seconds })
+    setRestEnd(null)
+    setNow(time)
+    setSession({
+      ...skipRest(session),
+      counting: { index, number, endsAt: time + seconds * 1000, seconds },
+    })
   }
 
   const index = Math.min(session.current, Math.max(0, exercises.length - 1))
@@ -346,7 +330,7 @@ export function GuidedWorkout({ routine, onClose }: Props) {
                 number={counting.number}
                 left={secondsLeft(counting.endsAt, now)}
                 span={counting.seconds}
-                onStop={() => setSetCount(null)}
+                onStop={() => change(session)}
               />
             ) : restLeft(session, now) > 0 ? (
               <RestClock
@@ -361,11 +345,13 @@ export function GuidedWorkout({ routine, onClose }: Props) {
               <SetStart
                 number={doneHere + 1}
                 seconds={timed}
-                over={restEnd && <RestOver compact ago={restAgo(restEnd, now)} />}
+                over={
+                  restOverShown(restEnd, now) && <RestOver compact ago={restAgo(restEnd, now)} />
+                }
                 onStart={() => startSet(index, doneHere + 1, timed)}
               />
             ) : (
-              restEnd && <RestOver ago={restAgo(restEnd, now)} />
+              restOverShown(restEnd, now) && <RestOver ago={restAgo(restEnd, now)} />
             )}
             <GuidedNav
               first={index === 0}

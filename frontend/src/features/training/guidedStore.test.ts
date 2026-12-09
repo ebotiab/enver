@@ -31,3 +31,21 @@ describe('a rest started on the iPhone', () => {
     expect(loadSession(storage, 1, 1, T0)).toBeNull()
   })
 })
+
+describe('a set by time counting', () => {
+  it('is remembered on the device, and an older session reads without one', () => {
+    const storage = memory()
+    const session = startSession(1, '2026-12-04', T0)
+    const counting = { index: 1, number: 2, endsAt: T0 + 30_000, seconds: 30 }
+    saveSession(storage, 1, { ...session, counting })
+    expect(loadSession(storage, 1, 1, T0)?.counting).toEqual(counting)
+    // Saved by a version of the app before the field existed.
+    storage.setItem('enver:entreno:1:1', JSON.stringify(session))
+    expect(loadSession(storage, 1, 1, T0)).toEqual(session)
+    expect(loadSession(storage, 1, 1, T0)?.counting).toBeUndefined()
+    for (const wrong of [{ ...counting, endsAt: 'pronto' }, { index: 1 }, 30, null]) {
+      storage.setItem('enver:entreno:1:1', JSON.stringify({ ...session, counting: wrong }))
+      expect(loadSession(storage, 1, 1, T0)).toBeNull()
+    }
+  })
+})
