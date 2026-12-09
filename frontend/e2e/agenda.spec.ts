@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { mockApi, TODAY } from './api.ts'
+import { shot } from './shots.ts'
 
 function task(
   id: number,
@@ -161,45 +162,54 @@ test('adds a habit due only on some weekdays', async ({ page }) => {
   ])
 })
 
-test('shows each habit with its streaks and which days of the last weeks it was done', async ({
-  page,
-}) => {
-  const requested: string[] = []
-  await mockApi(page, {
-    'GET /api/habits': habitLists([
-      habit(1, 'Leer', { current_streak: 2, best_streak: 9 }),
-      habit(2, 'Correr', { weekdays: [1, 3, 5] }),
-    ]),
-    'GET /api/habits/checks': (route: { request: () => { url: () => string } }) => {
-      requested.push(new URL(route.request().url()).search)
-      return [
-        { habit_id: 1, day: '2026-11-28' },
-        { habit_id: 1, day: '2026-11-29' },
-        { habit_id: 2, day: '2026-11-27' },
-      ]
-    },
-  })
-  await page.goto('/agenda?v=habitos')
-  await expect(page.getByText('Racha de 2 días · mejor 9 días')).toBeVisible()
-  await expect(page.getByText('Sin racha todavía · L, X, V')).toBeVisible()
-  // Twelve weeks, from the Monday eleven weeks before this one up to today.
-  expect(requested).toContain('?start=2026-09-14&end=2026-11-30')
+test(
+  'shows each habit with its streaks and which days of the last weeks it was done',
+  { tag: '@shot' },
+  async ({ page }) => {
+    const requested: string[] = []
+    await mockApi(page, {
+      'GET /api/habits': habitLists([
+        habit(1, 'Leer', { current_streak: 2, best_streak: 9 }),
+        habit(2, 'Correr', { weekdays: [1, 3, 5] }),
+      ]),
+      'GET /api/habits/checks': (route: { request: () => { url: () => string } }) => {
+        requested.push(new URL(route.request().url()).search)
+        return [
+          { habit_id: 1, day: '2026-11-28' },
+          { habit_id: 1, day: '2026-11-29' },
+          { habit_id: 2, day: '2026-11-27' },
+        ]
+      },
+    })
+    await page.goto('/agenda?v=habitos')
+    await expect(page.getByText('Racha de 2 días · mejor 9 días')).toBeVisible()
+    await expect(page.getByText('Sin racha todavía · L, X, V')).toBeVisible()
+    // Twelve weeks, from the Monday eleven weeks before this one up to today.
+    expect(requested).toContain('?start=2026-09-14&end=2026-11-30')
 
-  const reading = page.getByRole('figure', { name: 'Últimas 12 semanas de Leer' })
-  await expect(reading.getByRole('img', { name: 'Domingo, 29 de noviembre: hecho' })).toBeVisible()
-  await expect(
-    reading.getByRole('img', { name: 'Viernes, 27 de noviembre: sin hacer' }),
-  ).toBeVisible()
-  await expect(
-    reading.getByRole('img', { name: 'Lunes, 30 de noviembre: pendiente' }),
-  ).toBeVisible()
-  const running = page.getByRole('figure', { name: 'Últimas 12 semanas de Correr' })
-  await expect(running.getByRole('img', { name: 'Viernes, 27 de noviembre: hecho' })).toBeVisible()
-  await expect(running.getByRole('img', { name: 'Sábado, 28 de noviembre: no toca' })).toBeVisible()
-  // Nothing before the habit started, nothing after today.
-  await expect(running.getByRole('img', { name: /31 de octubre/ })).toHaveCount(0)
-  await expect(running.getByRole('img', { name: /1 de diciembre/ })).toHaveCount(0)
-})
+    const reading = page.getByRole('figure', { name: 'Últimas 12 semanas de Leer' })
+    await expect(
+      reading.getByRole('img', { name: 'Domingo, 29 de noviembre: hecho' }),
+    ).toBeVisible()
+    await expect(
+      reading.getByRole('img', { name: 'Viernes, 27 de noviembre: sin hacer' }),
+    ).toBeVisible()
+    await expect(
+      reading.getByRole('img', { name: 'Lunes, 30 de noviembre: pendiente' }),
+    ).toBeVisible()
+    const running = page.getByRole('figure', { name: 'Últimas 12 semanas de Correr' })
+    await expect(
+      running.getByRole('img', { name: 'Viernes, 27 de noviembre: hecho' }),
+    ).toBeVisible()
+    await expect(
+      running.getByRole('img', { name: 'Sábado, 28 de noviembre: no toca' }),
+    ).toBeVisible()
+    // Nothing before the habit started, nothing after today.
+    await expect(running.getByRole('img', { name: /31 de octubre/ })).toHaveCount(0)
+    await expect(running.getByRole('img', { name: /1 de diciembre/ })).toHaveCount(0)
+    await shot(page, 'agenda-habits')
+  },
+)
 
 test('draws no history while it cannot be read, and offers to retry', async ({ page }) => {
   await mockApi(page, { 'GET /api/habits': habitLists([habit(1, 'Leer', { current_streak: 3 })]) })

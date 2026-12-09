@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { emptyToday, mockApi, NOW, profile, TODAY } from './api.ts'
+import { shot } from './shots.ts'
 
 const event = {
   id: 1,
@@ -86,20 +87,25 @@ test('the name leads home from any screen', async ({ page }) => {
   await expect(page).toHaveURL(/\/$/)
 })
 
-test('draws the day as a line, in order, with now in its place', async ({ page }) => {
-  await mockApi(page, { 'GET /api/today': full })
-  await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Buenos días, Ada' })).toBeVisible()
-  await expect(page.getByText('Lunes, 30 de noviembre')).toBeVisible()
-  // It is 10:00: breakfast is behind, the rest ahead.
-  const line = page.getByRole('list').filter({ hasText: 'Lentejas' })
-  await expect(line.getByRole('listitem')).toHaveText([
-    /Desayuno\s*Avena/,
-    /10:00\s*Ahora.*14:00\s*Comida con el equipo\s*La Bodeguita/s,
-    /Comida\s*Lentejas/,
-    /Cena\s*Tortilla/,
-  ])
-})
+test(
+  'draws the day as a line, in order, with now in its place',
+  { tag: '@shot' },
+  async ({ page }) => {
+    await mockApi(page, { 'GET /api/today': full })
+    await page.goto('/')
+    await expect(page.getByRole('heading', { name: 'Buenos días, Ada' })).toBeVisible()
+    await expect(page.getByText('Lunes, 30 de noviembre')).toBeVisible()
+    // It is 10:00: breakfast is behind, the rest ahead.
+    const line = page.getByRole('list').filter({ hasText: 'Lentejas' })
+    await expect(line.getByRole('listitem')).toHaveText([
+      /Desayuno\s*Avena/,
+      /10:00\s*Ahora.*14:00\s*Comida con el equipo\s*La Bodeguita/s,
+      /Comida\s*Lentejas/,
+      /Cena\s*Tortilla/,
+    ])
+    await shot(page, 'today')
+  },
+)
 
 test('logs a planned routine and leaves a paused one alone', async ({ page }) => {
   const api = await mockApi(page, { 'GET /api/today': full })

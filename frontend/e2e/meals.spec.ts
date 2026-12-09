@@ -1,6 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 
 import { mockApi, NOW, profile, TODAY } from './api.ts'
+import { shot } from './shots.ts'
 
 const NOW_ISO = NOW.toISOString()
 
@@ -88,7 +89,7 @@ const shopping = {
   ],
 }
 
-test('shows each planned meal in its day and slot', async ({ page }) => {
+test('shows each planned meal in its day and slot', { tag: '@shot' }, async ({ page }) => {
   await mockApi(page, {
     'GET /api/meals': [
       meal(TODAY, 'lunch', {
@@ -112,6 +113,7 @@ test('shows each planned meal in its day and slot', async ({ page }) => {
   await expect(monday.getByRole('button', { name: /^Desayuno/ })).toContainText('Añadir')
   const wednesday = page.getByRole('region', { name: 'Miércoles, 2 de diciembre' })
   await expect(wednesday.getByRole('button', { name: /^Cena/ })).toContainText('Cena fuera')
+  await shot(page, 'meals-week')
 })
 
 test('plans an empty slot with a recipe', async ({ page }) => {

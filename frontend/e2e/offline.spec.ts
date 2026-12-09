@@ -3,6 +3,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { emptyToday, mockApi, NOW, TODAY, user } from './api.ts'
+import { shot } from './shots.ts'
 
 // The built app with its service worker (src/sw.ts), in the project `installed`: the only tests
 // that run against `vite build`, because the worker does not exist in development. Opening the
@@ -103,27 +104,32 @@ function stored(page: Page): Promise<string[]> {
   })
 }
 
-test('opens again without a connection, with what was last seen', async ({ page }) => {
-  const api = await install(page)
-  await saved(page)
-  const failed: string[] = []
-  page.on('requestfailed', (request) => failed.push(new URL(request.url()).pathname))
+test(
+  'opens again without a connection, with what was last seen',
+  { tag: '@shot' },
+  async ({ page }) => {
+    const api = await install(page)
+    await saved(page)
+    const failed: string[] = []
+    page.on('requestfailed', (request) => failed.push(new URL(request.url()).pathname))
 
-  await api.offline(true)
-  await page.reload()
+    await api.offline(true)
+    await page.reload()
 
-  await expect(page.getByRole('heading', { name: 'Buenos días, Ada' })).toBeVisible()
-  await expect(page.getByRole('checkbox', { name: 'Renovar el abono' })).toBeVisible()
-  await expect(page.getByRole('status').filter({ hasText: 'Sin conexión' })).toBeVisible()
-  // Nothing the app is made of was missing: only the API and the analytics did not answer.
-  expect(
-    failed.filter((path) => !path.startsWith('/api/') && !path.startsWith('/_vercel/')),
-  ).toEqual([])
+    await expect(page.getByRole('heading', { name: 'Buenos días, Ada' })).toBeVisible()
+    await expect(page.getByRole('checkbox', { name: 'Renovar el abono' })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'Sin conexión' })).toBeVisible()
+    // Nothing the app is made of was missing: only the API and the analytics did not answer.
+    expect(
+      failed.filter((path) => !path.startsWith('/api/') && !path.startsWith('/_vercel/')),
+    ).toEqual([])
+    await shot(page, 'offline-today')
 
-  // The shopping list too, at its own address, though its tab was never opened.
-  await page.goto('/comida?v=compra')
-  await expect(page.getByRole('checkbox', { name: 'Lentejas' })).toBeVisible()
-})
+    // The shopping list too, at its own address, though its tab was never opened.
+    await page.goto('/comida?v=compra')
+    await expect(page.getByRole('checkbox', { name: 'Lentejas' })).toBeVisible()
+  },
+)
 
 test('opened the next day without a connection, shows that day', async ({ page }) => {
   const api = await install(page)

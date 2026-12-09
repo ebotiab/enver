@@ -1,6 +1,7 @@
 import { expect, test, type Route } from '@playwright/test'
 
 import { emptySummary, mockApi, profile, TODAY } from './api.ts'
+import { shot } from './shots.ts'
 
 function category(id: number, name: string, monthly_budget_cents: number | null) {
   return { id, name, monthly_budget_cents, position: id - 1, archived: false }
@@ -325,7 +326,7 @@ test('asks for another month, keeps it in the URL and comes back', async ({ page
   await expect.poll(() => asked).toContain('/api/finance/summary?month=2026-02')
 })
 
-test('shows the net worth and the accounts grouped by kind', async ({ page }) => {
+test('shows the net worth and the accounts grouped by kind', { tag: '@shot' }, async ({ page }) => {
   await mockApi(page, everything)
   await page.goto('/dinero?v=patrimonio')
   await expect(page.getByRole('paragraph').filter({ hasText: '27.680 €' })).toBeVisible()
@@ -359,6 +360,7 @@ test('shows the net worth and the accounts grouped by kind', async ({ page }) =>
   )
   await expect(group('Deudas')).toContainText('4.720 €')
   await expect(group('Archivadas').getByRole('button', { name: /Cuenta antigua/ })).toBeVisible()
+  await shot(page, 'finance-net-worth')
 })
 
 test('records what an account is worth today and removes an old value', async ({ page }) => {

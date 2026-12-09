@@ -1,0 +1,115 @@
+# The design gate: what stops a pull request until the owner has looked at it.
+#
+# It comes from NaIA's kit (github.com/ebotiab/naia, docs/design-gate/, which explains the whole
+# arrangement). It decides nothing until `Design` is a required status check of main.
+#
+# It runs when the Screenshots workflow (shots.yml) finishes for a pull request, and sets the
+# commit status `Design` on the commit those pictures were taken from:
+#
+# - pending, for the owner, when the pull request changes how agents or checks work (the paths in
+#   `control`), when a screen looks different, or when the pictures could not be taken or read;
+# - success when every screen looks the same as on main.
+#
+# The owner approves in NaIA, which sets the status to success on that exact commit. A new commit
+# has no status until its own pictures are compared, so an approval never carries over.
+#
+# GitHub always takes a `workflow_run` workflow from the default branch, so a pull request cannot
+# edit its own gate. It runs no code of the pull request. It does read one file the pull request's
+# job wrote, the list of screens, and reads it only as data (one number comes out of it).
+name: Design gate
+
+on:
+  # The audit flags this trigger because some uses run a pull request's code or trust its
+  # artifacts with write access. This workflow runs none of it: see above.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [Screenshots]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+  statuses: write
+
+jobs:
+  gate:
+    name: Decide
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Set the Design status on the head commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+          RUN: ${{ github.event.workflow_run.id }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          # A pull request from a fork arrives without a number. It gets no status,
+          # so it stays blocked.
+          if ! [[ "$PR" =~ ^[0-9]+$ ]]; then
+            echo "No pull request of this repository for $SHA. Leaving it without a status."
+            exit 0
+          fi
+          decide() {
+            gh api "repos/$REPO/statuses/$SHA" \
+              -f state="$1" -f context=Design -f description="$2" >/dev/null
+            echo "PR #$PR at $SHA: Design=$1 ($2)"
+            exit 0
+          }
+
+          # The status is for one commit of one pull request into the main branch. Pictures of a
+          # commit the pull request has left behind decide nothing, and a pull request into
+          # another branch was compared with that branch, not with main: it never passes alone.
+          pull="$(gh api "repos/$REPO/pulls/$PR" --jq '"\(.state) \(.base.ref) \(.head.sha)"')"
+          read -r state base head <<<"$pull" || true
+          if [ "${state:-}" != open ] || [ "${head:-}" != "$SHA" ]; then
+            echo "PR #$PR is closed or has moved on from $SHA. Leaving it without a status."
+            exit 0
+          fi
+          if [ "$base" != "$DEFAULT" ]; then
+            decide pending "Waiting for the owner: it does not go into $DEFAULT"
+          fi
+
+          # What decides how agents work, what the checks check, or how the pictures are taken,
+          # is the owner's to approve whatever it looks like. A file moved away from one of those
+          # paths counts as well.
+          control='^(\.claude/|\.github/|\.agents/|AGENTS\.md$|CLAUDE\.md$|scripts/cloud-setup\.sh$|frontend/e2e/shots\.ts$|frontend/playwright\.config\.ts$)'
+          files="$(gh api "repos/$REPO/pulls/$PR/files" --paginate \
+            --jq '.[] | .filename, (.previous_filename // empty)')"
+          if grep -qE "$control" <<<"$files"; then
+            decide pending "Waiting for the owner: it changes how agents or checks work"
+          fi
+
+          if [ "$CONCLUSION" != success ]; then
+            decide pending "Waiting for the owner: the screenshots could not be taken"
+          fi
+          artifact="$(gh api "repos/$REPO/actions/runs/$RUN/artifacts" --jq \
+            "[.artifacts[] | select(.name == \"naia-shots-$SHA\" and (.expired | not))] | first | select(. != null) | \"\(.id) \(.size_in_bytes)\"")"
+          read -r id size <<<"$artifact" || true
+          if ! [[ "${id:-}" =~ ^[0-9]+$ && "${size:-}" =~ ^[0-9]+$ ]] || [ "$size" -gt 209715200 ]; then
+            decide pending "Waiting for the owner: there are no screenshots to compare"
+          fi
+          gh api "repos/$REPO/actions/artifacts/$id/zip" > shots.zip
+          # Two numbers come out of the pull request's file, and nothing else: how many screens
+          # were compared and how many of them differ.
+          counted="$(unzip -p shots.zip manifest.json | head -c 1048576 \
+            | jq -r '"\(.screens | length) \([.screens[] | select(.status != "same")] | length)"' || true)"
+          read -r compared differ <<<"$counted" || true
+          if ! [[ "${compared:-}" =~ ^[0-9]+$ && "${differ:-}" =~ ^[0-9]+$ ]]; then
+            decide pending "Waiting for the owner: the list of screenshots could not be read"
+          fi
+          # No picture at all is not "nothing changed": the tests took none, or put them where
+          # the job does not look.
+          if [ "$compared" -eq 0 ]; then
+            decide pending "Waiting for the owner: no screen was compared"
+          fi
+          if [ "$differ" -eq 0 ]; then
+            decide success "Every screen looks the same as on $DEFAULT"
+          fi
+          decide pending "Waiting for the owner: $differ of its screens look different"
