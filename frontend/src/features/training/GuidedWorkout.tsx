@@ -58,7 +58,7 @@ import {
   onPhone,
   phoneRestSeconds,
   phoneSlot,
-  SEEN_LATE_MS,
+  RING_LATE_MS,
   shortcutName,
   shortcutUrl,
   timedSeconds,
@@ -159,9 +159,12 @@ export function GuidedWorkout({ routine, onClose }: Props) {
     }
     if (endsAt === null || time < endsAt) return
     // Out of sight when it ended (another app, the phone asleep, a tab behind), whether or not the
-    // page's timers kept running meanwhile: the screen says how long ago, and nothing rings late.
-    const late = document.visibilityState === 'hidden' || time - endsAt >= SEEN_LATE_MS
-    if (!late) ringAlarm(3)
+    // page's timers kept running meanwhile: the screen says how long ago.
+    // It rings only when its timer fires on time, whether the page is in sight or behind; never
+    // later, on coming back to a page that could not run meanwhile (an iPhone in another app).
+    const onTime = time - endsAt < RING_LATE_MS
+    if (onTime) ringAlarm(3)
+    const late = !onTime || document.visibilityState === 'hidden'
     setRestEnd({ at: endsAt, late })
     setSession((current) => (current.restEndsAt === endsAt ? skipRest(current) : current))
   })

@@ -188,13 +188,13 @@ test.describe('the iPhone timer', () => {
       const use = page.getByLabel('Usar el temporizador del iPhone')
       await expect(use).not.toBeChecked()
       const row = page.locator('label', { has: use })
-      await expect(row).toContainText('Cada serie abre Atajos')
-      await expect(row).toContainText('arriba a la izquierda')
-      await expect(row).toContainText('si el iPhone no está en silencio')
-      // Two short sentences, within the phone's width.
-      const hint = (await row.innerText()).replace('Usar el temporizador del iPhone', '').trim()
-      expect(hint.split('. ').length).toBeLessThanOrEqual(2)
-      expect(hint.length).toBeLessThanOrEqual(140)
+      const hint = row.getByText('Abre Atajos', { exact: false })
+      await expect(hint).toContainText('Suena con Enver fuera de pantalla')
+      await expect(hint).toContainText('vuelve con «◀ Enver», arriba')
+      // Short: two lines at most at 375 px, and few letters.
+      expect((await hint.innerText()).length).toBeLessThanOrEqual(80)
+      // Small text is 20 px a line: two lines are 40 px.
+      expect((await hint.boundingBox())?.height).toBeLessThanOrEqual(42)
       expect(await page.evaluate('document.documentElement.scrollWidth')).toBeLessThanOrEqual(375)
     })
 
