@@ -1,10 +1,11 @@
 """Training: routines with their exercises, the workouts done and body measurements."""
 
 import datetime as dt
+import uuid
 from typing import Annotated, Literal, Self
 
 import asyncpg
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from fastapi.exceptions import RequestValidationError
 from pydantic import (
     AfterValidator,
@@ -242,6 +243,11 @@ class WorkoutInput(BaseModel):
     #: zone. Like the rest, replaced whole: send them back when changing the workout.
     started_at: AwareDatetime | None = None
     ended_at: AwareDatetime | None = None
+    #: The key of one save, made by the client when the workout starts (the guided workout does)
+    #: and sent with every attempt to save it: creating a workout with a key the person already
+    #: has gives back that workout, unchanged, instead of writing another. Only read when
+    #: creating; a change keeps the key the workout was saved with.
+    client_key: uuid.UUID | None = None
 
     @model_validator(mode="after")
     def _times(self) -> Self:
@@ -265,7 +271,7 @@ async def workouts_between(
     rows = await conn.fetch(
         """
         SELECT id, routine_id, day, title, status, minutes, effort, pain, notes, started_at,
-               ended_at
+               ended_at, client_key
         FROM workouts
         WHERE user_id = $1 AND day BETWEEN $2 AND $3
         ORDER BY day DESC, id DESC
@@ -286,6 +292,38 @@ async def workouts_between(
         start,
         end,
     )
+    return _with_sets(rows, sets)
+
+
+async def workout_by_key(
+    conn: asyncpg.Connection, user_id: int, client_key: uuid.UUID
+) -> Workout | None:
+    """The person's workout saved with this key, if there is one."""
+    rows = await conn.fetch(
+        """
+        SELECT id, routine_id, day, title, status, minutes, effort, pain, notes, started_at,
+               ended_at, client_key
+        FROM workouts
+        WHERE user_id = $1 AND client_key = $2
+        """,
+        user_id,
+        client_key,
+    )
+    sets = await conn.fetch(
+        """
+        SELECT s.workout_id, s.exercise, s.reps, s.load_kg::float8 AS load_kg
+        FROM workout_sets s
+        JOIN workouts w ON w.id = s.workout_id
+        WHERE w.user_id = $1 AND w.client_key = $2
+        ORDER BY s.workout_id, s.position, s.id
+        """,
+        user_id,
+        client_key,
+    )
+    return next(iter(_with_sets(rows, sets)), None)
+
+
+def _with_sets(rows: list[asyncpg.Record], sets: list[asyncpg.Record]) -> list[Workout]:
     by_workout: dict[int, list[WorkoutSet]] = {}
     for row in sets:
         fields = dict(row)
@@ -325,34 +363,65 @@ async def list_workouts(
     return await workouts_between(conn, user.id, start, end)
 
 
-@router.post("/workouts", status_code=status.HTTP_201_CREATED)
-async def create_workout(workout: WorkoutInput, user: CurrentUser, conn: ConnectionDep) -> Workout:
-    await _check_routine(conn, user.id, workout.routine_id)
-    async with conn.transaction():
-        workout_id = await fetch_id(
-            conn,
-            """
-            INSERT INTO workouts (
-                user_id, routine_id, day, title, status, minutes, effort, pain, notes, started_at,
-                ended_at
+@router.post(
+    "/workouts",
+    status_code=status.HTTP_201_CREATED,
+    responses={200: {"model": Workout, "description": "Already saved with this `client_key`."}},
+)
+async def create_workout(
+    workout: WorkoutInput, user: CurrentUser, conn: ConnectionDep, response: Response
+) -> Workout:
+    """Log a workout. With a `client_key` the person already saved, it answers 200 with that
+    workout as it is, and writes nothing."""
+    saved, created = await save_workout(conn, user.id, workout)
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return saved
+
+
+async def save_workout(
+    conn: asyncpg.Connection, user_id: int, workout: WorkoutInput
+) -> tuple[Workout, bool]:
+    """Write a workout, or find the one saved with its key: the workout and whether it is new.
+
+    Two saves with one key at the same time are kept apart by the unique index on the person and
+    the key: the second insert waits for the first to commit, then writes nothing and reads it.
+    """
+    await _check_routine(conn, user_id, workout.routine_id)
+    while True:
+        async with conn.transaction():
+            workout_id = await conn.fetchval(
+                """
+                INSERT INTO workouts (
+                    user_id, routine_id, day, title, status, minutes, effort, pain, notes,
+                    started_at, ended_at, client_key
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                ON CONFLICT (user_id, client_key) WHERE client_key IS NOT NULL DO NOTHING
+                RETURNING id
+                """,
+                user_id,
+                workout.routine_id,
+                workout.day,
+                workout.title.strip(),
+                workout.status,
+                workout.minutes,
+                workout.effort,
+                workout.pain,
+                workout.notes,
+                workout.started_at,
+                workout.ended_at,
+                workout.client_key,
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-            RETURNING id
-            """,
-            user.id,
-            workout.routine_id,
-            workout.day,
-            workout.title.strip(),
-            workout.status,
-            workout.minutes,
-            workout.effort,
-            workout.pain,
-            workout.notes,
-            workout.started_at,
-            workout.ended_at,
-        )
-        await replace_sets(conn, workout_id, workout.sets)
-    return Workout(id=workout_id, **workout.model_dump())
+            if workout_id is not None:
+                await replace_sets(conn, workout_id, workout.sets)
+                return Workout(id=workout_id, **workout.model_dump()), True
+        if workout.client_key is None:  # Only a key can collide.
+            raise RuntimeError("A workout without a key was not written")
+        existing = await workout_by_key(conn, user_id, workout.client_key)
+        if existing is not None:
+            return existing, False
+        # Deleted between the two statements: write it after all.
 
 
 @router.put("/workouts/{workout_id}")
@@ -362,13 +431,13 @@ async def update_workout(
     """Replace a workout and its sets."""
     await _check_routine(conn, user.id, workout.routine_id)
     async with conn.transaction():
-        updated = await conn.fetchval(
+        updated = await conn.fetchrow(
             """
             UPDATE workouts
             SET routine_id = $3, day = $4, title = $5, status = $6, minutes = $7, effort = $8,
                 pain = $9, notes = $10, started_at = $11, ended_at = $12
             WHERE id = $1 AND user_id = $2
-            RETURNING id
+            RETURNING client_key
             """,
             workout_id,
             user.id,
@@ -386,7 +455,8 @@ async def update_workout(
         if updated is None:
             raise not_found("Workout")
         await replace_sets(conn, workout_id, workout.sets)
-    return Workout(id=workout_id, **workout.model_dump())
+    fields = workout.model_dump() | {"client_key": updated["client_key"]}
+    return Workout(id=workout_id, **fields)
 
 
 @router.delete("/workouts/{workout_id}", status_code=status.HTTP_204_NO_CONTENT)

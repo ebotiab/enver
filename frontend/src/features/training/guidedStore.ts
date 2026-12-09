@@ -68,6 +68,7 @@ function isSession(value: unknown): value is Kept {
   const session = value as Record<string, unknown>
   if (!isDetails(session.details)) return false
   if (session.saveTried !== undefined && typeof session.saveTried !== 'boolean') return false
+  if (session.saveKey !== undefined && typeof session.saveKey !== 'string') return false
   if (session.restSpan !== undefined && typeof session.restSpan !== 'number') return false
   if (session.restOnPhone !== undefined && typeof session.restOnPhone !== 'boolean') return false
   if (session.leftDuringRest !== undefined && typeof session.leftDuringRest !== 'number') {

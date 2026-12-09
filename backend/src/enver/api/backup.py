@@ -324,7 +324,7 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
         workouts = await conn.fetch(
             """
             SELECT w.routine_id, w.day, w.title, w.status, w.minutes, w.effort, w.pain, w.notes,
-                   w.started_at, w.ended_at,
+                   w.started_at, w.ended_at, w.client_key,
                    COALESCE(
                        jsonb_agg(jsonb_build_object(
                            'exercise', s.exercise, 'reps', s.reps, 'load_kg', s.load_kg
@@ -748,9 +748,17 @@ async def import_user(
                 """
                 INSERT INTO workouts (
                     user_id, routine_id, day, title, status, minutes, effort, pain, notes,
-                    started_at, ended_at
+                    started_at, ended_at, client_key
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                -- A workout saved with this key is already here: the document's wins, like
+                -- any row where only one can exist.
+                ON CONFLICT (user_id, client_key) WHERE client_key IS NOT NULL DO UPDATE
+                SET routine_id = EXCLUDED.routine_id, day = EXCLUDED.day,
+                    title = EXCLUDED.title, status = EXCLUDED.status,
+                    minutes = EXCLUDED.minutes, effort = EXCLUDED.effort,
+                    pain = EXCLUDED.pain, notes = EXCLUDED.notes,
+                    started_at = EXCLUDED.started_at, ended_at = EXCLUDED.ended_at
                 RETURNING id
                 """,
                 user_id,
@@ -764,6 +772,7 @@ async def import_user(
                 w.notes,
                 w.started_at,
                 w.ended_at,
+                w.client_key,
             )
             await replace_sets(conn, workout_id, w.sets)
         await conn.executemany(

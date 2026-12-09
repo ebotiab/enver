@@ -144,6 +144,32 @@ async def test_rows_cannot_point_to_another_users_rows(api: Api) -> None:
     assert (await api.bob.put("/api/habits/order", json=order)).status_code == 404
 
 
+async def test_a_guided_workouts_key_is_kept_per_user(api: Api) -> None:
+    """Two people saving with the same key and start each keep their own (issue 106)."""
+    key = str(uuid.uuid4())
+    saved = {}
+    for name, client in (("ada", api.ada), ("bob", api.bob)):
+        routine = (await client.post("/api/routines", json={"name": "Fuerza"})).json()
+        workout = {
+            "day": DAY,
+            "title": f"Guiado de {name}",
+            "routine_id": routine["id"],
+            "started_at": "2026-11-30T17:05:00Z",
+            "client_key": key,
+        }
+        created = await client.post("/api/workouts", json=workout)
+        assert created.status_code == 201, created.text
+        saved[name] = created.json()
+    assert saved["ada"]["id"] != saved["bob"]["id"]
+    # Bob repeating his save gets his own workout back, never ada's.
+    workout = {"day": DAY, "title": "Otro", "client_key": key}
+    again = (await api.bob.post("/api/workouts", json=workout)).json()
+    assert again == saved["bob"]
+    for name, client in (("ada", api.ada), ("bob", api.bob)):
+        listed = (await client.get(f"/api/workouts?start={DAY}&end={DAY}")).json()
+        assert [w["title"] for w in listed] == [f"Guiado de {name}"]
+
+
 async def test_the_sets_and_progress_of_an_exercise_are_kept_per_user(api: Api) -> None:
     routine = {"name": "Fuerza", "exercises": [{"name": "Press banca"}]}
     ada_routine = (await api.ada.post("/api/routines", json=routine)).json()

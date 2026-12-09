@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from typing import Annotated, Any, get_type_hints
 
 import asyncpg
+from fastapi import Response
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from .. import exercises
@@ -549,7 +550,8 @@ async def log_workout(caller: Caller, arguments: WorkoutLog) -> Workout:
             await profile.zone_for(caller.conn, caller.user.id)
         ).date()
     workout = WorkoutInput(**arguments.model_dump(exclude={"day"}), day=await caller.day(day))
-    return await training.create_workout(workout, caller.user, caller.conn)
+    # No `client_key`: an agent looks at the day before logging, and its answer is not repeated.
+    return await training.create_workout(workout, caller.user, caller.conn, Response())
 
 
 # Routines ------------------------------------------------------------------------------------
