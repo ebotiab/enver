@@ -84,9 +84,12 @@ async def list_routines_for(conn: asyncpg.Connection, user_id: int) -> list[Rout
         fields = dict(row)
         by_routine.setdefault(fields.pop("routine_id"), []).append(Exercise(**fields))
     return [
-        Routine(
-            **{**dict(row), "weekdays": sorted(row["weekdays"])},
-            exercises=by_routine.get(row["id"], []),
+        Routine.model_validate(
+            {
+                **dict(row),
+                "weekdays": sorted(row["weekdays"]),
+                "exercises": by_routine.get(row["id"], []),
+            }
         )
         for row in rows
     ]

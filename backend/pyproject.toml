@@ -49,6 +49,7 @@ dev = [
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.5",
+    "ty==1.1.0",
     # Security audit of the GitHub Actions workflows (make check).
     "zizmor>=1.32.0",
 ]
@@ -104,10 +105,13 @@ ignore = ["E501"]
 # and a validated environment name into it.
 "**/obs.py" = ["S608"]
 
-# Same level as Pylance in VS Code ("standard"): what passes here shows no warnings in the editor.
+# Pyright is the required Python type check in CI.
 [tool.pyright]
 pythonVersion = "3.14"
 venvPath = "."
 venv = ".venv"
 typeCheckingMode = "standard"
+include = ["src", "tests"]
+
+[tool.ty.src]
 include = ["src", "tests"]

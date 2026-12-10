@@ -99,13 +99,13 @@ jobs:
       - name: make check-backend
         run: make check-backend
 
-  # ty (Astral) replaces pyright as the template's type checker at its 1.0 (copier.yml,
-  # type_checker). Until then it runs here for information only: this job always passes, is not a
-  # required check, and writes what ty finds to its summary, so the switch holds no surprises.
-  ty-preview:
-    name: ty preview (informational)
+  # Report diagnostics from the editor's checker on the PR. Backend still requires Pyright.
+  ty:
+    name: ty (advisory)
     needs: changes
     if: needs.changes.outputs.backend == 'true'
+    # Deploy waits for the whole CI workflow on main. Keep ty advisory there as well.
+    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -117,20 +117,11 @@ jobs:
           python-version: "3.14"
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
-      - name: ty check (never fails the job)
+      - name: Check Python with the locked ty
         working-directory: backend
         run: |
-          if uv run --locked --with ty ty check --output-format concise > "$RUNNER_TEMP/ty.txt" 2>&1; then
-            echo "ty: no diagnostics." >> "$GITHUB_STEP_SUMMARY"
-          else
-            {
-              echo "### ty found diagnostics (informational)"
-              echo '```'
-              head -n 200 "$RUNNER_TEMP/ty.txt"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "::warning::ty found diagnostics (informational, not required): see the job summary."
-          fi
+          uv run --locked ty --version
+          uv run --locked ty check --output-format github
 
   # The visor is two kinds of work: the quick checks (format, lint, types, contract, Vitest, build:
   # seconds) and the Playwright tests (more than 98% of the time). The tests are split in four

@@ -35,7 +35,8 @@ async def log(api: Api, routine_id: int, offset: int, sets: list[dict[str, objec
 
 async def test_a_workout_keeps_its_sets_in_order(api: Api) -> None:
     routine = (await api.ada.post("/api/routines", json=GYM)).json()
-    sets = [*press((10, 40), (9, 40), (8, 42.5)), {"exercise": " Plancha ", "reps": None}]
+    sets = press((10, 40), (9, 40), (8, 42.5))
+    sets.append({"exercise": " Plancha ", "reps": None})
     workout = await log(api, routine["id"], 0, sets)
     assert workout["sets"][-1] == {"exercise": "Plancha", "reps": None, "load_kg": None}
 

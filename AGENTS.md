@@ -252,7 +252,7 @@ it there in the same pull request.
   setup and actions for local Codex worktrees.
 - `Makefile`: one target per task (below). `scripts/`: what the Makefile runs (`doctor.sh`, `steps.sh`, `db-name.sh`).
 - `docker-compose.yml`: the local PostgreSQL 18 on port 5434, one Compose project (`enver`) shared by every checkout of the repository.
-- `.github/workflows/ci.yml`: the CI; `.github/scripts/what-changed.sh` decides which half a pull request can affect. `make check` audits the workflows with zizmor: keep `persist-credentials: false` on checkouts and pinned actions. The visor half is `make check-frontend-static` plus the Playwright tests in four parallel shards (`make check-frontend-e2e` with `E2E_SHARD=n/4`, one job each); `make check-frontend` runs both, and the required check `Frontend` fails if any of those jobs fails or is cancelled. Its `ty preview` job is informational: it never fails. `.github/dependabot.yml`: weekly grouped dependency updates.
+- `.github/workflows/ci.yml`: the CI; `.github/scripts/what-changed.sh` decides which half a pull request can affect. `make check` audits the workflows with zizmor: keep `persist-credentials: false` on checkouts and pinned actions. The visor half is `make check-frontend-static` plus the Playwright tests in four parallel shards (`make check-frontend-e2e` with `E2E_SHARD=n/4`, one job each); `make check-frontend` runs both, and the required check `Frontend` fails if any of those jobs fails or is cancelled. The separate `ty (advisory)` job annotates the pull request using the editor's locked dependency. `.github/dependabot.yml`: weekly grouped dependency updates.
 - `vercel.json`: one Vercel project with two services, the visor and the API (Python functions) under `/api`. `.github/workflows/deploy.yml`: migrates, then deploys production, and tells the owner on the pull request. `.github/workflows/blocked.yml`: tells the owner when something gets the label `bloqueada`.
 - `.agents/skills/`: skills for agents (`.claude/skills` links here). The project's own procedures
   (`change-the-api`, `add-a-screen`, `ship-a-change`, `use-the-api`, `use-the-mcp-tools`,
@@ -427,7 +427,7 @@ Single checks while working: `cd backend && uv run pytest tests/test_api.py -k h
   but Logfire traces the requests here (`observability.py`);
   it suggests SQLModel, but queries here are plain SQL with asyncpg ("SQL, no ORM");
   it presents FastAPI Cloud as the way to deploy, but this project deploys to Vercel ("Deploy");
-  it recommends ty, but the type checker here is pyright;
+  its suggested ty runs in VS Code and in an advisory CI job. The required type check uses Pyright.
   `logfire-instrumentation` suggests `logfire run` and its own `configure()`, but Logfire is
   configured once in `observability.py` (add `instrument_*()` calls there). Skip its first and last
   steps, signing in (`whoami`, `auth`, `projects`) and checking that data reached Logfire: work on

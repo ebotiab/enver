@@ -15,9 +15,9 @@ model whose JSON schema, with the fields' descriptions, is the tool's input sche
 
 import datetime as dt
 import unicodedata
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable
 from dataclasses import dataclass
-from typing import Annotated, Any, get_type_hints
+from typing import Annotated, Any, Protocol, get_type_hints
 
 import asyncpg
 from fastapi import Response
@@ -25,7 +25,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from .. import exercises
 from ..auth.users import User
-from ..exercises import CatalogExercise, ExerciseEquipment, ExerciseMuscle
+from ..exercises import ExerciseDetails, ExerciseEquipment, ExerciseMuscle
 from ..recurrence import Repeat
 from . import agenda, finance, meals, notes, profile, today, training
 from .agenda import Event, EventInput, Task, TaskInput
@@ -71,7 +71,10 @@ class Arguments(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-type Run = Callable[[Caller, Any], Awaitable[BaseModel]]
+class Run(Protocol):
+    __name__: str
+
+    def __call__(self, caller: Caller, arguments: Any, /) -> Awaitable[BaseModel]: ...
 
 
 @dataclass(frozen=True)
@@ -274,9 +277,9 @@ class ExerciseSearch(Arguments):
     )
 
 
-class FoundExercise(CatalogExercise):
+class FoundExercise(ExerciseDetails[list[str] | None]):
     #: How it is done, only when the search asked for it (`steps`).
-    steps: list[str] | None = None  # pyright: ignore[reportIncompatibleVariableOverride]
+    steps: list[str] | None = None
 
 
 class Exercises(BaseModel):

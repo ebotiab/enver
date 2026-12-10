@@ -161,6 +161,23 @@ async def test_only_the_last_n_copies_of_each_account_are_kept(
     assert len(files(storage / f"user-{bob}")) == 1
 
 
+async def test_retention_removes_the_entry_for_an_already_missing_file(
+    api: Api, conn: asyncpg.Connection, storage: Path
+) -> None:
+    ada = await user_id(conn, "ada@example.com")
+    for _ in range(3):
+        await TASKS["back_up_account"](conn, {"user_id": ada})
+    kept = (await api.ada.get("/api/backups")).json()["backups"]
+    files(storage / f"user-{ada}")[0].unlink()
+
+    await TASKS["back_up_account"](conn, {"user_id": ada})
+
+    listed = (await api.ada.get("/api/backups")).json()["backups"]
+    assert len(listed) == 3
+    assert listed[1:] == kept[:2]
+    assert len(files(storage / f"user-{ada}")) == 3
+
+
 async def test_a_restored_copy_leaves_the_account_as_it_was(
     api: Api, conn: asyncpg.Connection, storage: Path
 ) -> None:

@@ -108,6 +108,31 @@ When updating a project with existing worktrees, `make db-up` moves its own gene
 their data. To carry development data forward, dump the previous database and restore it into
 the new development database before running `make setup`. Custom connection URLs are preserved.
 
+### Python in VS Code
+
+Open the repository root in VS Code and install the recommended Python, ty and Ruff extensions.
+`make setup` installs the locked development tools in `backend/.venv`. The workspace uses
+Astral's ty for go to definition, completion and type diagnostics. Ruff formats and lints on
+save. If VS Code remembers a different interpreter for this checkout, use **Python: Select
+Interpreter** to select `backend/.venv`, then run **ty: Restart server**. The **ty** Output
+channel shows the executable and version the editor started.
+
+From the repository root, these commands show the locked version and run both checkers.
+
+```bash
+uv run --locked --directory backend ty --version
+uv run --locked --directory backend ty check
+uv run --locked --directory backend pyright
+```
+
+Both checkers cover `backend/src` and `backend/tests`. Pyright's standard checks remain part of
+the required **Backend** job. The separate **ty (advisory)** job reports its diagnostics on the PR.
+In migration checks, Pyright flagged direct access to an optional `TypedDict` key, and ty
+flagged an assignment to a frozen Pydantic field.
+At adoption on 10 December 2026, ty 1.1.0 was the newest stable release eligible under the
+project's seven-day dependency rule. To upgrade, update the exact development dependency in
+`backend/pyproject.toml`, regenerate `backend/uv.lock` with uv and run both checks.
+
 ## Everyday commands
 
 | Command | What it does |

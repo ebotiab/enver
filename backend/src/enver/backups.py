@@ -28,7 +28,6 @@ import logfire
 import obstore
 from cryptography.fernet import Fernet
 from obstore.exceptions import BaseError as StorageError
-from obstore.exceptions import NotFoundError
 from obstore.store import LocalStore, ObjectStore, S3Store
 
 from .api.backup import Backup, export_user
@@ -179,7 +178,7 @@ async def prune(conn: asyncpg.Connection, vault: Vault, user_id: int) -> int:
         # new copy is already stored, so the job does not fail (and is not retried) for this.
         try:
             await obstore.delete_async(vault.store, row["object_key"])
-        except NotFoundError:
+        except FileNotFoundError:
             pass
         except StorageError, OSError:
             logfire.exception("could not delete old backup {backup_id}", backup_id=row["id"])

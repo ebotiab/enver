@@ -3,6 +3,7 @@
 import datetime as dt
 import json
 import sqlite3
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, cast
 
@@ -65,7 +66,7 @@ def test_errors_are_queried_with_the_error_condition() -> None:
     assert "is_exception OR" not in client.queries[1]
 
 
-def _counted_as_errors(records: list[tuple[str, int, bool | None, int | None]]) -> list[str]:
+def _counted_as_errors(records: Iterable[tuple[str, int, bool | None, int | None]]) -> list[str]:
     """Names of the made-up records that `ERROR_CONDITION` selects, evaluated by a real SQL
     engine (SQLite) over a table with the columns it reads."""
     db = sqlite3.connect(":memory:")

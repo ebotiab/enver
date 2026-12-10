@@ -21,16 +21,16 @@ def _matches(header: str, tag: str) -> bool:
     return "*" in names or tag in names
 
 
-@router.get("/exercises")
+@router.get("/exercises", response_model=list[CatalogExercise])
 async def list_exercises(
     user: CurrentUser, request: Request, response: Response
-) -> list[CatalogExercise]:
+) -> list[CatalogExercise] | Response:
     """Every exercise of the catalog, with its pictures. A routine's exercise links to one by
     its `id` (`catalog_id`)."""
     del user  # The catalog is everyone's; only a signed-in caller reads it, like everything.
     tag = f'"{version()}"'
     headers = {"Cache-Control": CACHE, "ETag": tag}
     if _matches(request.headers.get("if-none-match", ""), tag):
-        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)  # pyright: ignore[reportReturnType]
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
     response.headers.update(headers)
     return list(catalog())
