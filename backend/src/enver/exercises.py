@@ -79,8 +79,8 @@ type ExerciseCategory = Literal[
 type ExerciseStep = Annotated[str, StringConstraints(min_length=1, max_length=110)]
 
 
-class CatalogExercise(BaseModel):
-    """An exercise of the catalog, with its pictures: where it starts and where it ends."""
+class ExerciseDetails[Steps](BaseModel):
+    """Fields shared by full catalog entries and search results that can omit the steps."""
 
     #: The source's id: stable, and what a routine's exercise links to (`catalog_id`).
     id: str
@@ -98,10 +98,16 @@ class CatalogExercise(BaseModel):
     images: list[str]
     #: How it is done, in order: where it starts (the first picture), the movement (the second)
     #: and the way back, with at most one key to doing it well.
-    steps: Annotated[list[ExerciseStep], Field(min_length=2, max_length=4)]
+    steps: Steps
     #: Its place among the exercises anyone does in a gym (1 the most common), or null: a search
     #: shows these first, and the visor offers them before anything is typed.
     common_rank: Annotated[int, Field(ge=1)] | None
+
+
+class CatalogExercise(
+    ExerciseDetails[Annotated[list[ExerciseStep], Field(min_length=2, max_length=4)]]
+):
+    """An exercise of the catalog, with its pictures: where it starts and where it ends."""
 
 
 @cache

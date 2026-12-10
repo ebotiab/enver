@@ -4,12 +4,10 @@ from decimal import Decimal
 
 from enver.portions import REFERENCE_KCAL, age_on, suggest
 
-FULL = {"weight_kg": 70, "height_cm": 175, "age": 30, "sex": "male", "activity": "moderate"}
-
 
 def test_the_suggestion_follows_mifflin_st_jeor_times_activity_against_2000_kcal() -> None:
     # 10*70 + 6.25*175 - 5*30 + 5 = 1648.75 kcal at rest; * 1.55 = 2555.6 kcal a day.
-    suggestion = suggest(**FULL)
+    suggestion = suggest(weight_kg=70, height_cm=175, age=30, sex="male", activity="moderate")
     assert suggestion.resting_kcal == 1649
     assert suggestion.daily_kcal == 2556
     # 2556 / 2000 = 1.278, rounded to a tenth.
@@ -33,7 +31,7 @@ def test_a_suggestion_needs_every_piece_and_says_which_are_missing() -> None:
 
 
 def test_the_formula_is_for_adults_only() -> None:
-    suggestion = suggest(**{**FULL, "age": 16})
+    suggestion = suggest(weight_kg=70, height_cm=175, age=16, sex="male", activity="moderate")
     assert suggestion.factor is None
     assert suggestion.under_18 is True
     assert suggestion.missing == []
