@@ -58,8 +58,6 @@ async function workerReady(page: Page) {
 
 /** Opens the app with a connection, signed in, and waits for the worker. */
 async function install(page: Page) {
-  // The build asks for Vercel's analytics script, which only Vercel serves.
-  await page.route('**/_vercel/**', (route) => route.abort())
   const api = await mockApi(page, ANSWERS)
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Buenos días, Ada' })).toBeVisible()
@@ -115,10 +113,8 @@ test('opens again without a connection, with what was last seen', async ({ page 
   await expect(page.getByRole('heading', { name: 'Buenos días, Ada' })).toBeVisible()
   await expect(page.getByRole('checkbox', { name: 'Renovar el abono' })).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: 'Sin conexión' })).toBeVisible()
-  // Nothing the app is made of was missing: only the API and the analytics did not answer.
-  expect(
-    failed.filter((path) => !path.startsWith('/api/') && !path.startsWith('/_vercel/')),
-  ).toEqual([])
+  // Nothing the app is made of was missing: only the API did not answer.
+  expect(failed.filter((path) => !path.startsWith('/api/'))).toEqual([])
 
   // The shopping list too, at its own address, though its tab was never opened.
   await page.goto('/comida?v=compra')
@@ -159,7 +155,6 @@ test('a tick made without a connection is still there after opening again, and i
 })
 
 test('tells someone who never signed in to open it with a connection', async ({ page }) => {
-  await page.route('**/_vercel/**', (route) => route.abort())
   const api = await mockApi(page)
   await page.route('**/api/auth/me', (route) =>
     route.fulfill({ status: 401, json: { detail: 'Not signed in.' } }),
@@ -353,7 +348,6 @@ test('shows the pictures of a routine without a connection, after a visit with o
       },
     ],
   }
-  await page.route('**/_vercel/**', (route) => route.abort())
   const api = await mockApi(page, {
     ...ANSWERS,
     'GET /api/routines': [routine],
