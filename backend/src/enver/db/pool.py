@@ -76,6 +76,10 @@ class Database:
             # it so.
             yield cast(asyncpg.Connection, conn)
 
+    def in_use(self) -> int:
+        """How many connections of the pool are taken right now (what the tests measure)."""
+        return 0 if self._pool is None else self._pool.get_size() - self._pool.get_idle_size()
+
     async def close(self) -> None:
         if self._pool is not None:
             await self._pool.close()

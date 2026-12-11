@@ -204,8 +204,7 @@ async def test_an_api_key_acts_as_its_user_without_origin_checks(
 
 
 def connections_in_use(app: FastAPI) -> int:
-    pool = app.state.database._pool
-    return pool.get_size() - pool.get_idle_size()
+    return app.state.database.in_use()
 
 
 def route_that_waits(app: FastAPI) -> None:
@@ -247,8 +246,7 @@ async def test_a_brief_user_is_identified_by_the_same_rules(
     assert (await http.post("/api/test/brief", headers=bearer("no.such"))).status_code == 401
 
     key = await api_keys.create(conn, user.id, "test")
-    key_id = await conn.fetchval("SELECT id FROM api_keys")
-    assert await api_keys.revoke(conn, key_id)
+    assert await api_keys.revoke(conn, key.partition(".")[0])
     revoked = await http.post("/api/test/brief", headers=bearer(key))
     assert revoked.status_code == 401
     assert revoked.json()["detail"] == "Unknown or revoked API key."
