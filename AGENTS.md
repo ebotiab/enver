@@ -386,7 +386,11 @@ Single checks while working: `cd backend && uv run pytest tests/test_api.py -k h
   sets `Cache-Control` itself (`api/main.py`), so no shared cache serves one caller's response to
   another. Set it only on routes whose data is public.
 - **Sign-in.** Protect a route with a `user: CurrentUser` parameter (`AdminUser` for
-  administrators) from `auth/deps.py`: 401 without credentials, 403 without permission. The
+  administrators) from `auth/deps.py`: 401 without credentials, 403 without permission.
+  `CurrentUser` and `ConnectionDep` share one connection of the pool, kept until the response
+  is sent, and the pool is small: a route that waits on the network takes `BriefUser` and
+  `DatabaseDep` instead (never `ConnectionDep`), and a connection only around its queries
+  (`async with database.acquire() as conn:`). The
   browser sends the session cookie by itself, and scripts an API key (`Authorization: Bearer`).
   Keep the invariants in `auth/__init__.py`, which `tests/test_auth.py` checks: the session token
   never goes in JSON, tokens are stored hashed, no GET changes state, a cookie request that

@@ -1,7 +1,7 @@
 """FastAPI dependencies."""
 
 from collections.abc import AsyncIterator
-from typing import Annotated, cast
+from typing import Annotated
 
 import asyncpg
 from fastapi import Depends, Request
@@ -9,12 +9,18 @@ from fastapi import Depends, Request
 from ..db.pool import Database
 
 
+def get_database(request: Request) -> Database:
+    return request.app.state.database
+
+
 async def get_connection(request: Request) -> AsyncIterator[asyncpg.Connection]:
-    database: Database = request.app.state.database
-    pool = await database.pool()
-    async with pool.acquire() as conn:
-        # The pool hands out a proxy with Connection's interface; asyncpg does not declare it so.
-        yield cast(asyncpg.Connection, conn)
+    async with get_database(request).acquire() as conn:
+        yield conn
 
 
+#: A connection of the pool for the whole request: what almost every route wants.
 ConnectionDep = Annotated[asyncpg.Connection, Depends(get_connection)]
+#: The pool itself, for a route that waits on something slow (the network) and must not keep a
+#: connection meanwhile: `async with database.acquire() as conn:` around each group of queries.
+#: Such a route identifies its caller with `BriefUser` (`auth/deps.py`), never `CurrentUser`.
+DatabaseDep = Annotated[Database, Depends(get_database)]

@@ -5,16 +5,18 @@
 
 `CurrentUser` accepts the session cookie (the visor) or an API key in `Authorization: Bearer`
 (scripts); `AdminUser` also requires `is_admin`; `CurrentSession` only the cookie. Without valid
-credentials the answer is 401, without permission 403.
+credentials the answer is 401, without permission 403. `BriefUser` is `CurrentUser` for a route
+that waits on the network: it gives its connection back before the route runs.
 """
 
 from typing import Annotated
 
+import asyncpg
 from fastapi import Depends, HTTPException, Request, Response, Security, status
 from fastapi.requests import HTTPConnection
 from fastapi.security import APIKeyCookie, HTTPAuthorizationCredentials, HTTPBearer
 
-from ..api.deps import ConnectionDep
+from ..api.deps import ConnectionDep, DatabaseDep
 from ..settings import get_settings
 from . import api_keys, sessions
 from .sessions import Session
@@ -104,12 +106,13 @@ async def current_session(
     raise unauthorized()
 
 
-async def current_user(
+async def _identify(
     request: Request,
-    conn: ConnectionDep,
-    token: Annotated[str | None, Security(session_cookie)],
-    bearer: Annotated[HTTPAuthorizationCredentials | None, Security(api_key_bearer)],
+    conn: asyncpg.Connection,
+    token: str | None,
+    bearer: HTTPAuthorizationCredentials | None,
 ) -> User:
+    """Who sends the request: the one rule behind `CurrentUser` and `BriefUser`."""
     if bearer is not None:
         user = await api_keys.find_user(conn, bearer.credentials)
         if user is None:
@@ -119,8 +122,33 @@ async def current_user(
     return session.user
 
 
+async def current_user(
+    request: Request,
+    conn: ConnectionDep,
+    token: Annotated[str | None, Security(session_cookie)],
+    bearer: Annotated[HTTPAuthorizationCredentials | None, Security(api_key_bearer)],
+) -> User:
+    return await _identify(request, conn, token, bearer)
+
+
+async def brief_user(
+    request: Request,
+    database: DatabaseDep,
+    token: Annotated[str | None, Security(session_cookie)],
+    bearer: Annotated[HTTPAuthorizationCredentials | None, Security(api_key_bearer)],
+) -> User:
+    """The same caller as `current_user`, by the same rule, found with a connection that goes
+    back to the pool before the route starts."""
+    async with database.acquire() as conn:
+        return await _identify(request, conn, token, bearer)
+
+
 CurrentSession = Annotated[Session, Depends(current_session)]
 CurrentUser = Annotated[User, Depends(current_user)]
+#: For a route that waits on the network: `CurrentUser` keeps a connection of the (small) pool
+#: until the response is sent, even if the route never uses it. Such a route takes this and
+#: `DatabaseDep` (`api/deps.py`) instead, and no `ConnectionDep`.
+BriefUser = Annotated[User, Depends(brief_user)]
 
 
 async def require_admin(user: CurrentUser) -> User:

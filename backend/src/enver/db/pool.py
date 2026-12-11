@@ -4,6 +4,7 @@ import asyncio
 import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from typing import cast
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import asyncpg
@@ -65,6 +66,15 @@ class Database:
                         statement_cache_size=0,
                     )
         return self._pool
+
+    @asynccontextmanager
+    async def acquire(self) -> AsyncGenerator[asyncpg.Connection]:
+        """A connection of the pool, given back when the block ends."""
+        pool = await self.pool()
+        async with pool.acquire() as conn:
+            # The pool hands out a proxy with Connection's interface; asyncpg does not declare
+            # it so.
+            yield cast(asyncpg.Connection, conn)
 
     async def close(self) -> None:
         if self._pool is not None:
