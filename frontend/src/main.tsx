@@ -1,7 +1,6 @@
 import '@fontsource-variable/atkinson-hyperlegible-next'
 import '@fontsource-variable/bricolage-grotesque'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { Analytics } from '@vercel/analytics/react'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
@@ -32,7 +31,5 @@ createRoot(root).render(
         </ErrorBoundary>
       </RequireSignIn>
     </QueryClientProvider>
-    {/* Vercel Web Analytics: no cookies; it only counts on Vercel and does nothing locally. */}
-    <Analytics />
   </StrictMode>,
 )
