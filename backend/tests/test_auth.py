@@ -21,6 +21,7 @@ from enver.auth import (
 )
 from enver.auth.deps import (
     AdminUser,
+    BriefUser,
     CurrentUser,
 )
 from enver.cli import app as cli
@@ -200,6 +201,68 @@ async def test_an_api_key_acts_as_its_user_without_origin_checks(
     secret = key.partition(".")[2]
     stored = await conn.fetchval("SELECT secret_hash FROM api_keys")
     assert stored == hashlib.sha256(secret.encode()).digest()
+
+
+def connections_in_use(app: FastAPI) -> int:
+    return app.state.database.in_use()
+
+
+def route_that_waits(app: FastAPI) -> None:
+    """Two routes that say how many connections of the pool are taken while they run: a
+    route that waits on the network runs like this, with nothing of its own to ask the database."""
+
+    @app.post("/api/test/brief")
+    async def brief(caller: BriefUser) -> dict[str, str | int]:
+        return {"email": caller.email, "in_use": connections_in_use(app)}
+
+    @app.post("/api/test/current")
+    async def current(caller: CurrentUser) -> dict[str, str | int]:
+        return {"email": caller.email, "in_use": connections_in_use(app)}
+
+
+async def test_a_brief_user_holds_no_connection_after_being_identified(
+    app: FastAPI, http: httpx.AsyncClient, user: users.User, conn: asyncpg.Connection
+) -> None:
+    route_that_waits(app)
+    key = await api_keys.create(conn, user.id, "test")
+    assert (await login(http)).status_code == 200
+
+    with_key = await http.post("/api/test/brief", headers=bearer(key))
+    assert with_key.json() == {"email": EMAIL, "in_use": 0}
+    http.headers.update(SAME_ORIGIN)
+    with_cookie = await http.post("/api/test/brief")
+    assert with_cookie.json() == {"email": EMAIL, "in_use": 0}
+    # `CurrentUser` keeps its connection for the whole request: what `BriefUser` is for.
+    current = await http.post("/api/test/current")
+    assert current.json() == {"email": EMAIL, "in_use": 1}
+    assert connections_in_use(app) == 0
+
+
+async def test_a_brief_user_is_identified_by_the_same_rules(
+    app: FastAPI, http: httpx.AsyncClient, user: users.User, conn: asyncpg.Connection
+) -> None:
+    route_that_waits(app)
+    assert (await http.post("/api/test/brief")).status_code == 401
+    assert (await http.post("/api/test/brief", headers=bearer("no.such"))).status_code == 401
+
+    key = await api_keys.create(conn, user.id, "test")
+    assert await api_keys.revoke(conn, key.partition(".")[0])
+    revoked = await http.post("/api/test/brief", headers=bearer(key))
+    assert revoked.status_code == 401
+    assert revoked.json()["detail"] == "Unknown or revoked API key."
+
+    assert (await login(http)).status_code == 200
+    for headers in CROSS_SITE.values():
+        assert (await http.post("/api/test/brief", headers=headers)).status_code == 403
+    assert (await http.post("/api/test/brief", headers=SAME_ORIGIN)).status_code == 200
+    # The session's last use is written through the brief connection too.
+    await conn.execute("UPDATE sessions SET last_seen_at = now() - interval '2 hours'")
+    assert (await http.post("/api/test/brief", headers=SAME_ORIGIN)).status_code == 200
+    assert await conn.fetchval("SELECT last_seen_at > now() - interval '1 minute' FROM sessions")
+
+    await conn.execute("UPDATE users SET is_active = false")
+    assert (await http.post("/api/test/brief", headers=SAME_ORIGIN)).status_code == 401
+    assert connections_in_use(app) == 0
 
 
 async def test_a_revoked_api_key_is_refused(
