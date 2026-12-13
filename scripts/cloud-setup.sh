@@ -10,6 +10,11 @@
 # `make setup` running in the background, about half a minute. Before the first `make` or test,
 # `bash scripts/cloud-setup.sh --wait` waits for that part and prints its result.
 #
+# Where no hook runs (a thread of a Claude Project never runs a repository's hooks), `--wait`
+# does all of it: it starts the set-up when nothing has prepared this machine, or when
+# PostgreSQL is gone because the machine was paused, and then waits. The variables the hook
+# would have given to every command are then kept in a file that `make` reads by itself.
+#
 # What differs from a laptop, and what this does about it:
 #   - No running Docker: the image's own PostgreSQL is started on the port the project expects
 #     (5434), with the same user and password as docker-compose.yml.
@@ -22,16 +27,28 @@
 #     script sets one only after checking that Logfire answers with it.
 set -uo pipefail
 
-LOG=/tmp/enver-cloud-setup.log
+# Where this keeps its files (the tests give it a directory of their own).
+DIR=${ENVER_CLOUD_SETUP_DIR:-/tmp}
+LOG=$DIR/enver-cloud-setup.log
 # "running" while the background part works; then "ready ..." or "NOT fully ready" and the list.
-STATUS=/tmp/enver-cloud-setup.status
+STATUS=$DIR/enver-cloud-setup.status
+# The variables for the session's later commands, when no hook hands this a file for them
+# (`keep`, below). The Makefile gives it to its commands; its name is the same there.
+KEPT=$DIR/enver-cloud-env.sh
 PORT=5434
 problems=()
 
+pg_ready() { command -v pg_isready >/dev/null 2>&1 && pg_isready -q -h localhost -p "$PORT"; }
+
 if [ "${1:-}" = "--wait" ]; then
-  if [ ! -f "$STATUS" ]; then
-    echo "[cloud-setup] nothing to wait for: the set-up has not run here"
-    exit 0
+  if [ "${CLAUDE_CODE_REMOTE:-}" != "true" ]; then
+    if [ ! -f "$STATUS" ]; then
+      echo "[cloud-setup] nothing to wait for: the set-up has not run here"
+      exit 0
+    fi
+  elif [ ! -f "$STATUS" ] || { grep -q '^ready' "$STATUS" && ! pg_ready; }; then
+    # No hook prepared this machine, or it was paused and its PostgreSQL is gone.
+    bash "$0"
   fi
   for _ in $(seq 1 600); do
     [ "$(head -n1 "$STATUS")" = running ] || break
@@ -57,15 +74,12 @@ as_root() {
   fi
 }
 
-# A variable for this script and for every later command of the session.
+# A variable for this script and for every later command of the session: in the file the hook
+# gives for that, which Claude Code reads before each command, or in a file of this script's.
 keep() {
-  if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
-    printf 'export %s=%q\n' "$1" "$2" >> "$CLAUDE_ENV_FILE"
-  fi
+  printf 'export %s=%q\n' "$1" "$2" >> "${CLAUDE_ENV_FILE:-$KEPT}"
   export "$1=$2"
 }
-
-pg_ready() { command -v pg_isready >/dev/null 2>&1 && pg_isready -q -h localhost -p "$PORT"; }
 
 # Writes the result of the background part where `--wait` reads it.
 finish() {
@@ -127,6 +141,8 @@ fi
 
 # The quick part, which the session waits for ----------------------------------------------
 : > "$LOG"
+# This script's own file starts empty each time; the hook's file is Claude Code's.
+[ -n "${CLAUDE_ENV_FILE:-}" ] || : > "$KEPT"
 
 if ! command -v make >/dev/null 2>&1; then
   as_root apt-get install -y -q make >> "$LOG" 2>&1 \
@@ -189,5 +205,8 @@ else
   finish
   sed 's/^/[cloud-setup] /' "$STATUS"
   say "Access: $access."
+fi
+if [ -z "${CLAUDE_ENV_FILE:-}" ]; then
+  say "No start-up hook ran here, so the session's variables are in $KEPT. \`make\` reads it by itself; start any other command that needs them (a single Playwright test, \`enver obs status\`) with \`. $KEPT &&\`."
 fi
 exit 0

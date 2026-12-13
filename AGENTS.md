@@ -72,6 +72,12 @@ once; `docs/cloud-sessions.md` explains what it does. What changes for you there
 - Before the first `make`, test or `uv run`, run `bash scripts/cloud-setup.sh --wait`: it waits
   for the background part (about half a minute from the start) and prints its result. Using the
   owner's account through the API does not need it.
+- **In a thread of a Claude Project** no hook of the repository runs and `.mcp.json` is not
+  loaded, so nothing has prepared the machine. The same `--wait` then does the whole set-up
+  (run it again when PostgreSQL is gone after a pause) and says where it kept the session's
+  variables: `make` reads that file by itself, and any other command that needs them (a single
+  Playwright test, `enver obs status`) starts with `. /tmp/enver-cloud-env.sh &&`. Logfire
+  comes from the owner's connector there (`docs/cloud-sessions.md`, "From a Claude Project").
 - If the set-up line or `--wait` says "NOT fully ready", fix that first (the log is
   `/tmp/enver-cloud-setup.log`), and include the fix to `scripts/cloud-setup.sh` in your pull
   request: the next session should not hit it again.

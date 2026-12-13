@@ -8,6 +8,14 @@ SHELL := bash
 .DEFAULT_GOAL := help
 MAKEFLAGS += --no-print-directory
 
+# A cloud session that no start-up hook prepared (a thread of a Claude Project) keeps the
+# variables its commands need in this file (scripts/cloud-setup.sh): bash reads it before each
+# recipe. A laptop never has it.
+CLOUD_ENV := $(or $(ENVER_CLOUD_SETUP_DIR),/tmp)/enver-cloud-env.sh
+ifneq ($(wildcard $(CLOUD_ENV)),)
+export BASH_ENV := $(CLOUD_ENV)
+endif
+
 API_PORT ?= 8000
 WEB_PORT ?= 5173
 # This checkout's local database, in the PostgreSQL every checkout shares (docker-compose.yml):
