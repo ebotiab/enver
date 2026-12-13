@@ -125,6 +125,51 @@ more to add. The command needs a read token to start, but the proxy replaces the
 once it has checked that Logfire answers with it. Do not save a real read token in a cloud
 environment: the proxy would replace it anyway.
 
+## From a Claude Project
+
+A [Claude Project](https://code.claude.com/docs/en/claude-projects) is one conversation that
+turns what you write into threads: each thread is a cloud session with its own branch and pull
+request. Its threads read `AGENTS.md` and the skills like any cloud session, with three
+differences that this repository already takes care of:
+
+| In a cloud session you start | In a project's thread |
+| --- | --- |
+| The `SessionStart` hook runs `scripts/cloud-setup.sh` | No hook of the repository runs. `bash scripts/cloud-setup.sh --wait`, which the agent runs before its first `make` anyway, does the whole set-up there, and again when the machine was paused and PostgreSQL is gone |
+| The hook gives the session's variables to every command | The script keeps them in `/tmp/enver-cloud-env.sh` and says so. `make` reads the file by itself; another command that needs them starts with `. /tmp/enver-cloud-env.sh &&` |
+| Logfire comes from `.mcp.json` | `.mcp.json` is not loaded: Logfire comes from the Logfire connector of your claude.ai account. `enver obs status` still uses the environment's network secret |
+
+The environment (network access, variables, network secrets) is chosen per project, in
+**Project settings → Environment**, and every thread of the project gets it. That makes it the
+one real boundary you have, so use two projects, not one:
+
+- **One to develop Enver.** This repository, and an environment *without* the key of your
+  account: its threads run the code and its dependencies, and work with `make demo`. Logfire is
+  enough to see production.
+- **One to use your account** ("prepárame el menú de la semana"). An environment with the key
+  as a network secret and `ENVER_URL` ("Letting cloud sessions use your account", above). Add
+  this repository so that its threads have the `use-the-api` skill and the contract, and tell
+  them never to commit, push or open an issue: what they read is yours and the repository is
+  public.
+
+Each project also has its own memory, which Claude writes as it works: with two projects, what
+it learns about you never sits next to the threads that write code.
+
+**Project instructions** (Project settings → General) reach every thread and the conversation.
+Keep them short and do not repeat `AGENTS.md`, which the threads read anyway. What belongs
+there is what only you can decide:
+
+- For the development project: where the work comes from (the issues you name; an idea becomes
+  an issue first), how many threads at once (`AGENTS.md` says two, and only one with a
+  migration), which model for which level of issue, what waits for your yes before merging (a
+  change you want to see first), which connectors a thread may use, and that the project's
+  memory never holds personal data.
+- For the account project: that it never changes the repository, what it may write without
+  asking (what only adds) and what it shows you first (what replaces something, or many rows at
+  once), which connectors it may read, and how to end (what is now recorded, and for which day).
+
+A question that one request answers ("¿qué hay para cenar?") is quicker in the app, or from an
+agent on your computer with the MCP server: a thread takes about a minute to start.
+
 ## Starting a session
 
 - **From the browser or the phone**: claude.ai/code, choose this repository and the `main`
