@@ -1078,6 +1078,8 @@ test('finds a recipe by name and edits its ingredients', async ({ page }) => {
 
   await page.getByLabel('Buscar receta').fill('lentejas')
   await page.getByRole('button', { name: /Lentejas con verduras/ }).click()
+  // The recipe opens to read; its form is behind «Editar».
+  await page.getByRole('dialog').getByRole('button', { name: 'Editar' }).click()
   const sheet = page.getByRole('dialog', { name: 'Editar receta' })
   await expect(sheet.getByRole('checkbox', { name: 'Cena' })).toBeChecked()
   await sheet.getByRole('button', { name: 'Quitar el ingrediente 2' }).click()

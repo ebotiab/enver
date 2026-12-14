@@ -23,11 +23,15 @@ import { MealForm } from './MealForm'
 import { mealDetails } from './menu'
 import { MenuTemplates } from './MenuTemplates'
 import { PantryUseOffer } from './PantryOffers'
+import { RecipeView } from './RecipeView'
 import { mealName, SLOT_LABELS, SLOTS, slotAccent, type Slot } from './slots'
 import type { Week } from './useWeek'
 import { WeekNav } from './WeekNav'
 
-type Editing = { day: string; slot: Slot; meal?: Meal; cooking: boolean } | null
+/** What the sheet of a slot shows: its form, the recipe to read, or the recipe to cook. */
+type Showing = 'form' | 'recipe' | 'cooking'
+
+type Editing = { day: string; slot: Slot; meal?: Meal; showing: Showing } | null
 
 /** The sheets that copy a menu into a week, by their title. */
 const TOOLS = {
@@ -51,7 +55,12 @@ export function MenuTab({ week }: { week: Week }) {
   // The meals just marked prepared, offered to take what they used from the pantry.
   const [cooked, setCooked] = useState<number[] | null>(null)
   const recipe = recipes.data?.find((candidate) => candidate.id === editing?.meal?.recipe_id)
-  const cooking = editing?.cooking === true && recipe !== undefined
+  const showing: Showing = recipe === undefined ? 'form' : (editing?.showing ?? 'form')
+  // A recipe deleted from its own view takes the sheet with it: the form underneath still holds
+  // the meal as it was, with a recipe that no longer exists.
+  if (editing && editing.showing !== 'form' && recipes.data && recipe === undefined) {
+    setEditing(null)
+  }
 
   /** The drawing of a planned meal: its recipe's. Free text has none. */
   function mealEmoji(meal: Meal | undefined): string {
@@ -123,7 +132,7 @@ export function MenuTab({ week }: { week: Week }) {
                           slot={slot}
                           meal={meal}
                           emoji={mealEmoji(meal)}
-                          onClick={() => setEditing({ day, slot, meal, cooking: false })}
+                          onClick={() => setEditing({ day, slot, meal, showing: 'form' })}
                         />
                       </li>
                     )
@@ -141,7 +150,7 @@ export function MenuTab({ week }: { week: Week }) {
         title={
           !editing
             ? ''
-            : cooking
+            : showing !== 'form' && recipe
               ? recipe.name
               : `${SLOT_LABELS[editing.slot]} del ${formatWeekday(editing.day).toLowerCase()}`
         }
@@ -149,22 +158,35 @@ export function MenuTab({ week }: { week: Week }) {
         {editing && (
           <>
             {/* Hidden, not removed, while the recipe shows: what was typed is still there after. */}
-            <div hidden={cooking}>
+            <div hidden={showing !== 'form'}>
               <MealForm
                 day={editing.day}
                 slot={editing.slot}
                 meal={editing.meal}
-                onShowRecipe={recipe && (() => setEditing({ ...editing, cooking: true }))}
+                onShowRecipe={recipe && (() => setEditing({ ...editing, showing: 'recipe' }))}
+                onCook={recipe && (() => setEditing({ ...editing, showing: 'cooking' }))}
                 onPrepared={(saved) => offerPantry([saved])}
                 onDone={() => setEditing(null)}
               />
             </div>
-            {cooking && editing.meal && (
-              <CookingMode
+            {recipe && editing.meal && showing === 'recipe' && (
+              <RecipeView
                 recipe={recipe}
+                servings={editing.meal.servings}
                 meal={editing.meal}
                 following={followingMeals(meals.data ?? [], editing.meal)}
-                onBack={() => setEditing({ ...editing, cooking: false })}
+                onBack={() => setEditing({ ...editing, showing: 'form' })}
+                onPrepared={offerPantry}
+                onDone={() => setEditing(null)}
+              />
+            )}
+            {recipe && editing.meal && showing === 'cooking' && (
+              <CookingMode
+                recipe={recipe}
+                servings={editing.meal.servings}
+                meal={editing.meal}
+                following={followingMeals(meals.data ?? [], editing.meal)}
+                onBack={() => setEditing({ ...editing, showing: 'form' })}
                 onPrepared={offerPantry}
                 onDone={() => setEditing(null)}
               />

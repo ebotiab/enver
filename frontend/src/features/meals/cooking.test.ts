@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Meal } from '../../api/client'
-import { followingMeals, stepMinutes } from './cooking'
+import { followingMeals, stepMinutes, stepParts } from './cooking'
 
 function meal(id: number, day: string, slot: Meal['slot'], fields: Partial<Meal> = {}): Meal {
   return {
@@ -56,5 +56,33 @@ describe('followingMeals', () => {
     expect(
       followingMeals([free, meal(2, '2026-12-02', 'lunch', { recipe_id: null })], free),
     ).toEqual([])
+  })
+})
+
+describe('stepParts', () => {
+  it('sets apart the minutes a step says', () => {
+    expect(stepParts('Cocer 20 minutos a fuego lento')).toEqual([
+      { text: 'Cocer ', minutes: false },
+      { text: '20 minutos', minutes: true },
+      { text: ' a fuego lento', minutes: false },
+    ])
+  })
+
+  it('keeps a step without minutes whole', () => {
+    expect(stepParts('Sofreír la verdura')).toEqual([
+      { text: 'Sofreír la verdura', minutes: false },
+    ])
+  })
+
+  it('is the step again when joined, and marks what a timer would count', () => {
+    for (const step of ['Dorar 5 min y reposar 10-15 minutos', '10 min', 'Añadir 2 minutas', '']) {
+      const parts = stepParts(step)
+      expect(parts.map((part) => part.text).join('')).toBe(step)
+      expect(parts.filter((part) => part.minutes)).toHaveLength(stepMinutes(step).length)
+    }
+  })
+
+  it('does not mark minutes no timer would count', () => {
+    expect(stepParts('Dejar 0 minutos')).toEqual([{ text: 'Dejar 0 minutos', minutes: false }])
   })
 })

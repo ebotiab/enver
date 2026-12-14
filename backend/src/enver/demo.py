@@ -81,7 +81,8 @@ def _recipes() -> list[dict[str, Any]]:
                 {"name": "Arroz integral", "quantity": 40, "unit": "g"},
                 {"name": "Huevo", "quantity": 1, "unit": "ud"},
                 {"name": "Pan integral", "quantity": 1, "unit": "rebanadas"},
-            ]
+            ],
+            "notes": "Están mejor de un día para otro. Aguantan tres días en la nevera.",
         },
         recipe(
             4,

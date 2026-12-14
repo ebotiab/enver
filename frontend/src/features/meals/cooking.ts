@@ -13,6 +13,27 @@ export function stepMinutes(step: string): number[] {
     .filter((minutes) => minutes > 0 && minutes <= 600)
 }
 
+/** A step cut where it says minutes, so that a view can make them stand out. */
+export type StepPart = { text: string; minutes: boolean }
+
+/**
+ * The step as written, in pieces: the minutes a timer would count (the same ones as
+ * `stepMinutes`) apart from the rest. Joined again, the pieces are the step.
+ */
+export function stepParts(step: string): StepPart[] {
+  const parts: StepPart[] = []
+  let from = 0
+  for (const match of step.matchAll(MINUTES)) {
+    const minutes = Number(match[2] ?? match[1])
+    if (minutes <= 0 || minutes > 600) continue
+    if (match.index > from) parts.push({ text: step.slice(from, match.index), minutes: false })
+    parts.push({ text: match[0], minutes: true })
+    from = match.index + match[0].length
+  }
+  if (from < step.length) parts.push({ text: step.slice(from), minutes: false })
+  return parts
+}
+
 /**
  * The meals planned after `meal` that use the same recipe and are not prepared yet: what a pot
  * cooked for several days also covers. Only what is in `meals` (the week on screen) is looked at.
