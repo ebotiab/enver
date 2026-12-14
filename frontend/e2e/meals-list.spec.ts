@@ -176,10 +176,8 @@ test('a recipe is added to the menu from its view: a day and a meal of the week'
   expect(api.sent('PUT /api/meals/2026-12-01/dinner')).toEqual([
     { recipe_id: 2, title: '', servings: 2, note: '', prepared: false },
   ])
-  await expect(
-    page.getByText('«Lentejas con verduras», en el menú del martes (cena).'),
-  ).toBeVisible()
-  // The recipe is still open underneath.
+  // Said in the recipe, which is still open underneath.
+  await expect(view.getByText('Añadida al menú del martes 1 dic (cena).')).toBeVisible()
   await expect(view.getByRole('button', { name: 'Cocinar' })).toBeVisible()
 })
 
@@ -211,4 +209,18 @@ test('the days of the week that have passed are not offered', async ({ page }) =
   const { adding } = await openAdding(page)
   await expect(adding.getByRole('region')).toHaveCount(4)
   await expect(adding.getByRole('region').first()).toHaveAccessibleName('Jueves, 3 de diciembre')
+})
+
+test('a week that is over offers no day, and says so', async ({ page }) => {
+  const api = await mockApi(page, { 'GET /api/recipes': all })
+  const { adding } = await openAdding(page)
+  const add = adding.getByRole('button', { name: 'Añadir al menú' })
+  await adding.getByRole('button', { name: 'Semana anterior' }).click()
+  await expect(adding.getByText('Esa semana ya ha pasado.')).toBeVisible()
+  await expect(adding.getByRole('region')).toHaveCount(0)
+  await expect(add).toBeDisabled()
+  // Back in this week, there are its days again.
+  await adding.getByRole('button', { name: 'Esta semana' }).click()
+  await expect(adding.getByRole('region')).toHaveCount(7)
+  expect(api.sent('PUT /api/meals/*/*')).toHaveLength(0)
 })

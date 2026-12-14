@@ -14,7 +14,6 @@ import {
 } from '../../lib/dates'
 import { Button } from '../../ui/Button'
 import { LoadError, Loading } from '../../ui/Page'
-import { toast } from '../../ui/toast'
 import { daysToPlan } from './menu'
 import { servingsLabel } from './reading'
 import { mealName, SLOT_LABELS, SLOTS, slotAccent, type Slot } from './slots'
@@ -24,7 +23,8 @@ type Props = {
   recipe: Recipe
   /** The servings it is planned for: the ones its view shows. */
   servings: number
-  onDone: () => void
+  /** Planned: `where` is the day and the meal, to say so ("martes 1 dic (cena)"). */
+  onDone: (where: string) => void
 }
 
 export function AddToMenu({ recipe, servings, onDone }: Props) {
@@ -37,6 +37,11 @@ export function AddToMenu({ recipe, servings, onDone }: Props) {
     params: { query: { start: monday, end: addDays(monday, 6) } },
   })
   const save = $api.useMutation('put', '/api/meals/{day}/{slot}')
+  const taken = (day: string, slot: Slot) =>
+    meals.data?.find((meal) => meal.day === day && meal.slot === slot)
+  // The week may be refreshed after a meal was chosen (planned meanwhile from elsewhere): a
+  // choice that is no longer free is no choice, or saving it would replace that meal.
+  const free = chosen !== null && meals.data !== undefined && !taken(chosen.day, chosen.slot)
 
   function changeWeek(next: string) {
     setMonday(next)
@@ -44,7 +49,7 @@ export function AddToMenu({ recipe, servings, onDone }: Props) {
   }
 
   function add() {
-    if (!chosen) return
+    if (!chosen || !free) return
     const { day, slot } = chosen
     save.mutate(
       {
@@ -52,11 +57,10 @@ export function AddToMenu({ recipe, servings, onDone }: Props) {
         body: { recipe_id: recipe.id, title: '', servings, note: '', prepared: false },
       },
       {
-        onSuccess: () => {
-          const when = `${formatWeekday(day).toLowerCase()} (${SLOT_LABELS[slot].toLowerCase()})`
-          toast(`«${recipe.name}», en el menú del ${when}.`)
-          onDone()
-        },
+        onSuccess: () =>
+          onDone(
+            `${formatWeekday(day).toLowerCase()} ${formatDayMonth(day)} (${SLOT_LABELS[slot].toLowerCase()})`,
+          ),
       },
     )
   }
@@ -74,6 +78,7 @@ export function AddToMenu({ recipe, servings, onDone }: Props) {
           <LoadError retry={() => void meals.refetch()} />
         ) : (
           <div className="grid gap-3">
+            {monday < current && <p className="text-ink-soft">Esa semana ya ha pasado.</p>}
             {daysToPlan(monday, date).map((day) => (
               <section key={day} aria-label={formatLongDay(day)} className="grid gap-1.5">
                 <p className="flex items-baseline gap-2">
@@ -84,18 +89,18 @@ export function AddToMenu({ recipe, servings, onDone }: Props) {
                 </p>
                 <ul className="grid grid-cols-4 gap-1.5">
                   {SLOTS.map((slot) => {
-                    const taken = meals.data.find((meal) => meal.day === day && meal.slot === slot)
-                    const picked = chosen?.day === day && chosen.slot === slot
+                    const planned = taken(day, slot)
+                    const picked = free && chosen.day === day && chosen.slot === slot
                     return (
                       <li key={slot} style={slotAccent(slot)} className="min-w-0">
                         <button
                           type="button"
-                          disabled={taken !== undefined}
+                          disabled={planned !== undefined}
                           aria-pressed={picked}
                           onClick={() => setChosen(picked ? null : { day, slot })}
                           className={cx(
                             'grid min-h-12 w-full gap-0.5 rounded-xl border px-1.5 py-1.5 text-center transition-colors',
-                            taken
+                            planned
                               ? 'border-transparent bg-paper text-ink-faint'
                               : picked
                                 ? 'border-accent bg-accent text-on-accent'
@@ -105,15 +110,18 @@ export function AddToMenu({ recipe, servings, onDone }: Props) {
                           <span
                             className={cx(
                               'truncate text-sm font-medium',
-                              !taken && !picked && 'text-accent',
+                              !planned && !picked && 'text-accent',
                             )}
                           >
                             {SLOT_LABELS[slot]}
                           </span>
                           <span
-                            className={cx('truncate text-xs', !taken && !picked && 'text-ink-soft')}
+                            className={cx(
+                              'truncate text-xs',
+                              !planned && !picked && 'text-ink-soft',
+                            )}
                           >
-                            {taken ? mealName(taken) : picked ? 'Elegida' : 'Libre'}
+                            {planned ? mealName(planned) : picked ? 'Elegida' : 'Libre'}
                           </span>
                         </button>
                       </li>
@@ -127,7 +135,7 @@ export function AddToMenu({ recipe, servings, onDone }: Props) {
       </div>
       {/* Always in reach: the week is longer than a phone's screen. */}
       <div className="sticky bottom-0 -mb-2 flex justify-end bg-surface py-2">
-        <Button disabled={chosen === null || save.isPending} onClick={add}>
+        <Button disabled={!free || save.isPending} onClick={add}>
           Añadir al menú
         </Button>
       </div>

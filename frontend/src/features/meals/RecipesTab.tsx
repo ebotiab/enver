@@ -102,7 +102,7 @@ export function RecipesTab() {
                   ? 'Ninguna receta coincide con lo que buscas.'
                   : `${found.length} de ${recipes.data.length} recetas`}
               </output>
-              <Button variant="outline" size="sm" onClick={() => setFilters(NO_FILTERS)}>
+              <Button variant="outline" onClick={() => setFilters(NO_FILTERS)}>
                 Quitar filtros
               </Button>
             </div>

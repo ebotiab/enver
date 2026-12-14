@@ -3,7 +3,7 @@
 // blocks that fold away, so that a long recipe is never a wall of text. Nothing here is saved: the
 // servings and the ticks live while the view is open. «Añadir al menú» (`AddToMenu.tsx`) is the
 // one thing that writes, and it writes a meal, not the recipe.
-import { CalendarPlus, ChefHat, Clock, Minus, Pencil, Plus } from 'lucide-react'
+import { CalendarPlus, Check, ChefHat, Clock, Minus, Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
 
 import type { Meal, Recipe } from '../../api/client'
@@ -54,6 +54,8 @@ export function RecipeView({
   const [cooking, setCooking] = useState(false)
   const [editing, setEditing] = useState(false)
   const [planning, setPlanning] = useState(false)
+  // Where it was last added to the menu from here, to say so: the view stays open after it.
+  const [planned, setPlanned] = useState<string | null>(null)
   const ingredients = recipe.ingredients ?? []
   const steps = stepsOf(recipe.steps ?? '')
   // With neither ingredients nor steps there is nothing to sum up: only what else it has.
@@ -134,6 +136,13 @@ export function RecipeView({
               Cocinar
             </Button>
           </div>
+          {/* Said here, in the view: a toast would stay behind this sheet. */}
+          {planned && (
+            <output className="flex basis-full items-center gap-1.5 px-1 text-sm font-medium text-accent">
+              <Check className="size-4 shrink-0" aria-hidden />
+              Añadida al menú del {planned}.
+            </output>
+          )}
         </div>
 
         {!onlyDetail && (
@@ -201,7 +210,14 @@ export function RecipeView({
       )}
 
       <Sheet open={planning} onClose={() => setPlanning(false)} title="Añadir al menú">
-        <AddToMenu recipe={recipe} servings={servings} onDone={() => setPlanning(false)} />
+        <AddToMenu
+          recipe={recipe}
+          servings={servings}
+          onDone={(where) => {
+            setPlanned(where)
+            setPlanning(false)
+          }}
+        />
       </Sheet>
 
       <Sheet open={editing} onClose={() => setEditing(false)} title="Editar receta">
