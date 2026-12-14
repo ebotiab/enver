@@ -309,7 +309,7 @@ function IngredientList({
         // oxlint-disable-next-line react/no-array-index-key
         <li key={index} className="flex justify-between gap-3 px-4 py-3">
           <span className="min-w-0 [overflow-wrap:anywhere]">{ingredient.name}</span>
-          <span className="whitespace-nowrap text-ink-soft">
+          <span className="font-medium whitespace-nowrap text-accent tabular-nums">
             {ingredientAmount(ingredient, servings)}
           </span>
         </li>
