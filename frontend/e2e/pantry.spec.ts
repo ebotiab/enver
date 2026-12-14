@@ -168,10 +168,7 @@ const cookedOffer = (page: Page) => page.getByRole('dialog', { name: '¿Desconta
 
 async function markPrepared(page: Page) {
   await page.goto('/comida')
-  await page
-    .getByRole('button', { name: /^Comida.*Lentejas con verduras/ })
-    .first()
-    .click()
+  await page.getByRole('button', { name: 'Cambiar comida' }).first().click()
   const sheet = page.getByRole('dialog', { name: 'Comida del lunes' })
   await sheet.getByLabel('Ya está preparado').check()
   await sheet.getByRole('button', { name: 'Guardar' }).click()
@@ -226,10 +223,7 @@ test('unmarking a prepared meal offers nothing', async ({ page }) => {
     'GET /api/pantry/use': uses,
   })
   await page.goto('/comida')
-  await page
-    .getByRole('button', { name: /^Comida.*Lentejas con verduras/ })
-    .first()
-    .click()
+  await page.getByRole('button', { name: 'Cambiar comida' }).first().click()
   const sheet = page.getByRole('dialog', { name: 'Comida del lunes' })
   await sheet.getByLabel('Ya está preparado').uncheck()
   await sheet.getByRole('button', { name: 'Guardar' }).click()
@@ -245,10 +239,7 @@ test('finishing cooking several meals offers to take what all of them used', asy
     'GET /api/pantry/use': uses,
   })
   await page.goto('/comida')
-  await page
-    .getByRole('button', { name: /^Comida.*Lentejas con verduras/ })
-    .first()
-    .click()
+  await page.getByRole('button', { name: 'Cambiar comida' }).first().click()
   await page
     .getByRole('dialog', { name: 'Comida del lunes' })
     .getByRole('button', { name: 'Cocinar' })

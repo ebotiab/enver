@@ -29,6 +29,24 @@ const porridge = {
 
 const puree = { ...porridge, id: 3, name: 'Puré de calabaza', meal_types: [], minutes: null }
 
+/** Opens one of the ways to copy a menu, all behind «Copiar y plantillas». */
+async function openTool(page: Page, tool: string) {
+  await page.getByRole('button', { name: 'Copiar y plantillas' }).click()
+  await page
+    .getByRole('dialog', { name: 'Copiar y plantillas' })
+    .getByRole('button', { name: tool })
+    .click()
+}
+
+/** The list a slot's recipe is chosen from: it opens by itself over the form of an empty slot. */
+const picker = (page: Page) => page.getByRole('dialog', { name: 'Elegir receta' })
+
+async function pickRecipe(page: Page, name: string) {
+  await picker(page)
+    .getByRole('button', { name: new RegExp(name) })
+    .click()
+}
+
 function meal(day: string, slot: string, fields: object) {
   return {
     id: 1,
@@ -120,7 +138,7 @@ test('plans an empty slot with a recipe', async ({ page }) => {
   const tuesday = page.getByRole('region', { name: 'Martes, 1 de diciembre' })
   await tuesday.getByRole('button', { name: /^Cena/ }).click()
   const sheet = page.getByRole('dialog', { name: 'Cena del martes' })
-  await sheet.getByLabel('Receta').selectOption('Lentejas con verduras 🍲')
+  await pickRecipe(page, 'Lentejas con verduras')
   await sheet.getByLabel('Raciones').fill('1,5')
   await sheet.getByRole('button', { name: 'Añadir al menú' }).click()
   await expect(sheet).toBeHidden()
@@ -135,6 +153,7 @@ test('plans a slot with free text, already prepared', async ({ page }) => {
   const friday = page.getByRole('region', { name: 'Viernes, 4 de diciembre' })
   await friday.getByRole('button', { name: /^Comida/ }).click()
   const sheet = page.getByRole('dialog', { name: 'Comida del viernes' })
+  await picker(page).getByRole('button', { name: 'Escribir otra cosa' }).click()
   await sheet.getByLabel('Qué comes').fill('Sobras')
   await sheet.getByLabel('Ya está preparado').check()
   await sheet.getByRole('button', { name: 'Añadir al menú' }).click()
@@ -153,7 +172,7 @@ test('a new meal starts with the person’s serving, which can be changed', asyn
   const tuesday = page.getByRole('region', { name: 'Martes, 1 de diciembre' })
   await tuesday.getByRole('button', { name: /^Cena/ }).click()
   const sheet = page.getByRole('dialog', { name: 'Cena del martes' })
-  await sheet.getByLabel('Receta').selectOption('Lentejas con verduras 🍲')
+  await pickRecipe(page, 'Lentejas con verduras')
   await expect(sheet.getByLabel('Raciones')).toHaveValue('1,2')
   await expect(sheet).toContainText('Tu ración es 1,2 (en Ajustes).')
   await sheet.getByRole('button', { name: 'Añadir al menú' }).click()
@@ -162,7 +181,7 @@ test('a new meal starts with the person’s serving, which can be changed', asyn
   // For two, the person doubles it.
   await tuesday.getByRole('button', { name: /^Comida/ }).click()
   const lunch = page.getByRole('dialog', { name: 'Comida del martes' })
-  await lunch.getByLabel('Receta').selectOption('Lentejas con verduras 🍲')
+  await pickRecipe(page, 'Lentejas con verduras')
   await lunch.getByLabel('Raciones').fill('2,4')
   await lunch.getByRole('button', { name: 'Añadir al menú' }).click()
   await expect(lunch).toBeHidden()
@@ -183,10 +202,7 @@ test('a planned meal keeps its servings whatever the person’s serving', async 
     ],
   })
   await page.goto('/comida')
-  await page
-    .getByRole('button', { name: /^Comida.*Lentejas con verduras/ })
-    .first()
-    .click()
+  await page.getByRole('button', { name: 'Cambiar comida' }).first().click()
   const sheet = page.getByRole('dialog', { name: 'Comida del lunes' })
   await expect(sheet.getByLabel('Raciones')).toHaveValue('2')
 })
@@ -197,16 +213,19 @@ test('a dish only for lunch is not proposed for dinner', async ({ page }) => {
   await page.goto('/comida')
   const tuesday = page.getByRole('region', { name: 'Martes, 1 de diciembre' })
   await tuesday.getByRole('button', { name: /^Cena/ }).click()
-  const dinner = page.getByRole('dialog', { name: 'Cena del martes' })
-  const proposed = dinner.locator('optgroup[label="Recetas de cena"] option')
-  await expect(proposed).toHaveText(['Lentejas con verduras 🍲'])
+  const suited = (slot: string) =>
+    picker(page)
+      .getByRole('region', { name: `Recetas de ${slot}` })
+      .getByRole('button')
+  await expect(suited('cena')).toHaveText([/Lentejas con verduras/])
+  // The rest is still there to choose, after them.
+  await expect(
+    picker(page).getByRole('region', { name: 'Otras recetas' }).getByRole('button'),
+  ).toHaveText([/Avena con fruta/, /Garbanzos/])
+  await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   await tuesday.getByRole('button', { name: /^Comida/ }).click()
-  const lunch = page.getByRole('dialog', { name: 'Comida del martes' })
-  await expect(lunch.locator('optgroup[label="Recetas de comida"] option')).toHaveText([
-    'Lentejas con verduras 🍲',
-    'Garbanzos 🍲',
-  ])
+  await expect(suited('comida')).toHaveText([/Lentejas con verduras/, /Garbanzos/])
 })
 
 /** Answers `GET /api/meals` with the meals of the week its `start` asks for. */
@@ -230,7 +249,7 @@ test('copies from two weeks back by default, or from another week, unprepared', 
     'POST /api/meals/copy': { copied: 1 },
   })
   await page.goto('/comida')
-  await page.getByRole('button', { name: 'Copiar de otra semana' }).click()
+  await openTool(page, 'Copiar de otra semana')
   const sheet = page.getByRole('dialog', { name: 'Copiar de otra semana' })
   await expect(sheet.getByText('Semana del 16 nov al 22 nov')).toBeVisible()
   await expect(sheet.getByLabel('Lunes')).toBeChecked()
@@ -242,7 +261,7 @@ test('copies from two weeks back by default, or from another week, unprepared', 
     { from_week: '2026-11-16', to_week: TODAY, days: [0, 1, 3, 4, 5, 6], replace: false },
   ])
 
-  await page.getByRole('button', { name: 'Copiar de otra semana' }).click()
+  await openTool(page, 'Copiar de otra semana')
   await sheet.getByRole('button', { name: 'Una semana después' }).click()
   await expect(sheet.getByText('Semana del 23 nov al 29 nov')).toBeVisible()
   await sheet.getByRole('button', { name: 'Copiar', exact: true }).click()
@@ -260,7 +279,7 @@ test('does not copy the week shown into itself, nor days with nothing planned', 
 }) => {
   await mockApi(page)
   await page.goto('/comida')
-  await page.getByRole('button', { name: 'Copiar de otra semana' }).click()
+  await openTool(page, 'Copiar de otra semana')
   const sheet = page.getByRole('dialog', { name: 'Copiar de otra semana' })
   await expect(sheet.getByText('No hay comidas que copiar en esos días.')).toBeVisible()
   await expect(sheet.getByRole('button', { name: 'Copiar', exact: true })).toBeDisabled()
@@ -277,7 +296,7 @@ test('copies the chosen days to the next week, unprepared', async ({ page }) => 
     'POST /api/meals/copy': { copied: 1 },
   })
   await page.goto('/comida')
-  await page.getByRole('button', { name: 'Copiar a la semana siguiente' }).click()
+  await openTool(page, 'Copiar a la semana siguiente')
   const sheet = page.getByRole('dialog', { name: 'Copiar a la semana siguiente' })
   await expect(sheet.getByText('A la semana del 7 dic al 13 dic.')).toBeVisible()
   for (const day of ['Sábado', 'Domingo']) await sheet.getByLabel(day).uncheck()
@@ -305,7 +324,7 @@ test('asks before overwriting planned meals; cancelling sends nothing', async ({
     'POST /api/meals/copy': { copied: 2 },
   })
   await page.goto('/comida')
-  await page.getByRole('button', { name: 'Copiar a la semana siguiente' }).click()
+  await openTool(page, 'Copiar a la semana siguiente')
   const sheet = page.getByRole('dialog', { name: 'Copiar a la semana siguiente' })
   await sheet.getByRole('button', { name: 'Copiar', exact: true }).click()
   await expect(sheet.getByRole('alert')).toHaveText(
@@ -331,7 +350,7 @@ test('choosing another origin week drops a question asked about the last one', a
     }),
   })
   await page.goto('/comida')
-  await page.getByRole('button', { name: 'Copiar de otra semana' }).click()
+  await openTool(page, 'Copiar de otra semana')
   const sheet = page.getByRole('dialog', { name: 'Copiar de otra semana' })
   await sheet.getByRole('button', { name: 'Copiar', exact: true }).click()
   await expect(sheet.getByRole('alert')).toContainText('El lunes ya tiene comidas')
@@ -374,7 +393,7 @@ test('saves the week as a template, applies one and deletes it', async ({ page }
     'POST /api/menu-templates/7/apply': { copied: 1 },
   })
   await page.goto('/comida')
-  await page.getByRole('button', { name: 'Plantillas' }).click()
+  await openTool(page, 'Plantillas')
   const sheet = page.getByRole('dialog', { name: 'Plantillas' })
   const row = sheet.getByRole('listitem').filter({ hasText: 'Semana A' })
   await expect(row).toContainText('2 comidas')
@@ -393,7 +412,7 @@ test('saves the week as a template, applies one and deletes it', async ({ page }
     { week: TODAY, days: [0, 1, 2, 4, 5, 6], replace: false },
   ])
 
-  await page.getByRole('button', { name: 'Plantillas' }).click()
+  await openTool(page, 'Plantillas')
   await row.getByRole('button', { name: 'Eliminar' }).click()
   await row.getByRole('button', { name: 'Sí, eliminar' }).click()
   await expect.poll(() => api.sent('DELETE /api/menu-templates/7')).toHaveLength(1)
@@ -411,7 +430,7 @@ test('says so when a template name is taken, and when the week has nothing to sa
       : route.fallback(),
   )
   await page.goto('/comida')
-  await page.getByRole('button', { name: 'Plantillas' }).click()
+  await openTool(page, 'Plantillas')
   const sheet = page.getByRole('dialog', { name: 'Plantillas' })
   await expect(sheet.getByText(/Guarda una semana como plantilla/)).toBeVisible()
   await sheet.getByLabel('Guardar esta semana como plantilla').fill('Semana A')
@@ -420,7 +439,7 @@ test('says so when a template name is taken, and when the week has nothing to sa
 
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Semana siguiente', exact: true }).click()
-  await page.getByRole('button', { name: 'Plantillas' }).click()
+  await openTool(page, 'Plantillas')
   await expect(sheet.getByText('Esta semana no tiene comidas que guardar.')).toBeVisible()
   await expect(sheet.getByRole('button', { name: 'Guardar plantilla' })).toBeDisabled()
 })
@@ -459,10 +478,7 @@ const wakeLockHeld = (page: Page) => page.evaluate<number>('window.wakeLockLog.h
 
 async function openCooking(page: Page) {
   await page.goto('/comida')
-  await page
-    .getByRole('button', { name: /^Comida.*Lentejas con verduras/ })
-    .first()
-    .click()
+  await page.getByRole('button', { name: 'Cambiar comida' }).first().click()
   await page
     .getByRole('dialog', { name: 'Comida del lunes' })
     .getByRole('button', { name: 'Cocinar' })

@@ -32,7 +32,7 @@ type Props = {
   meal?: Meal
   following?: Meal[]
   onPrepared?: (meals: Meal[]) => void
-  /** Back to where it was opened from, when that is not just closing it. */
+  /** To the form of the planned meal it was opened from, in the menu. */
   onBack?: () => void
   onDone: () => void
 }
@@ -192,7 +192,7 @@ export function RecipeView({
         )}
         {onBack && (
           <Button variant="outline" className="justify-self-start" onClick={onBack}>
-            Volver a la comida
+            Cambiar esta comida
           </Button>
         )}
       </div>

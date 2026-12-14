@@ -20,3 +20,18 @@ export function mealDetails(meal: Pick<Meal, 'servings' | 'prepared'>): string {
 export function daysToPlan(monday: string, date: string): string[] {
   return weekDays(monday).filter((day) => day >= date)
 }
+
+/**
+ * The days of a week that start folded away on a phone: the ones already gone, in the week that
+ * holds `date`. Another week is looked at whole, so nothing of it is folded.
+ */
+export function foldedDays(monday: string, date: string): string[] {
+  const days = weekDays(monday)
+  return days.includes(date) ? days.filter((day) => day < date) : []
+}
+
+/** What a folded day says of itself: "3 comidas", or that nothing was planned. */
+export function daySummary(count: number): string {
+  if (count === 0) return 'Nada planificado'
+  return count === 1 ? '1 comida' : `${count} comidas`
+}
