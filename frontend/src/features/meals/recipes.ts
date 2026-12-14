@@ -7,7 +7,7 @@ import { SLOT_LABELS, SLOTS, type Slot } from './slots'
 const NAMES = new Intl.ListFormat('es', { type: 'conjunction' })
 
 /** Lower case and without accents, so "pure" finds "Puré". */
-function plain(text: string): string {
+export function plain(text: string): string {
   return text
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')

@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import type { Meal } from '../../api/client'
-import { followingMeals, stepMinutes, stepParts } from './cooking'
+import type { Ingredient, Meal } from '../../api/client'
+import {
+  followingMeals,
+  runningTimers,
+  stepIngredients,
+  stepMinutes,
+  stepParts,
+  timerKey,
+} from './cooking'
 
 function meal(id: number, day: string, slot: Meal['slot'], fields: Partial<Meal> = {}): Meal {
   return {
@@ -84,5 +91,81 @@ describe('stepParts', () => {
 
   it('does not mark minutes no timer would count', () => {
     expect(stepParts('Dejar 0 minutos')).toEqual([{ text: 'Dejar 0 minutos', minutes: false }])
+  })
+})
+
+describe('stepIngredients', () => {
+  const list = (...names: string[]): Ingredient[] =>
+    names.map((name) => ({ name, quantity: 1, unit: '' }))
+  const named = (step: string, ...names: string[]) =>
+    stepIngredients(step, list(...names)).map((index) => names[index])
+
+  it('finds the ingredients a step names, in the order of the recipe', () => {
+    expect(
+      named('Añade las lentejas, la patata y agua.', 'Lentejas', 'Zanahoria', 'Patata'),
+    ).toEqual(['Lentejas', 'Patata'])
+  })
+
+  it('gives none for a step that names none', () => {
+    expect(named('Cuece 35 minutos a fuego medio.', 'Lentejas', 'Sal')).toEqual([])
+    expect(named('Servir', 'Lentejas')).toEqual([])
+    expect(named('Remover', ...[])).toEqual([])
+  })
+
+  it('does not mind accents, capitals, or one and many', () => {
+    expect(named('EXPRIME EL LIMON', 'Limón')).toEqual(['Limón'])
+    expect(named('Corta los limones y los tomates', 'Limón', 'Tomate')).toEqual(['Limón', 'Tomate'])
+    expect(named('Pela la zanahoria', 'Zanahorias')).toEqual(['Zanahorias'])
+  })
+
+  it('only takes whole words', () => {
+    expect(named('Prepara la salsa', 'Sal')).toEqual([])
+    expect(named('Cuando sale el vapor, apaga', 'Sal')).toEqual([])
+    expect(named('Echa la sal.', 'Sal')).toEqual(['Sal'])
+  })
+
+  it('knows an ingredient by its first word, not by an adjective others share', () => {
+    expect(named('Incorpora los garbanzos', 'Garbanzos cocidos')).toEqual(['Garbanzos cocidos'])
+    expect(named('Pela los huevos cocidos', 'Garbanzos cocidos', 'Huevo')).toEqual(['Huevo'])
+    expect(named('Tuesta el pan', 'Arroz integral', 'Pan integral')).toEqual(['Pan integral'])
+  })
+
+  it('knows an ingredient by what it is made of when nothing else is called that', () => {
+    expect(named('Dora el pollo', 'Pechuga de pollo')).toEqual(['Pechuga de pollo'])
+    expect(named('Pica el ajo', 'Dientes de ajo')).toEqual(['Dientes de ajo'])
+    expect(named('Dora el pollo', 'Pollo', 'Caldo de pollo')).toEqual(['Pollo'])
+    expect(named('Añade el caldo', 'Pollo', 'Caldo de pollo')).toEqual(['Caldo de pollo'])
+  })
+
+  it('takes only the one written whole when several share a word', () => {
+    expect(named('Corta el pimiento rojo', 'Pimiento rojo', 'Pimiento verde')).toEqual([
+      'Pimiento rojo',
+    ])
+    expect(named('Corta los pimientos', 'Pimiento rojo', 'Pimiento verde')).toEqual([
+      'Pimiento rojo',
+      'Pimiento verde',
+    ])
+    expect(named('Vierte el caldo de pollo', 'Pollo', 'Caldo de pollo')).toEqual(['Caldo de pollo'])
+  })
+
+  it('lists an ingredient written twice in the recipe both times, and once per step', () => {
+    expect(stepIngredients('Sal, y más sal', list('Sal', 'Sal'))).toEqual([0, 1])
+  })
+
+  it('ignores a name with nothing to go by', () => {
+    expect(named('Mezcla la masa de la base', 'de la', '')).toEqual([])
+  })
+})
+
+describe('runningTimers', () => {
+  it('lists the timers started with their step, in the order of the steps', () => {
+    expect(
+      runningTimers({ [timerKey(2, 0)]: 500, [timerKey(0, 1)]: 900, [timerKey(0, 0)]: 100 }),
+    ).toEqual([
+      { key: '0-0', step: 0, endsAt: 100 },
+      { key: '0-1', step: 0, endsAt: 900 },
+      { key: '2-0', step: 2, endsAt: 500 },
+    ])
+    expect(runningTimers({})).toEqual([])
   })
 })

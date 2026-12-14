@@ -12,7 +12,7 @@ import { ingredientAmount } from './reading'
 import { atHome, stretchAmount } from './stretch'
 
 /** The step exactly as written; only the minutes it says are made to stand out. */
-function StepText({ step }: { step: string }) {
+export function StepText({ step }: { step: string }) {
   return stepParts(step).map((part, position) =>
     part.minutes ? (
       <strong
@@ -220,7 +220,7 @@ function Fold({
 }
 
 /** How to stretch the recipe if it falls short, with what the pantry has of each thing. */
-function StretchList({ items }: { items: Ingredient[] }) {
+export function StretchList({ items }: { items: Ingredient[] }) {
   // Only read: stretching never takes from the pantry.
   const pantry = $api.useQuery('get', '/api/pantry')
   return (
