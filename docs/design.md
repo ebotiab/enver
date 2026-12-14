@@ -128,6 +128,10 @@ a manual to be used.
 - What stretches a recipe that falls short is a list of things to add for one more serving. It
   only reads the pantry (cooking mode says what is at home of each, by name, without converting
   units): it never goes on the shopping list nor is taken from the pantry.
+- A recipe is drawn with an emoji nobody has to choose: the one saved with it (exactly one emoji,
+  checked by the API) or, when it has none, one the visor picks from its name. It is decoration,
+  never read out (except in a native list of options, after the name), and a name the visor cannot draw gets a neutral mark. Each meal of the day has
+  a colour of its own in the menu, always next to its name: colour alone never tells anything.
 - Copying a menu (from a week or a template) keeps each meal in its slot, arrives unprepared,
   and never replaces a planned meal without asking: the API refuses with a 409 unless the
   request says `replace`. Meals in slots the copy leaves empty stay.

@@ -120,7 +120,7 @@ test('plans an empty slot with a recipe', async ({ page }) => {
   const tuesday = page.getByRole('region', { name: 'Martes, 1 de diciembre' })
   await tuesday.getByRole('button', { name: /^Cena/ }).click()
   const sheet = page.getByRole('dialog', { name: 'Cena del martes' })
-  await sheet.getByLabel('Receta').selectOption('Lentejas con verduras')
+  await sheet.getByLabel('Receta').selectOption('Lentejas con verduras 🍲')
   await sheet.getByLabel('Raciones').fill('1,5')
   await sheet.getByRole('button', { name: 'Añadir al menú' }).click()
   await expect(sheet).toBeHidden()
@@ -153,7 +153,7 @@ test('a new meal starts with the person’s serving, which can be changed', asyn
   const tuesday = page.getByRole('region', { name: 'Martes, 1 de diciembre' })
   await tuesday.getByRole('button', { name: /^Cena/ }).click()
   const sheet = page.getByRole('dialog', { name: 'Cena del martes' })
-  await sheet.getByLabel('Receta').selectOption('Lentejas con verduras')
+  await sheet.getByLabel('Receta').selectOption('Lentejas con verduras 🍲')
   await expect(sheet.getByLabel('Raciones')).toHaveValue('1,2')
   await expect(sheet).toContainText('Tu ración es 1,2 (en Ajustes).')
   await sheet.getByRole('button', { name: 'Añadir al menú' }).click()
@@ -162,7 +162,7 @@ test('a new meal starts with the person’s serving, which can be changed', asyn
   // For two, the person doubles it.
   await tuesday.getByRole('button', { name: /^Comida/ }).click()
   const lunch = page.getByRole('dialog', { name: 'Comida del martes' })
-  await lunch.getByLabel('Receta').selectOption('Lentejas con verduras')
+  await lunch.getByLabel('Receta').selectOption('Lentejas con verduras 🍲')
   await lunch.getByLabel('Raciones').fill('2,4')
   await lunch.getByRole('button', { name: 'Añadir al menú' }).click()
   await expect(lunch).toBeHidden()
@@ -199,13 +199,13 @@ test('a dish only for lunch is not proposed for dinner', async ({ page }) => {
   await tuesday.getByRole('button', { name: /^Cena/ }).click()
   const dinner = page.getByRole('dialog', { name: 'Cena del martes' })
   const proposed = dinner.locator('optgroup[label="Recetas de cena"] option')
-  await expect(proposed).toHaveText(['Lentejas con verduras'])
+  await expect(proposed).toHaveText(['Lentejas con verduras 🍲'])
   await page.keyboard.press('Escape')
   await tuesday.getByRole('button', { name: /^Comida/ }).click()
   const lunch = page.getByRole('dialog', { name: 'Comida del martes' })
   await expect(lunch.locator('optgroup[label="Recetas de comida"] option')).toHaveText([
-    'Lentejas con verduras',
-    'Garbanzos',
+    'Lentejas con verduras 🍲',
+    'Garbanzos 🍲',
   ])
 })
 
@@ -1027,6 +1027,7 @@ test('writes a new recipe with an ingredient', async ({ page }) => {
   expect(api.sent('POST /api/recipes')).toEqual([
     {
       name: 'Lentejas con verduras',
+      emoji: '',
       meal_types: ['lunch', 'dinner'],
       minutes: 40,
       steps: 'Cocer las lentejas\nSofreír la verdura',
@@ -1088,6 +1089,7 @@ test('finds a recipe by name and edits its ingredients', async ({ page }) => {
   expect(api.sent('PUT /api/recipes/2')).toEqual([
     {
       name: 'Lentejas con verduras',
+      emoji: '',
       meal_types: ['lunch', 'dinner'],
       minutes: 40,
       steps: 'Cocer las lentejas\nSofreír la verdura',

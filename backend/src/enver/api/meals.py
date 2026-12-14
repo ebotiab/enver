@@ -6,9 +6,11 @@ from typing import Annotated, Literal, Self
 
 import asyncpg
 from fastapi import APIRouter, HTTPException, Query, status
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from ..auth.deps import CurrentUser
+from ..emoji import MAX_LENGTH as EMOJI_MAX_LENGTH
+from ..emoji import is_one_emoji
 from ..pantry import Use, UseStatus, pantry_use, restocked
 from ..shopping import (
     Need,
@@ -42,6 +44,9 @@ class Ingredient(BaseModel):
 
 class RecipeInput(BaseModel):
     name: str = Field(min_length=1, max_length=160)
+    #: The drawing shown next to the name: exactly one emoji, or empty for none saved (the visor
+    #: then picks one from the name).
+    emoji: str = Field(default="", max_length=EMOJI_MAX_LENGTH)
     meal_types: list[Slot] = Field(default_factory=list, max_length=4)
     minutes: int | None = Field(default=None, gt=0, le=1440)
     #: One step per line.
@@ -51,6 +56,13 @@ class RecipeInput(BaseModel):
     #: How to stretch it when it falls short, with what is usually at home: what to add for one
     #: more serving. Never on the shopping list and never taken from the pantry.
     stretch: list[Ingredient] = Field(default_factory=list, max_length=20)
+
+    @field_validator("emoji")
+    @classmethod
+    def _one_emoji(cls, value: str) -> str:
+        if value and not is_one_emoji(value):
+            raise ValueError("A recipe's emoji is exactly one emoji, or empty.")
+        return value
 
 
 def _stretch_json(recipe: RecipeInput) -> list[dict[str, object]]:
@@ -66,7 +78,7 @@ class Recipe(RecipeInput):
 async def list_recipes_for(conn: asyncpg.Connection, user_id: int) -> list[Recipe]:
     rows = await conn.fetch(
         """
-        SELECT id, name, meal_types, minutes, steps, notes, stretch
+        SELECT id, name, emoji, meal_types, minutes, steps, notes, stretch
         FROM recipes
         WHERE user_id = $1 AND archived_at IS NULL
         ORDER BY lower(name), id
@@ -117,8 +129,8 @@ async def create_recipe(recipe: RecipeInput, user: CurrentUser, conn: Connection
         recipe_id = await fetch_id(
             conn,
             """
-            INSERT INTO recipes (user_id, name, meal_types, minutes, steps, notes, stretch)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            INSERT INTO recipes (user_id, name, meal_types, minutes, steps, notes, stretch, emoji)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             RETURNING id
             """,
             user.id,
@@ -128,6 +140,7 @@ async def create_recipe(recipe: RecipeInput, user: CurrentUser, conn: Connection
             recipe.steps,
             recipe.notes,
             _stretch_json(recipe),
+            recipe.emoji,
         )
         await _replace_ingredients(conn, recipe_id, recipe.ingredients)
     return Recipe(id=recipe_id, **recipe.model_dump())
@@ -142,7 +155,8 @@ async def update_recipe(
         updated = await conn.fetchval(
             """
             UPDATE recipes
-            SET name = $3, meal_types = $4, minutes = $5, steps = $6, notes = $7, stretch = $8
+            SET name = $3, meal_types = $4, minutes = $5, steps = $6, notes = $7, stretch = $8,
+                emoji = $9
             WHERE id = $1 AND user_id = $2 AND archived_at IS NULL
             RETURNING id
             """,
@@ -154,6 +168,7 @@ async def update_recipe(
             recipe.steps,
             recipe.notes,
             _stretch_json(recipe),
+            recipe.emoji,
         )
         if updated is None:
             raise not_found("Recipe")
