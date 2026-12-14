@@ -19,6 +19,56 @@ export function matchesSearch(name: string, search: string): boolean {
   return plain(name).includes(plain(search))
 }
 
+/** How a recipe answers a search: by its name, by one of its ingredients, or not at all. */
+export function searchHit(recipe: Recipe, search: string): 'name' | { ingredient: string } | null {
+  if (matchesSearch(recipe.name, search)) return 'name'
+  const ingredient = (recipe.ingredients ?? []).find((candidate) =>
+    matchesSearch(candidate.name, search),
+  )
+  return ingredient ? { ingredient: ingredient.name } : null
+}
+
+/** A recipe is quick when it says its minutes and they are at most these. */
+export const QUICK_MINUTES = 20
+
+/** What the list of recipes is narrowed by: what is typed, a meal of the day, and "quick". */
+export type RecipeFilters = { search: string; type: Slot | null; quick: boolean }
+
+export const NO_FILTERS: RecipeFilters = { search: '', type: null, quick: false }
+
+export function isFiltering(filters: RecipeFilters): boolean {
+  return filters.search.trim() !== '' || filters.type !== null || filters.quick
+}
+
+/**
+ * The recipes the filters leave, in the order given. `ingredient` is the one a recipe was found
+ * by when its name does not answer the search, so that the list can say why it is there.
+ */
+export function findRecipes(
+  recipes: readonly Recipe[],
+  filters: RecipeFilters,
+): { recipe: Recipe; ingredient: string | null }[] {
+  const found: { recipe: Recipe; ingredient: string | null }[] = []
+  for (const recipe of recipes) {
+    if (filters.type !== null && !(recipe.meal_types ?? []).includes(filters.type)) continue
+    if (filters.quick && (recipe.minutes == null || recipe.minutes > QUICK_MINUTES)) continue
+    const hit = searchHit(recipe, filters.search)
+    if (hit === null) continue
+    found.push({ recipe, ingredient: hit === 'name' ? null : hit.ingredient })
+  }
+  return found
+}
+
+const count = (amount: number, one: string, many: string) =>
+  amount === 0 ? `sin ${many}` : `${amount} ${amount === 1 ? one : many}`
+
+/** "6 ingredientes · 4 pasos": how much of a recipe is written down, for its row in the list. */
+export function recipeFacts(recipe: Pick<Recipe, 'ingredients' | 'steps'>): string {
+  const ingredients = count((recipe.ingredients ?? []).length, 'ingrediente', 'ingredientes')
+  const steps = count(stepsOf(recipe.steps ?? '').length, 'paso', 'pasos')
+  return `${ingredients.charAt(0).toUpperCase()}${ingredients.slice(1)} · ${steps}`
+}
+
 /** The steps of a recipe: one per line, blank lines ignored. */
 export function stepsOf(steps: string): string[] {
   return steps

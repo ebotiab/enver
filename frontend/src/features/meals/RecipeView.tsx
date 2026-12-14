@@ -1,7 +1,9 @@
 // La ficha de una receta: to read it, not to change it. Its drawing, what it is for, the amounts
 // for the servings chosen and two ways to see it (`RecipeBlocks.tsx`): at a glance, or whole, in
-// blocks that fold away, so that a long recipe is never a wall of text. Nothing here is saved: the servings and the ticks live while the view is open.
-import { ChefHat, Clock, Minus, Pencil, Plus } from 'lucide-react'
+// blocks that fold away, so that a long recipe is never a wall of text. Nothing here is saved: the
+// servings and the ticks live while the view is open. «Añadir al menú» (`AddToMenu.tsx`) is the
+// one thing that writes, and it writes a meal, not the recipe.
+import { CalendarPlus, Check, ChefHat, Clock, Minus, Pencil, Plus } from 'lucide-react'
 import { useState } from 'react'
 
 import type { Meal, Recipe } from '../../api/client'
@@ -9,6 +11,7 @@ import { cx } from '../../lib/cx'
 import { Button, IconButton } from '../../ui/Button'
 import { Chip } from '../../ui/Chip'
 import { Sheet } from '../../ui/Sheet'
+import { AddToMenu } from './AddToMenu'
 import { CookingMode } from './CookingMode'
 import { recipeEmoji } from './emoji'
 import { FoodEmoji } from './FoodEmoji'
@@ -50,6 +53,9 @@ export function RecipeView({
   const [detail, setDetail] = useState(false)
   const [cooking, setCooking] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [planning, setPlanning] = useState(false)
+  // Where it was last added to the menu from here, to say so: the view stays open after it.
+  const [planned, setPlanned] = useState<string | null>(null)
   const ingredients = recipe.ingredients ?? []
   const steps = stepsOf(recipe.steps ?? '')
   // With neither ingredients nor steps there is nothing to sum up: only what else it has.
@@ -119,10 +125,24 @@ export function RecipeView({
               <Plus className="size-5" aria-hidden />
             </IconButton>
           </fieldset>
-          <Button onClick={() => setCooking(true)}>
-            <ChefHat className="size-5" aria-hidden />
-            Cocinar
-          </Button>
+          {/* A row of their own: beside the servings they would not fit a phone. */}
+          <div className="flex basis-full gap-2">
+            <Button variant="outline" className="flex-1" onClick={() => setPlanning(true)}>
+              <CalendarPlus className="size-5" aria-hidden />
+              Añadir al menú
+            </Button>
+            <Button className="flex-1" onClick={() => setCooking(true)}>
+              <ChefHat className="size-5" aria-hidden />
+              Cocinar
+            </Button>
+          </div>
+          {/* Said here, in the view: a toast would stay behind this sheet. */}
+          {planned && (
+            <output className="flex basis-full items-center gap-1.5 px-1 text-sm font-medium text-accent">
+              <Check className="size-4 shrink-0" aria-hidden />
+              Añadida al menú del {planned}.
+            </output>
+          )}
         </div>
 
         {!onlyDetail && (
@@ -188,6 +208,17 @@ export function RecipeView({
           onDone={onDone}
         />
       )}
+
+      <Sheet open={planning} onClose={() => setPlanning(false)} title="Añadir al menú">
+        <AddToMenu
+          recipe={recipe}
+          servings={servings}
+          onDone={(where) => {
+            setPlanned(where)
+            setPlanning(false)
+          }}
+        />
+      </Sheet>
 
       <Sheet open={editing} onClose={() => setEditing(false)} title="Editar receta">
         <RecipeForm
