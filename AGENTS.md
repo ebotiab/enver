@@ -143,6 +143,9 @@ and the change is shipped with `ship-a-change`. If an issue turns out harder tha
 (the checks keep failing, the design is not clear), stop and tell the owner instead of pushing
 through: they can raise the level.
 
+**An approved issue says which agent takes it**, with the label `agente: claude` or
+`agente: codex` ("Two agents", below).
+
 **Every issue says when it is done**, so that the session working on it can tell by itself,
 and so that it is not the one that decides what "done" means:
 
@@ -163,7 +166,8 @@ it there in the same pull request.
 
 - **The queue.** The label `listo` means the owner has approved the issue: take it without
   asking. The pinned issue "Cola de trabajo" (#36) gives the order: take the first open one
-  that does not carry the label `en curso`. When you take an issue, add `en curso` to it
+  that carries your agent's label ("Two agents", below) and not the label `en curso`. When you
+  take an issue, add `en curso` to it
   (`gh api -X POST "repos/{owner}/{repo}/issues/<n>/labels" -f "labels[]=en curso"`) before
   anything else, and remove it when your pull request is merged or you stop: it is how other
   sessions, and the notice the owner gets, know what is free. An issue without `listo` is an
@@ -203,18 +207,104 @@ it there in the same pull request.
   themselves, so two workflows speak for you as the Actions bot. `deploy.yml` comments on the
   merged pull request when production has the change (or the deploy failed), and names the
   next free issue of the queue (it reads the open issue labelled `cola` and the labels `listo`
-  and `en curso`) with the level its first line recommends: nothing for you to do, other than
-  keeping those labels true. `blocked.yml` mentions the owner when an issue or a pull request gets the label
+  and `en curso`) with the level its first line recommends and the agent its label names:
+  nothing for you to do, other than keeping those labels true. `blocked.yml` mentions the owner when an issue or a pull request gets the label
   `bloqueada`: write your comment first, then add the label
   (`gh api -X POST "repos/{owner}/{repo}/issues/<n>/labels" -f "labels[]=bloqueada"`, which
   works for pull requests too and in a cloud session). Remove the label when you take the
   work up again. Without the label the owner does not know you are waiting.
-- **A second pair of eyes** for an issue that adds a migration or says so: before merging, have
-  the diff reviewed by an agent that did not write it (a fresh subagent or another tool) and
-  told only what the issue asks; fix what it finds that is real.
+- **A second pair of eyes** for an issue that adds a migration, is of level `exigente` or says
+  so: before merging, have the diff reviewed by an agent that did not write it and is told only
+  what the issue asks, and fix what it finds that is real. The reviewer is the other agent
+  ("Two agents", below); a fresh subagent of your own when it does not answer.
 - **What the owner looks at** is the result, not the code. End the pull request with "How to
   see it": the screen, the tab and the steps, so that they can find the change in the app in
   a few seconds.
+
+## Two agents: who does what
+
+The owner works with two coding agents, Claude Code and Codex, and each has its part. Claude
+Code steers: it is where the owner talks, what decides and the only one that touches their
+account. Codex does the work that takes volume and not the owner's attention. Each reviews the
+other, because they make different mistakes.
+
+| Work | Who does it | The other one |
+| --- | --- | --- |
+| An issue with a migration or an API change, or about sign-in, keys or privacy | Claude Code | Codex reviews; for `nivel: exigente` it also writes a plan of its own, without seeing the first, before the owner approves one |
+| An issue that only changes the visor | Claude Code | Codex reviews, or builds a second version when the owner asks for two |
+| Tests, documentation, dependencies, the template (`copier update`) | Codex | Claude Code reviews |
+| Long work that may be thrown away: a prototype, faster checks, more coverage | Codex, on a branch of its own | Claude Code reviews what the owner decides to keep |
+| An audit: security, accessibility, dependencies, stale documentation | Codex | It ends in issues, never in code |
+| The owner's account | Claude Code | Codex never writes there |
+
+How it is kept:
+
+- **A label per agent.** An issue gets `agente: claude` or `agente: codex` when it gets `listo`:
+  the table decides, unless the owner says otherwise. Take only the issues with your label. If
+  the owner names one with the other's, say so before starting.
+- **The other one reviews.** On a pull request of Codex's, a fresh Claude Code agent. On one of
+  Claude Code's, Codex: its automatic review, or the comment `@codex review` on the pull
+  request (`gh api -X POST "repos/{owner}/{repo}/issues/<n>/comments" -f body="@codex review"`);
+  it answers with a review on GitHub, which reads "Code Review Rules", below. Wait for it
+  before merging when "A second pair of eyes" applies, and if none has come after 15 minutes,
+  say so in the pull request and use a fresh agent of your own. Any other pull request merges
+  on green, and what a later review finds that is real is fixed in a new one.
+- **Two versions of a screen.** When the owner asks for two versions of a visual change, each
+  agent builds its own on a branch that ends in `-claude` or `-codex`, as a draft pull request
+  with the pictures in the session (demo data, never in the pull request). Neither is merged:
+  the owner picks one by looking, and the other is closed and its branch deleted, without
+  carrying anything over.
+- **Work that may be thrown away** stays a draft pull request until the owner says to keep it.
+- **An audit ends in issues**, in Spanish, each with its level and without `listo`.
+- **Never both on the same issue**, two versions aside. "At most two at a time" counts the work
+  of both.
+
+Which model each one uses is in "Issues", above. The split is the owner's, and it will move as
+they see which agent does what better: change the table here, not the issues.
+
+## Code Review Rules
+
+For whoever reviews a pull request here; Codex's review on GitHub reads this section. Report
+what would hurt the owner's real data, their privacy or what the change claims. The checks
+already cover style.
+
+### Privacy and isolation
+
+- A query on a table with `user_id` (or one that hangs from it) that does not filter by the
+  signed-in user, or a new table or route without its case in `tests/test_isolation.py`.
+- Personal data (a real name, balance, schedule, recipe or health detail) in code, tests,
+  fixtures, documentation, demo data, a commit or the pull request.
+- The session token in JSON, a token stored unhashed, a GET that changes state, a cookie
+  request that changes state without `check_same_origin`, or `Cache-Control` set on a route
+  whose data is not public.
+
+### Migrations and data
+
+- An applied migration edited instead of a new file, or one that is not safe to apply once to
+  real data.
+- A migration that deletes or rewrites existing data without the owner's yes on the pull
+  request.
+- SQL built with string formatting instead of `$1` parameters.
+- A route that waits on the network while it holds a database connection (`CurrentUser` or
+  `ConnectionDep` where `BriefUser` and `DatabaseDep` belong), or a background task that is not
+  safe to repeat.
+
+### What the change claims
+
+- A criterion of the issue's "Hecho cuando" without a test, or a test weakened or deleted to get
+  to green.
+- A generated file edited by hand or left stale: `backend/openapi.json`,
+  `frontend/src/api/schema.d.ts`, a lockfile.
+- A trace, a log or a stored conversation that keeps what the person said, what a tool received
+  or a recording.
+
+### The visor
+
+- The service worker answering or storing `/api`, or a kind of queued change whose shape
+  changed (`src/offline/queue.ts`).
+- `LoadError` shown on `query.isError` instead of `query.isLoadingError`.
+- A raw colour or a Tailwind palette colour instead of the theme's tokens, or text a person
+  reads that is not Spanish.
 
 ## Where things are
 
