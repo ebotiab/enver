@@ -50,7 +50,7 @@ export function MenuDay({
     <section
       ref={ref}
       aria-label={formatLongDay(day)}
-      className="grid scroll-mt-4 gap-x-3 gap-y-2 px-3 py-3 sm:grid-cols-[6rem_minmax(0,1fr)] sm:gap-y-1.5 sm:px-4"
+      className="grid scroll-mt-4 scroll-mb-28 gap-x-3 gap-y-2 px-3 py-3 sm:grid-cols-[6rem_minmax(0,1fr)] sm:gap-y-1.5 sm:px-4"
     >
       {folded !== undefined && (
         // Only a phone folds: a wide screen always has the whole week.
@@ -213,7 +213,7 @@ function MealCard({
           title="Cambiar esta comida"
           onClick={onEdit}
           // Beside the meal on a phone; in its corner where the cards are narrow, out of the name's way.
-          className="inline-flex w-10 shrink-0 items-center justify-center rounded-lg text-accent opacity-70 transition-opacity hover:opacity-100 sm:absolute sm:top-0 sm:right-0 sm:size-9"
+          className="inline-flex w-10 shrink-0 items-center justify-center rounded-lg text-accent opacity-70 transition-opacity hover:opacity-100 sm:absolute sm:top-0 sm:right-0 sm:size-10"
         >
           <Pencil className="size-4" aria-hidden />
         </button>

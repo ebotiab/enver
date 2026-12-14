@@ -55,7 +55,8 @@ export function MealForm({ day, slot, meal, onShowRecipe, onCook, onPrepared, on
   if (recipes.isLoadingError) return <LoadError retry={() => void recipes.refetch()} />
   const chosen = recipes.data.find((recipe) => String(recipe.id) === recipeId)
   // A recipe the list no longer has (archived) is still the meal's: by the name the meal carries.
-  const chosenName = chosen?.name ?? (recipeId ? (meal?.recipe_name ?? '') : 'Texto libre')
+  const chosenName =
+    chosen?.name ?? (recipeId ? meal?.recipe_name || 'Receta archivada' : 'Texto libre')
 
   function submit(event: FormEvent) {
     event.preventDefault()

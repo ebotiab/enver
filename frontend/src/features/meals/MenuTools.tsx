@@ -63,7 +63,6 @@ export function MenuTools({ monday, meals }: Props) {
                 <li key={key}>
                   <button
                     type="button"
-                    aria-label={title}
                     onClick={() => setOpen(key)}
                     className="flex min-h-14 w-full items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-accent-soft"
                   >

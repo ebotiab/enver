@@ -39,7 +39,10 @@ export function MenuTab({ week }: { week: Week }) {
   // The meals just marked prepared, offered to take what they used from the pantry.
   const [cooked, setCooked] = useState<number[] | null>(null)
   const recipe = recipes.data?.find((candidate) => candidate.id === editing?.meal?.recipe_id)
-  const showing: Showing = recipe === undefined ? 'form' : (editing?.showing ?? 'form')
+  const wanted: Showing = editing?.showing ?? 'form'
+  // A recipe asked for before the recipes arrive is waited for, not swapped for the form.
+  const waiting = wanted !== 'form' && recipes.isPending
+  const showing: Showing = waiting || recipe !== undefined ? wanted : 'form'
   // A recipe deleted from its own view takes the sheet with it: the form underneath still holds
   // the meal as it was, with a recipe that no longer exists.
   if (editing && editing.showing !== 'form' && recipes.data && recipe === undefined) {
@@ -50,10 +53,11 @@ export function MenuTab({ week }: { week: Week }) {
   const todayRef = useRef<HTMLElement>(null)
   const loaded = meals.data !== undefined
   useEffect(() => {
+    // As little as it takes to see the whole day; nothing when it already is, or on another week.
     if (loaded && window.matchMedia('(max-width: 639px)').matches) {
       todayRef.current?.scrollIntoView({ block: 'nearest' })
     }
-  }, [loaded])
+  }, [loaded, monday])
 
   const recipeOf = (meal: Meal) =>
     recipes.data?.find((candidate) => candidate.id === meal.recipe_id)
@@ -101,7 +105,11 @@ export function MenuTab({ week }: { week: Week }) {
                 date={date}
                 meals={meals.data.filter((candidate) => candidate.day === day)}
                 emojiOf={mealEmoji}
-                hasRecipe={(meal) => recipeOf(meal) !== undefined}
+                // Until the recipes arrive, a meal planned with one is taken to have it: a tap
+                // means the same before and after, and the card does not change under the finger.
+                hasRecipe={(meal) =>
+                  meal.recipe_id != null && (recipes.isPending || recipeOf(meal) !== undefined)
+                }
                 folded={folds ? !open : undefined}
                 onFold={(folded) => {
                   const days = (unfolded.monday === monday ? unfolded.days : []).filter(
@@ -123,8 +131,8 @@ export function MenuTab({ week }: { week: Week }) {
         title={
           !editing
             ? ''
-            : showing !== 'form' && recipe
-              ? recipe.name
+            : showing !== 'form'
+              ? (recipe?.name ?? editing.meal?.recipe_name ?? '')
               : `${SLOT_LABELS[editing.slot]} del ${formatWeekday(editing.day).toLowerCase()}`
         }
       >
@@ -142,6 +150,7 @@ export function MenuTab({ week }: { week: Week }) {
                 onDone={() => setEditing(null)}
               />
             </div>
+            {waiting && <Loading />}
             {recipe && editing.meal && showing === 'recipe' && (
               <RecipeView
                 recipe={recipe}

@@ -68,13 +68,13 @@ function Picker({ slot, recipes, onPick, onFreeText, onClose }: Omit<Props, 'ope
         </IconButton>
       </div>
 
-      {none && (
-        <output className="block text-ink-soft">
-          {recipes.length === 0
+      {/* Always there, so that what it comes to say is read out when it changes. */}
+      <output className={none ? 'block text-ink-soft' : 'sr-only'}>
+        {none &&
+          (recipes.length === 0
             ? 'Todavía no tienes recetas. Puedes escribir lo que comes.'
-            : 'Ninguna receta coincide con lo que buscas.'}
-        </output>
-      )}
+            : 'Ninguna receta coincide con lo que buscas.')}
+      </output>
       <Group
         title={`Recetas de ${SLOT_LABELS[slot].toLowerCase()}`}
         found={suited}

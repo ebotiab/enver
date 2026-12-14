@@ -60,9 +60,9 @@ const day = (page: Page, name: string) => page.getByRole('region', { name })
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 640
 
 /** The menu of the week of that Thursday. */
-async function openMenu(page: Page, meals: object[] = WEEK) {
+async function openMenu(page: Page, meals: object[] = WEEK, now: Date = THURSDAY) {
   const api = await mockApi(page, { 'GET /api/recipes': RECIPES, 'GET /api/meals': meals })
-  await page.clock.setFixedTime(THURSDAY)
+  await page.clock.setFixedTime(now)
   await page.goto('/comida')
   await expect(page.getByRole('heading', { name: 'Semana del 30 nov al 6 dic' })).toBeVisible()
   return api
@@ -102,6 +102,30 @@ test('on a phone the days gone are folded, and unfold; today is in view', async 
   await expect(tuesday.getByRole('button', { name: /^Cena/ })).toBeHidden()
   await fold.click()
   await expect(monday.getByRole('button', { name: /^Comida/ })).toBeHidden()
+})
+
+test('a phone opens the week on today, whole, however late in the week it is', async ({ page }) => {
+  test.skip(!isPhone(page), 'a phone')
+  const sunday = '2026-12-06'
+  await openMenu(
+    page,
+    ['breakfast', 'lunch', 'snack', 'dinner'].map((slot) => meal(sunday, slot, withLentils)),
+    new Date(`${sunday}T10:00:00+01:00`),
+  )
+  const today = day(page, 'Domingo, 6 de diciembre')
+  // Six folded days are above it: without going to it, its last meal would be off the screen.
+  await expect(today.getByRole('button', { name: /^Cena/ })).toBeInViewport({ ratio: 1 })
+  await expect(today.getByText('Hoy')).toBeInViewport({ ratio: 1 })
+  // And clear of the bar at the bottom of the screen.
+  const dinner = await today.getByRole('button', { name: /^Cena/ }).boundingBox()
+  const bar = await page.getByRole('navigation').last().boundingBox()
+  expect((dinner?.y ?? 0) + (dinner?.height ?? 0)).toBeLessThanOrEqual(bar?.y ?? 0)
+  // Today is told from the other days by more than its name: a filled label.
+  const filled = (name: string, text: string) =>
+    day(page, name)
+      .getByText(text, { exact: true })
+      .evaluate((element) => getComputedStyle(element).backgroundColor)
+  expect(await filled('Domingo, 6 de diciembre', 'Hoy')).not.toBe('rgba(0, 0, 0, 0)')
 })
 
 test('another week is shown whole on a phone: nothing of it is folded', async ({ page }) => {
