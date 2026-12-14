@@ -35,6 +35,8 @@ export function useChime(): { prepare: () => void; ring: () => void } {
     const audio = context.current
     if (!audio) return
     try {
+      // A phone may have put the sound to sleep meanwhile (a call, the page in the background).
+      void audio.resume().catch(() => undefined)
       // Three short notes, quiet at both ends so that they do not click.
       for (const [index, pitch] of [880, 880, 1175].entries()) {
         const from = audio.currentTime + index * 0.35

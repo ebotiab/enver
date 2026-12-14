@@ -148,6 +148,32 @@ describe('stepIngredients', () => {
     expect(named('Vierte el caldo de pollo', 'Pollo', 'Caldo de pollo')).toEqual(['Caldo de pollo'])
   })
 
+  it('still finds the plain one when the step names it apart from the longer one', () => {
+    expect(
+      named('Añade el pollo y cubre con el caldo de pollo', 'Pollo', 'Caldo de pollo'),
+    ).toEqual(['Pollo', 'Caldo de pollo'])
+    expect(named('Sofríe el tomate y añade el tomate frito', 'Tomate', 'Tomate frito')).toEqual([
+      'Tomate',
+      'Tomate frito',
+    ])
+  })
+
+  it('does not take what is made from something for the thing itself', () => {
+    expect(named('Añade las verduras y rehoga', 'Caldo de verduras', 'Puerro')).toEqual([])
+    expect(named('Ralla la piel del limón', 'Zumo de limón')).toEqual([])
+    expect(named('Añade las olivas', 'Aceite de oliva')).toEqual([])
+    expect(named('Escurre el atún', 'Latas de atún')).toEqual(['Latas de atún'])
+    expect(named('Exprime el limón', 'Gajos de un limón')).toEqual(['Gajos de un limón'])
+  })
+
+  it('does not take the small words of a step, or its numbers, for a name', () => {
+    expect(named('Coloca sobre la bandeja', 'Sobre de levadura')).toEqual([])
+    expect(named('Añade la levadura', 'Sobre de levadura')).toEqual(['Sobre de levadura'])
+    expect(named('Hasta que te quede fino', 'Té')).toEqual([])
+    expect(named('Cuece 2 minutos y reposa 1 hora', '2 huevos', 'Zumo de 1 limón')).toEqual([])
+    expect(named('Bate los huevos', '2 huevos')).toEqual(['2 huevos'])
+  })
+
   it('lists an ingredient written twice in the recipe both times, and once per step', () => {
     expect(stepIngredients('Sal, y más sal', list('Sal', 'Sal'))).toEqual([0, 1])
   })

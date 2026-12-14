@@ -49,7 +49,7 @@ export function CookingMode({
   onDone,
 }: Props) {
   useWakeLock()
-  const chime = useChime()
+  const { prepare, ring } = useChime()
   const steps = stepsOf(recipe.steps)
   const ingredients = recipe.ingredients ?? []
   const last = steps.length + 1
@@ -77,13 +77,13 @@ export function CookingMode({
     for (const [key, endsAt] of Object.entries(timers)) {
       if (endsAt > now || rung.current.has(key)) continue
       rung.current.add(key)
-      chime.ring()
+      ring()
     }
-  }, [timers, now, chime])
+  }, [timers, now, ring])
 
   function start(key: string, minutes: number) {
     // Inside the tap: the only moment a browser lets a page get its sound ready.
-    chime.prepare()
+    prepare()
     rung.current.delete(key)
     const started = Date.now()
     setNow(started)
@@ -109,6 +109,7 @@ export function CookingMode({
             <Progress
               steps={steps.length}
               done={Math.min(page, steps.length)}
+              heading={step !== undefined}
               label={
                 page === 0
                   ? 'Antes de empezar'
@@ -222,10 +223,22 @@ export function CookingMode({
 }
 
 /** Where the recipe is: one piece per step, the ones reached filled in, and the words for it. */
-function Progress({ steps, done, label }: { steps: number; done: number; label: string }) {
+function Progress({
+  steps,
+  done,
+  label,
+  heading,
+}: {
+  steps: number
+  done: number
+  label: string
+  /** In a step the words are its heading; the other pages have one of their own. */
+  heading: boolean
+}) {
+  const Label = heading ? 'h3' : 'p'
   return (
     <div className="grid gap-1.5">
-      <p className="text-sm font-semibold tracking-wide text-accent uppercase">{label}</p>
+      <Label className="text-sm font-semibold tracking-wide text-accent uppercase">{label}</Label>
       <div
         // One piece per step, which a native <progress> cannot draw; the role says the same.
         // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
