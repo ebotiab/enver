@@ -61,6 +61,15 @@ The GitHub connection supplies access to the code. Development, the demo and che
 without service keys. The [Codex Cloud guide](https://learn.chatgpt.com/docs/environments/cloud-environments)
 describes publication, repository access and secret storage.
 
+## Sharing the work with Claude Code
+
+[AGENTS.md](../AGENTS.md), "Two agents", says which work is Codex's and which is Claude Code's,
+and how each reviews the other. Codex takes the issues labelled `agente: codex`. To have it
+review Claude Code's pull requests, connect the repository in Codex's settings and turn on
+**Automatic review** for it, or comment `@codex review` on a pull request; what it looks for is
+in "Code Review Rules" in the same file
+([Review GitHub pull requests with Codex](https://learn.chatgpt.com/docs/third-party/github)).
+
 ## Optional service access
 
 - **Read production telemetry from local Codex.** From this checkout run
