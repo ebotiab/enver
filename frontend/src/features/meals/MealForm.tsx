@@ -27,14 +27,16 @@ type Props = {
   slot: Slot
   /** The meal planned there, to change it; omit to plan the slot. */
   meal?: Meal
-  /** Opens cooking mode for the planned recipe. */
+  /** Opens the planned recipe to read it. */
   onShowRecipe?: () => void
+  /** Opens cooking mode for the planned recipe. */
+  onCook?: () => void
   /** Saved as just prepared (it was not before), with a recipe: offer to take from the pantry. */
   onPrepared?: (saved: Meal) => void
   onDone: () => void
 }
 
-export function MealForm({ day, slot, meal, onShowRecipe, onPrepared, onDone }: Props) {
+export function MealForm({ day, slot, meal, onShowRecipe, onCook, onPrepared, onDone }: Props) {
   const recipes = $api.useQuery('get', '/api/recipes')
   // The chosen recipe's id as the select holds it; empty for free text.
   const [recipeId, setRecipeId] = useState(String(meal?.recipe_id ?? ''))
@@ -115,10 +117,20 @@ export function MealForm({ day, slot, meal, onShowRecipe, onPrepared, onDone }: 
           onChange={(event) => setTitle(event.target.value)}
         />
       )}
-      {onShowRecipe && recipeId === String(meal?.recipe_id) && (
-        <Button variant="outline" className="justify-self-start" onClick={onShowRecipe}>
-          Cocinar
-        </Button>
+      {/* Only for the recipe that is planned: one just picked in the list is not saved yet. */}
+      {(onShowRecipe || onCook) && recipeId === String(meal?.recipe_id) && (
+        <div className="flex flex-wrap gap-2">
+          {onShowRecipe && (
+            <Button variant="outline" onClick={onShowRecipe}>
+              Ver receta
+            </Button>
+          )}
+          {onCook && (
+            <Button variant="outline" onClick={onCook}>
+              Cocinar
+            </Button>
+          )}
+        </div>
       )}
       <div className="grid gap-1.5">
         <div className="max-w-36">

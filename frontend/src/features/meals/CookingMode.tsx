@@ -20,17 +20,31 @@ import { useWakeLock } from '../../ui/useWakeLock'
 
 type Props = {
   recipe: Recipe
-  meal: Meal
+  /** How many servings the amounts are for: the planned meal's, or the ones chosen to read it. */
+  servings: number
+  /**
+   * The planned meal being cooked. Without one (a recipe opened from the list of recipes) the
+   * last step just ends: there is no meal to mark as prepared.
+   */
+  meal?: Meal
   /** Later meals of the same recipe still to prepare: a pot cooked for several days feeds them. */
-  following: Meal[]
+  following?: Meal[]
   onBack: () => void
   /** Marked as prepared at the end: offer to take what they used from the pantry. */
-  onPrepared: (meals: Meal[]) => void
+  onPrepared?: (meals: Meal[]) => void
   onDone: () => void
 }
 
 /** Page 0 lists the ingredients, then one page per step, then the last one offers to finish. */
-export function CookingMode({ recipe, meal, following, onBack, onPrepared, onDone }: Props) {
+export function CookingMode({
+  recipe,
+  servings,
+  meal,
+  following = [],
+  onBack,
+  onPrepared = () => {},
+  onDone,
+}: Props) {
   useWakeLock()
   const steps = stepsOf(recipe.steps)
   const last = steps.length + 1
@@ -61,7 +75,6 @@ export function CookingMode({ recipe, meal, following, onBack, onPrepared, onDon
     setTimers(({ [key]: _gone, ...rest }) => rest)
   }
 
-  const servings = meal.servings
   const forWhom = `Para ${formatNumber(servings)} ${servings === 1 ? 'ración' : 'raciones'}`
   const stepIndex = page - 1
   const step = page >= 1 && page <= steps.length ? steps[stepIndex] : undefined
@@ -129,7 +142,7 @@ export function CookingMode({ recipe, meal, following, onBack, onPrepared, onDon
         </section>
       )}
 
-      {page === last && (
+      {page === last && meal && (
         <Finish
           meal={meal}
           following={following}
@@ -148,7 +161,11 @@ export function CookingMode({ recipe, meal, following, onBack, onPrepared, onDon
           >
             {page === 0 ? 'Volver' : 'Anterior'}
           </Button>
-          <Button className="min-h-14 text-lg" onClick={() => setPage(page + 1)}>
+          <Button
+            className="min-h-14 text-lg"
+            // With no meal to mark, the last step is the end.
+            onClick={() => (page === last - 1 && !meal ? onDone() : setPage(page + 1))}
+          >
             {page === last - 1 ? 'Terminar' : 'Siguiente'}
           </Button>
         </div>

@@ -150,6 +150,8 @@ test('the form keeps a recipe’s own emoji, changes it, and refuses a word', as
   const api = await mockApi(page, { 'GET /api/recipes': RECIPES })
   await page.goto('/comida?v=recetas')
   await page.getByRole('button', { name: /Arroz de domingo/ }).click()
+  // The recipe opens to read; its form is behind «Editar».
+  await page.getByRole('dialog').getByRole('button', { name: 'Editar' }).click()
   const sheet = page.getByRole('dialog', { name: 'Editar receta' })
   await expect(sheet.getByLabel('Emoji')).toHaveValue('🥘')
 
