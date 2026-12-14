@@ -3243,6 +3243,11 @@ export interface components {
         Recipe: {
             /** Name */
             name: string;
+            /**
+             * Emoji
+             * @default
+             */
+            emoji: string;
             /** Meal Types */
             meal_types?: ("breakfast" | "lunch" | "dinner" | "snack")[];
             /** Minutes */
@@ -3268,6 +3273,11 @@ export interface components {
         RecipeInput: {
             /** Name */
             name: string;
+            /**
+             * Emoji
+             * @default
+             */
+            emoji: string;
             /** Meal Types */
             meal_types?: ("breakfast" | "lunch" | "dinner" | "snack")[];
             /** Minutes */

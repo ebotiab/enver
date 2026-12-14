@@ -2,7 +2,8 @@
 
    The look in one paragraph: the day is drawn like a transit line. Each area of the app is a line
    with its own colour (agenda, training, meals, money) and that colour always means the area,
-   never decoration. Surfaces are flat: rows and rules instead of shadowed cards. Headings use
+   never decoration. Inside the meals area, each meal of the day (breakfast, lunch, snack, dinner)
+   also has a colour of its own, always next to its name. Surfaces are flat: rows and rules instead of shadowed cards. Headings use
    Bricolage Grotesque, text Atkinson Hyperlegible Next; both are bundled, nothing is fetched from
    a font service.
 
@@ -24,6 +25,12 @@
   --meals: #10855a;
   --money: #a25f00;
   --danger: #c22f4a;
+  /* The meals of the day, each with a colour that only means that moment (features/meals/slots.ts).
+     None is another area's colour; lunch keeps the green of meals, its own area. */
+  --slot-breakfast: #0b7285;
+  --slot-lunch: #0c7550;
+  --slot-snack: #b5347f;
+  --slot-dinner: #6741c7;
   --on-accent: #ffffff;
   /* The area the current screen belongs to. Screens set it (app/areas.ts); home uses the ink. */
   --accent: var(--ink);
@@ -42,6 +49,10 @@
     --meals: #52cf9b;
     --money: #f0b450;
     --danger: #ff8597;
+    --slot-breakfast: #5cc8de;
+    --slot-lunch: #52cf9b;
+    --slot-snack: #f58cc6;
+    --slot-dinner: #b9a2ff;
     --on-accent: #0f1122;
   }
 }

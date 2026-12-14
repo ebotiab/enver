@@ -15,13 +15,15 @@ import { Button } from '../../ui/Button'
 import { LoadError, Loading, Panel } from '../../ui/Page'
 import { Sheet } from '../../ui/Sheet'
 import { CookingMode } from './CookingMode'
+import { recipeEmoji } from './emoji'
+import { FoodEmoji } from './FoodEmoji'
 import { CopyFromWeek, CopyToNextWeek } from './CopyMenu'
 import { followingMeals } from './cooking'
 import { MealForm } from './MealForm'
 import { mealDetails } from './menu'
 import { MenuTemplates } from './MenuTemplates'
 import { PantryUseOffer } from './PantryOffers'
-import { mealName, SLOT_LABELS, SLOTS, type Slot } from './slots'
+import { mealName, SLOT_LABELS, SLOTS, slotAccent, type Slot } from './slots'
 import type { Week } from './useWeek'
 import { WeekNav } from './WeekNav'
 
@@ -50,6 +52,14 @@ export function MenuTab({ week }: { week: Week }) {
   const [cooked, setCooked] = useState<number[] | null>(null)
   const recipe = recipes.data?.find((candidate) => candidate.id === editing?.meal?.recipe_id)
   const cooking = editing?.cooking === true && recipe !== undefined
+
+  /** The drawing of a planned meal: its recipe's. Free text has none. */
+  function mealEmoji(meal: Meal | undefined): string {
+    if (meal?.recipe_id == null) return ''
+    const planned = recipes.data?.find((candidate) => candidate.id === meal.recipe_id)
+    // Until the recipes load, the name the meal carries is enough to pick one.
+    return planned ? recipeEmoji(planned) : recipeEmoji({ name: meal.recipe_name ?? '' })
+  }
 
   /** Close the meal and offer the pantry, unless its recipe lists nothing to take. */
   function offerPantry(prepared: Meal[]) {
@@ -112,6 +122,7 @@ export function MenuTab({ week }: { week: Week }) {
                         <SlotButton
                           slot={slot}
                           meal={meal}
+                          emoji={mealEmoji(meal)}
                           onClick={() => setEditing({ day, slot, meal, cooking: false })}
                         />
                       </li>
@@ -185,23 +196,39 @@ export function MenuTab({ week }: { week: Week }) {
   )
 }
 
-function SlotButton({ slot, meal, onClick }: { slot: Slot; meal?: Meal; onClick: () => void }) {
+function SlotButton({
+  slot,
+  meal,
+  emoji,
+  onClick,
+}: {
+  slot: Slot
+  meal?: Meal
+  /** The drawing of the planned meal; empty for the neutral mark. */
+  emoji: string
+  onClick: () => void
+}) {
   const details = meal && mealDetails(meal)
   return (
     <button
       type="button"
       onClick={onClick}
+      // Each meal of the day in its own colour: the edge, the wash and the slot's name.
+      style={slotAccent(slot)}
       className={cx(
         'grid min-h-11 w-full grid-cols-[5.5rem_minmax(0,1fr)] items-baseline gap-x-2 rounded-lg border-l-[3px] px-3 py-2 text-left transition-colors sm:block',
         meal ? 'border-accent bg-accent-soft' : 'border-transparent hover:bg-accent-soft',
       )}
     >
-      <span className="text-sm text-ink-soft sm:block">{SLOT_LABELS[slot]}</span>
+      <span className="text-sm font-medium text-accent sm:block">{SLOT_LABELS[slot]}</span>
       {meal ? (
-        <span className="block min-w-0">
-          <span className="block font-medium">{mealName(meal)}</span>
-          {details && <span className="block text-sm text-ink-soft">{details}</span>}
-          {meal.note && <span className="block text-sm text-ink-soft">{meal.note}</span>}
+        <span className="flex min-w-0 items-start gap-2">
+          <FoodEmoji emoji={emoji} />
+          <span className="block min-w-0">
+            <span className="block font-medium">{mealName(meal)}</span>
+            {details && <span className="block text-sm text-ink-soft">{details}</span>}
+            {meal.note && <span className="block text-sm text-ink-soft">{meal.note}</span>}
+          </span>
         </span>
       ) : (
         <span className="text-ink-faint sm:block">Añadir</span>

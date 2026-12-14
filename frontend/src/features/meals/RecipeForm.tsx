@@ -4,6 +4,7 @@ import { $api, type Recipe } from '../../api/client'
 import { Button } from '../../ui/Button'
 import { DeleteButton } from '../../ui/DeleteButton'
 import { FormActions, TextAreaField, TextField } from '../../ui/Field'
+import { emojiForName, isOneEmoji } from './emoji'
 import { IngredientRows } from './IngredientRows'
 import { ingredientDraft, readIngredients } from './recipes'
 import { SLOT_LABELS, SLOTS, type Slot } from './slots'
@@ -16,6 +17,9 @@ type Props = {
 
 export function RecipeForm({ recipe, onDone }: Props) {
   const [name, setName] = useState(recipe?.name ?? '')
+  // Empty means "pick it from the name": nobody has to choose one.
+  const [emoji, setEmoji] = useState(recipe?.emoji ?? '')
+  const emojiProblem = emoji.trim() !== '' && !isOneEmoji(emoji.trim())
   const [types, setTypes] = useState<readonly Slot[]>(recipe?.meal_types ?? [])
   const [minutes, setMinutes] = useState(String(recipe?.minutes ?? ''))
   const [ingredients, setIngredients] = useState(() => {
@@ -42,12 +46,13 @@ export function RecipeForm({ recipe, onDone }: Props) {
     event.preventDefault()
     const read = readIngredients(ingredients)
     const readStretch = readIngredients(stretch)
-    if (read === null || readStretch === null) {
+    if (read === null || readStretch === null || emojiProblem) {
       setChecked(true)
       return
     }
     const body = {
       name: name.trim(),
+      emoji: emoji.trim(),
       meal_types: SLOTS.filter((slot) => types.includes(slot)),
       minutes: minutes ? Number(minutes) : null,
       steps,
@@ -71,6 +76,29 @@ export function RecipeForm({ recipe, onDone }: Props) {
         value={name}
         onChange={(event) => setName(event.target.value)}
       />
+      <div className="grid gap-1.5">
+        <div className="max-w-36">
+          <TextField
+            label="Emoji"
+            hint="opcional"
+            maxLength={16}
+            autoComplete="off"
+            aria-invalid={checked && emojiProblem}
+            // What the name would draw, faint: a hint of what "empty" gives, not a value.
+            placeholder={emojiForName(name)}
+            className="placeholder:opacity-40"
+            value={emoji}
+            onChange={(event) => setEmoji(event.target.value)}
+          />
+        </div>
+        {checked && emojiProblem ? (
+          <p role="alert" className="text-sm text-danger">
+            Escribe un solo emoji, o déjalo vacío.
+          </p>
+        ) : (
+          <p className="text-sm text-ink-soft">Si lo dejas vacío, se elige solo por el nombre.</p>
+        )}
+      </div>
       <fieldset>
         <legend className="mb-1.5 text-sm font-medium text-ink-soft">
           Para qué comida <span className="font-normal text-ink-faint">(opcional)</span>

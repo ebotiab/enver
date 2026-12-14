@@ -11,6 +11,8 @@ import { CheckField } from '../../ui/Field'
 import { Panel } from '../../ui/Page'
 import { formatAmount } from './amounts'
 import { stepMinutes } from './cooking'
+import { recipeEmoji } from './emoji'
+import { FoodEmoji } from './FoodEmoji'
 import { stepsOf } from './recipes'
 import { atHome, stretchAmount } from './stretch'
 import { SLOT_LABELS } from './slots'
@@ -68,7 +70,11 @@ export function CookingMode({ recipe, meal, following, onBack, onPrepared, onDon
     <div className="grid gap-5 text-lg">
       {page === 0 && (
         <section className="grid gap-3">
-          <p className="text-ink-soft">
+          <p className="flex items-center gap-3 text-ink-soft">
+            <FoodEmoji
+              emoji={recipeEmoji(recipe)}
+              className="size-14 rounded-2xl bg-accent-soft text-3xl"
+            />
             {recipe.minutes ? `${forWhom}, ${recipe.minutes} min` : forWhom}
           </p>
           <h3 className="text-2xl font-semibold">Ingredientes</h3>

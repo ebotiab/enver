@@ -12,7 +12,7 @@ import {
 } from './recipes'
 
 function recipe(id: number, name: string, meal_types: Recipe['meal_types']): Recipe {
-  return { id, name, meal_types, minutes: null, steps: '', notes: '', ingredients: [] }
+  return { id, name, emoji: '', meal_types, minutes: null, steps: '', notes: '', ingredients: [] }
 }
 
 describe('matchesSearch', () => {

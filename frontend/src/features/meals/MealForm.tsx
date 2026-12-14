@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 
-import { $api, type Meal } from '../../api/client'
+import { $api, type Meal, type Recipe } from '../../api/client'
 import { useProfile } from '../../app/session'
 import { formatNumber, parseNumber } from '../../lib/money'
 import { Button } from '../../ui/Button'
@@ -8,8 +8,19 @@ import { DeleteButton } from '../../ui/DeleteButton'
 import { CheckField, FormActions, SelectField, TextAreaField, TextField } from '../../ui/Field'
 import { LoadError, Loading } from '../../ui/Page'
 import { quantityInput } from './amounts'
+import { recipeEmoji } from './emoji'
 import { recipesForSlot } from './recipes'
 import { SLOT_LABELS, type Slot } from './slots'
+
+/**
+ * A recipe as the list offers it: its name and then its drawing, when it has one. The name comes
+ * first so that typing a letter still jumps to the recipe; a native option is only text, so here,
+ * and only here, the drawing is part of what is read out.
+ */
+function optionLabel(recipe: Recipe): string {
+  const emoji = recipeEmoji(recipe)
+  return emoji ? `${recipe.name} ${emoji}` : recipe.name
+}
 
 type Props = {
   day: string
@@ -78,7 +89,7 @@ export function MealForm({ day, slot, meal, onShowRecipe, onPrepared, onDone }: 
           <optgroup label={`Recetas de ${SLOT_LABELS[slot].toLowerCase()}`}>
             {suited.map((recipe) => (
               <option key={recipe.id} value={recipe.id}>
-                {recipe.name}
+                {optionLabel(recipe)}
               </option>
             ))}
           </optgroup>
@@ -87,7 +98,7 @@ export function MealForm({ day, slot, meal, onShowRecipe, onPrepared, onDone }: 
           <optgroup label={suited.length > 0 ? 'Otras recetas' : 'Recetas'}>
             {others.map((recipe) => (
               <option key={recipe.id} value={recipe.id}>
-                {recipe.name}
+                {optionLabel(recipe)}
               </option>
             ))}
           </optgroup>

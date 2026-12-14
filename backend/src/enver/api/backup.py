@@ -356,7 +356,7 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
         )
         recipes = await conn.fetch(
             """
-            SELECT r.id, r.name, r.meal_types, r.minutes, r.steps, r.notes, r.stretch,
+            SELECT r.id, r.name, r.emoji, r.meal_types, r.minutes, r.steps, r.notes, r.stretch,
                    COALESCE(
                        jsonb_agg(jsonb_build_object(
                            'name', i.name, 'quantity', i.quantity, 'unit', i.unit
@@ -811,8 +811,9 @@ async def import_user(
             new_id = await fetch_id(
                 conn,
                 """
-                INSERT INTO recipes (user_id, name, meal_types, minutes, steps, notes, stretch)
-                VALUES ($1, $2, $3, $4, $5, $6, $7)
+                INSERT INTO recipes
+                    (user_id, name, meal_types, minutes, steps, notes, stretch, emoji)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
                 RETURNING id
                 """,
                 user_id,
@@ -822,6 +823,7 @@ async def import_user(
                 recipe.steps,
                 recipe.notes,
                 [i.model_dump() for i in recipe.stretch],
+                recipe.emoji,
             )
             recipe_ids[recipe.id] = new_id
             await conn.executemany(

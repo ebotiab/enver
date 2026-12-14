@@ -22,10 +22,13 @@ def _recipes() -> list[dict[str, Any]]:
         minutes: int,
         ingredients: list[tuple[str, float | None, str]],
         steps: str,
+        emoji: str = "",
     ) -> dict[str, Any]:
         return {
             "id": ref,
             "name": name,
+            # Saved for some; for the rest the visor picks one from the name.
+            "emoji": emoji,
             "meal_types": meal_types,
             "minutes": minutes,
             "steps": steps,
@@ -116,6 +119,7 @@ def _recipes() -> list[dict[str, Any]]:
             35,
             [("Salmón", 180, "g"), ("Patata", 1, "ud"), ("Limón", 0.5, "ud")],
             "Hornea la patata en rodajas 20 minutos a 200 °C.\nAñade el salmón con limón y hornea 12 minutos más.",
+            emoji="🐟",
         ),
         recipe(
             8,
@@ -124,6 +128,7 @@ def _recipes() -> list[dict[str, Any]]:
             2,
             [("Yogur natural", 1, "ud"), ("Fruta de temporada", 1, "ud")],
             "Trocea la fruta y mézclala con el yogur.",
+            emoji="🍓",
         ),
     ]
 

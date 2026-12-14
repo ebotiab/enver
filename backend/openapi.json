@@ -10589,6 +10589,12 @@
             "minLength": 1,
             "title": "Name"
           },
+          "emoji": {
+            "type": "string",
+            "maxLength": 16,
+            "title": "Emoji",
+            "default": ""
+          },
           "meal_types": {
             "items": {
               "type": "string",
@@ -10663,6 +10669,12 @@
             "maxLength": 160,
             "minLength": 1,
             "title": "Name"
+          },
+          "emoji": {
+            "type": "string",
+            "maxLength": 16,
+            "title": "Emoji",
+            "default": ""
           },
           "meal_types": {
             "items": {

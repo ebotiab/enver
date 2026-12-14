@@ -6,6 +6,8 @@ import { $api, type Recipe } from '../../api/client'
 import { Button } from '../../ui/Button'
 import { Empty, LoadError, Loading, Panel } from '../../ui/Page'
 import { Sheet } from '../../ui/Sheet'
+import { recipeEmoji } from './emoji'
+import { FoodEmoji } from './FoodEmoji'
 import { RecipeForm } from './RecipeForm'
 import { matchesSearch, mealTypesLabel } from './recipes'
 
@@ -53,6 +55,10 @@ export function RecipesTab() {
                     onClick={() => setEditing(recipe)}
                     className="flex w-full items-center gap-3 px-4 py-3 text-left first:rounded-t-2xl last:rounded-b-2xl hover:bg-accent-soft"
                   >
+                    <FoodEmoji
+                      emoji={recipeEmoji(recipe)}
+                      className="size-11 rounded-xl bg-accent-soft text-2xl"
+                    />
                     <span className="min-w-0 flex-1">
                       <span className="block font-medium">{recipe.name}</span>
                       {types && <span className="block text-sm text-ink-soft">{types}</span>}
