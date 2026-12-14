@@ -545,7 +545,12 @@ test('a step never shows an amount the recipe does not have', async ({ page }) =
   await cooking.getByRole('button', { name: 'Siguiente' }).click()
   // The step is the line as written: no quantity added, none multiplied.
   await expect(cooking.getByText('Echar la sal', { exact: true })).toBeVisible()
-  await expect(cooking.getByText(/\d/)).toHaveText('Paso 1 de 2')
+  // The salt it names has no quantity in the recipe: it gets none here either.
+  await expect(
+    cooking.getByRole('list', { name: 'Ingredientes de este paso' }).getByRole('listitem'),
+  ).toHaveText(['Salal gusto'])
+  // The only number in sight is the step's: the lentils' amount waits folded in the whole list.
+  await expect(cooking.getByText(/\d/).filter({ visible: true })).toHaveText('Paso 1 de 2')
 })
 
 test('a recipe without steps shows its ingredients and says so', async ({ page }) => {
@@ -597,6 +602,195 @@ test('a step with minutes offers a timer that follows the real clock', async ({ 
   await page.clock.setFixedTime(new Date(NOW.getTime() + 21 * 60_000))
   await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
   await expect(cooking.getByText('Tiempo cumplido')).toBeVisible()
+})
+
+test('cooking mode always says which step it is on, with a bar of the steps', async ({ page }) => {
+  await mockApi(page, { 'GET /api/recipes': [stew], 'GET /api/meals': [planned()] })
+  const cooking = await openCooking(page)
+  const progress = cooking.getByRole('progressbar', { name: 'Avance de la receta' })
+  await expect(progress).toHaveAttribute('aria-valuetext', 'Antes de empezar')
+  await expect(progress).toHaveAttribute('aria-valuenow', '0')
+  await expect(progress).toHaveAttribute('aria-valuemax', '3')
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await expect(cooking.getByText('Paso 2 de 3')).toBeVisible()
+  await expect(progress).toHaveAttribute('aria-valuetext', 'Paso 2 de 3')
+  await expect(progress).toHaveAttribute('aria-valuenow', '2')
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await cooking.getByRole('button', { name: 'Terminar' }).click()
+  await expect(progress).toHaveAttribute('aria-valuetext', 'Todos los pasos hechos')
+  await expect(progress).toHaveAttribute('aria-valuenow', '3')
+})
+
+test('a recipe without steps has no bar of steps', async ({ page }) => {
+  await mockApi(page, {
+    'GET /api/recipes': [{ ...lentils, steps: '' }],
+    'GET /api/meals': [planned()],
+  })
+  const cooking = await openCooking(page)
+  await expect(cooking.getByText('Esta receta no tiene pasos apuntados.')).toBeVisible()
+  await expect(cooking.getByRole('progressbar')).toHaveCount(0)
+})
+
+test('a step shows the ingredients it names, for the servings, and nothing when it names none', async ({
+  page,
+}) => {
+  await mockApi(page, {
+    'GET /api/recipes': [
+      {
+        ...stew,
+        ingredients: [...stew.ingredients, { name: 'Zanahoria', quantity: 0.5, unit: '' }],
+        steps: 'Pelar las zanahorias\nCocer las lentejas con sal 20 minutos\nServir',
+      },
+    ],
+    'GET /api/meals': [planned({ servings: 3 })],
+  })
+  const cooking = await openCooking(page)
+  const named = cooking.getByRole('list', { name: 'Ingredientes de este paso' })
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  // 0,5 for one serving, three planned.
+  await expect(named.getByRole('listitem')).toHaveText(['Zanahoria1,5'])
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  // In the order of the recipe; an ingredient without a quantity gets none.
+  await expect(named.getByRole('listitem')).toHaveText(['Lentejas270 g', 'Salal gusto'])
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await expect(cooking.getByText('Servir', { exact: true })).toBeVisible()
+  await expect(named).toHaveCount(0)
+})
+
+test('the whole list of ingredients unfolds in any step without leaving it', async ({ page }) => {
+  await mockApi(page, { 'GET /api/recipes': [stew], 'GET /api/meals': [planned()] })
+  const cooking = await openCooking(page)
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  const all = cooking.getByRole('list', { name: 'Todos los ingredientes' })
+  const fold = cooking.getByRole('button', { name: 'Todos los ingredientes' })
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await expect(all).toBeHidden()
+  await fold.click()
+  await expect(fold).toHaveAttribute('aria-expanded', 'true')
+  await expect(all.getByRole('listitem')).toHaveText(['Lentejas180 g', 'Salal gusto'])
+  // Still in the step.
+  await expect(cooking.getByText('Paso 1 de 3')).toBeVisible()
+  await expect(cooking.getByText('Sofreír la verdura')).toBeVisible()
+  await fold.click()
+  await expect(all).toBeHidden()
+  // The next step starts with it folded.
+  await fold.click()
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await expect(cooking.getByText('Paso 2 de 3')).toBeVisible()
+  await expect(all).toBeHidden()
+})
+
+test('a recipe without ingredients offers no list in its steps', async ({ page }) => {
+  await mockApi(page, {
+    'GET /api/recipes': [{ ...stew, ingredients: [] }],
+    'GET /api/meals': [planned()],
+  })
+  const cooking = await openCooking(page)
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await expect(cooking.getByText('Paso 1 de 3')).toBeVisible()
+  await expect(cooking.getByRole('button', { name: 'Todos los ingredientes' })).toHaveCount(0)
+})
+
+/** Records the sounds and buzzes the page asks for, which a test cannot hear. */
+async function stubChime(page: Page) {
+  await page.addInitScript(`
+    window.chimeLog = { notes: 0, buzzes: 0 }
+    const param = { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {} }
+    const node = () => ({
+      frequency: param,
+      gain: param,
+      connect: (next) => next,
+      start: () => { window.chimeLog.notes += 1 },
+      stop() {},
+    })
+    window.AudioContext = class {
+      currentTime = 0
+      destination = {}
+      createOscillator = node
+      createGain = node
+      resume = () => Promise.resolve()
+      close = () => Promise.resolve()
+    }
+    Object.defineProperty(navigator, 'vibrate', {
+      configurable: true,
+      value: () => { window.chimeLog.buzzes += 1; return true },
+    })
+  `)
+}
+const chimeLog = (page: Page) => page.evaluate<{ notes: number; buzzes: number }>('window.chimeLog')
+
+async function passTime(page: Page, minutes: number) {
+  await page.clock.setFixedTime(new Date(NOW.getTime() + minutes * 60_000))
+  await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+}
+
+test('a running timer is seen from any other step, with what it has left', async ({ page }) => {
+  await stubChime(page)
+  await mockApi(page, { 'GET /api/recipes': [stew], 'GET /api/meals': [planned()] })
+  const cooking = await openCooking(page)
+  const others = cooking.getByRole('list', { name: 'Temporizadores en marcha' })
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await cooking.getByRole('button', { name: 'Temporizador de 20 min' }).click()
+  // In its own step it is drawn once, in the step.
+  await expect(cooking.getByRole('timer')).toHaveCount(1)
+  await expect(others).toHaveCount(0)
+
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await expect(cooking.getByText('Paso 3 de 3')).toBeVisible()
+  await expect(others.getByRole('timer', { name: 'Paso 2: quedan 20:00' })).toBeVisible()
+  await passTime(page, 5)
+  await expect(others.getByRole('timer', { name: 'Paso 2: quedan 15:00' })).toBeVisible()
+  // On the first page and on the last one too.
+  await cooking.getByRole('button', { name: 'Terminar' }).click()
+  await expect(cooking.getByText('¿Marcar como preparada?')).toBeVisible()
+  await expect(others.getByRole('timer')).toHaveText('Paso 215:00')
+  expect(await chimeLog(page)).toEqual({ notes: 0, buzzes: 0 })
+})
+
+test('a timer that ends says so in whatever step is on screen, once, with a sound', async ({
+  page,
+}) => {
+  await stubChime(page)
+  await mockApi(page, { 'GET /api/recipes': [stew], 'GET /api/meals': [planned()] })
+  const cooking = await openCooking(page)
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await cooking.getByRole('button', { name: 'Temporizador de 20 min' }).click()
+  await cooking.getByRole('button', { name: 'Anterior' }).click()
+  await expect(cooking.getByText('Paso 1 de 3')).toBeVisible()
+
+  await passTime(page, 21)
+  await expect(cooking.getByRole('alert')).toHaveText('Paso 2: tiempo cumplido')
+  await expect.poll(() => chimeLog(page)).toEqual({ notes: 3, buzzes: 1 })
+  // Still in the step that was on screen, and it rings only once.
+  await expect(cooking.getByText('Sofreír la verdura')).toBeVisible()
+  await passTime(page, 25)
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await expect(cooking.getByText('Tiempo cumplido')).toBeVisible()
+  await cooking.getByRole('button', { name: 'Anterior' }).click()
+  expect(await chimeLog(page)).toEqual({ notes: 3, buzzes: 1 })
+
+  await cooking.getByRole('button', { name: 'Quitar el temporizador del paso 2' }).click()
+  await expect(cooking.getByRole('alert')).toHaveCount(0)
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await expect(cooking.getByRole('button', { name: 'Temporizador de 20 min' })).toBeVisible()
+})
+
+test('a timer ends without a sound where the browser has none', async ({ page }) => {
+  await page.addInitScript(`
+    delete window.AudioContext
+    Object.defineProperty(navigator, 'vibrate', { configurable: true, value: undefined })
+  `)
+  await mockApi(page, { 'GET /api/recipes': [stew], 'GET /api/meals': [planned()] })
+  const cooking = await openCooking(page)
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await cooking.getByRole('button', { name: 'Temporizador de 20 min' }).click()
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await passTime(page, 21)
+  await expect(cooking.getByRole('alert')).toHaveText('Paso 2: tiempo cumplido')
 })
 
 test('finishing offers to mark the meal as prepared; accepting saves it', async ({ page }) => {
@@ -661,15 +855,37 @@ test('cooking mode has big touch targets and fits a phone', async ({ page }) => 
   await page.setViewportSize({ width: 375, height: 700 })
   await mockApi(page, { 'GET /api/recipes': [stew], 'GET /api/meals': [planned()] })
   const cooking = await openCooking(page)
+  async function measure() {
+    for (const button of await cooking.getByRole('button').all()) {
+      expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(40)
+    }
+    expect(await page.evaluate<number>('document.documentElement.scrollWidth')).toBeLessThanOrEqual(
+      375,
+    )
+  }
   await cooking.getByRole('button', { name: 'Siguiente' }).click()
   await cooking.getByRole('button', { name: 'Siguiente' }).click()
   await cooking.getByRole('button', { name: 'Temporizador de 20 min' }).click()
-  for (const button of await cooking.getByRole('button').all()) {
-    expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(40)
-  }
-  expect(await page.evaluate<number>('document.documentElement.scrollWidth')).toBeLessThanOrEqual(
-    375,
-  )
+  await cooking.getByRole('button', { name: 'Todos los ingredientes' }).click()
+  await measure()
+  // With a timer of another step above, which is over.
+  await cooking.getByRole('button', { name: 'Siguiente' }).click()
+  await passTime(page, 21)
+  await expect(cooking.getByRole('alert')).toBeVisible()
+  await measure()
+})
+
+test('the buttons of cooking mode stay in their place from step to step', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 })
+  await mockApi(page, { 'GET /api/recipes': [stew], 'GET /api/meals': [planned()] })
+  const cooking = await openCooking(page)
+  const next = cooking.getByRole('button', { name: /Siguiente|Terminar/ })
+  await next.click()
+  const place = (await next.boundingBox())?.y
+  await next.click()
+  expect((await next.boundingBox())?.y).toBe(place)
+  await next.click()
+  expect((await next.boundingBox())?.y).toBe(place)
 })
 
 test('removes a planned meal, asking first', async ({ page }) => {

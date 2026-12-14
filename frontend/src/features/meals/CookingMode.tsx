@@ -1,22 +1,25 @@
 // Modo cocina: a recipe to cook from, with the phone propped up and the hands busy. Big text, one
-// step at a time, big buttons, the screen kept on, and a timer wherever a step says minutes.
-import { useEffect, useState } from 'react'
+// step at a time with what it needs, big buttons that stay in their place, the screen kept on, and
+// a timer wherever a step says minutes, which is seen and heard from any other step.
+import { ChevronDown, Timer, X } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 
 import { $api, type Ingredient, type Meal, type Recipe } from '../../api/client'
+import { cx } from '../../lib/cx'
 import { formatWeekday } from '../../lib/dates'
 import { formatCountdown, secondsLeft } from '../../lib/countdown'
-import { formatNumber } from '../../lib/money'
 import { Button } from '../../ui/Button'
 import { CheckField } from '../../ui/Field'
 import { Panel } from '../../ui/Page'
-import { formatAmount } from './amounts'
-import { stepMinutes } from './cooking'
+import { useChime } from '../../ui/useChime'
+import { useWakeLock } from '../../ui/useWakeLock'
+import { runningTimers, stepIngredients, stepMinutes, timerKey, type RunningTimer } from './cooking'
 import { recipeEmoji } from './emoji'
 import { FoodEmoji } from './FoodEmoji'
+import { ingredientAmount, servingsLabel } from './reading'
+import { StepText, StretchList } from './RecipeBlocks'
 import { stepsOf } from './recipes'
-import { atHome, stretchAmount } from './stretch'
 import { SLOT_LABELS } from './slots'
-import { useWakeLock } from '../../ui/useWakeLock'
 
 type Props = {
   recipe: Recipe
@@ -46,13 +49,17 @@ export function CookingMode({
   onDone,
 }: Props) {
   useWakeLock()
+  const { prepare, ring } = useChime()
   const steps = stepsOf(recipe.steps)
+  const ingredients = recipe.ingredients ?? []
   const last = steps.length + 1
   const [page, setPage] = useState(0)
   // When each running timer ends, by step and position in the step. Real time, not a count of
   // ticks: a phone that slept in the background still shows what is left.
   const [timers, setTimers] = useState<Record<string, number>>({})
   const [now, setNow] = useState(() => Date.now())
+  // The timers that already rang: each one calls once, whatever is on screen.
+  const rung = useRef(new Set<string>())
 
   const running = Object.keys(timers).length > 0
   useEffect(() => {
@@ -66,23 +73,66 @@ export function CookingMode({
     }
   }, [running])
 
+  useEffect(() => {
+    for (const [key, endsAt] of Object.entries(timers)) {
+      if (endsAt > now || rung.current.has(key)) continue
+      rung.current.add(key)
+      ring()
+    }
+  }, [timers, now, ring])
+
   function start(key: string, minutes: number) {
+    // Inside the tap: the only moment a browser lets a page get its sound ready.
+    prepare()
+    rung.current.delete(key)
     const started = Date.now()
     setNow(started)
     setTimers((current) => ({ ...current, [key]: started + minutes * 60_000 }))
   }
   function remove(key: string) {
+    rung.current.delete(key)
     setTimers(({ [key]: _gone, ...rest }) => rest)
   }
 
-  const forWhom = `Para ${formatNumber(servings)} ${servings === 1 ? 'ración' : 'raciones'}`
+  const forWhom = `Para ${servingsLabel(servings)}`
   const stepIndex = page - 1
   const step = page >= 1 && page <= steps.length ? steps[stepIndex] : undefined
+  // The timers of the step on screen are drawn in it; the rest, above every page.
+  const elsewhere = runningTimers(timers).filter((timer) => timer.step !== stepIndex)
 
   return (
-    <div className="grid gap-5 text-lg">
+    // As tall on every page, so that the buttons do not move under the finger from step to step.
+    <div className="flex min-h-[68dvh] flex-col gap-4 text-lg sm:min-h-[30rem]">
+      {(steps.length > 0 || elsewhere.length > 0) && (
+        <div className="sticky top-0 z-10 -mx-1 grid gap-2 bg-surface px-1 py-2">
+          {steps.length > 0 && (
+            <Progress
+              steps={steps.length}
+              done={Math.min(page, steps.length)}
+              heading={step !== undefined}
+              label={
+                page === 0
+                  ? 'Antes de empezar'
+                  : page === last
+                    ? 'Todos los pasos hechos'
+                    : `Paso ${page} de ${steps.length}`
+              }
+            />
+          )}
+          {elsewhere.length > 0 && (
+            <ul aria-label="Temporizadores en marcha" className="flex flex-wrap gap-2">
+              {elsewhere.map((timer) => (
+                <li key={timer.key}>
+                  <TimerChip timer={timer} now={now} onRemove={() => remove(timer.key)} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
       {page === 0 && (
-        <section className="grid gap-3">
+        <section className="grid content-start gap-3">
           <p className="flex items-center gap-3 text-ink-soft">
             <FoodEmoji
               emoji={recipeEmoji(recipe)}
@@ -91,27 +141,23 @@ export function CookingMode({
             {recipe.minutes ? `${forWhom}, ${recipe.minutes} min` : forWhom}
           </p>
           <h3 className="text-2xl font-semibold">Ingredientes</h3>
-          {(recipe.ingredients ?? []).length === 0 ? (
+          {ingredients.length === 0 ? (
             <p className="text-ink-soft">Esta receta no tiene ingredientes apuntados.</p>
           ) : (
             <Panel>
-              <ul className="divide-y divide-line">
-                {(recipe.ingredients ?? []).map((ingredient, index) => (
-                  // Nothing else identifies an ingredient: the same name can appear twice.
-                  // oxlint-disable-next-line react/no-array-index-key
-                  <li key={index} className="flex justify-between gap-3 px-4 py-3">
-                    <span>{ingredient.name}</span>
-                    <span className="whitespace-nowrap text-ink-soft">
-                      {ingredient.quantity == null
-                        ? 'al gusto'
-                        : formatAmount(ingredient.quantity * servings, ingredient.unit)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <IngredientList ingredients={ingredients} servings={servings} />
             </Panel>
           )}
-          {(recipe.stretch ?? []).length > 0 && <Stretch items={recipe.stretch ?? []} />}
+          {(recipe.stretch ?? []).length > 0 && (
+            <section aria-labelledby="stretch-title" className="grid gap-2">
+              <h3 id="stretch-title" className="text-2xl font-semibold">
+                Si se queda corta
+              </h3>
+              <div>
+                <StretchList items={recipe.stretch ?? []} />
+              </div>
+            </section>
+          )}
           {steps.length === 0 && (
             <p className="text-ink-soft">Esta receta no tiene pasos apuntados.</p>
           )}
@@ -120,14 +166,16 @@ export function CookingMode({
       )}
 
       {step !== undefined && (
-        <section className="grid gap-4">
-          <h3 className="text-sm font-semibold tracking-wide text-accent uppercase">
-            Paso {page} de {steps.length}
-          </h3>
-          {/* The step exactly as written: this view never adds an amount of its own. */}
-          <p className="text-2xl leading-snug">{step}</p>
+        // Keyed by the step: the whole list, unfolded in one step, starts folded in the next.
+        <StepPage
+          key={stepIndex}
+          step={step}
+          ingredients={ingredients}
+          servings={servings}
+          forWhom={forWhom}
+        >
           {stepMinutes(step).map((minutes, position) => {
-            const key = `${stepIndex}-${position}`
+            const key = timerKey(stepIndex, position)
             return (
               <StepTimer
                 key={key}
@@ -139,7 +187,7 @@ export function CookingMode({
               />
             )
           })}
-        </section>
+        </StepPage>
       )}
 
       {page === last && meal && (
@@ -153,7 +201,7 @@ export function CookingMode({
       )}
 
       {page < last && (
-        <div className="grid grid-cols-2 gap-3">
+        <div className="sticky bottom-0 mt-auto grid grid-cols-2 gap-3 bg-surface py-2">
           <Button
             variant="outline"
             className="min-h-14 text-lg"
@@ -170,10 +218,184 @@ export function CookingMode({
           </Button>
         </div>
       )}
-
-      {/* Timers keep running while another step is on screen. */}
-      {running && step === undefined && <RunningTimers timers={timers} now={now} />}
     </div>
+  )
+}
+
+/** Where the recipe is: one piece per step, the ones reached filled in, and the words for it. */
+function Progress({
+  steps,
+  done,
+  label,
+  heading,
+}: {
+  steps: number
+  done: number
+  label: string
+  /** In a step the words are its heading; the other pages have one of their own. */
+  heading: boolean
+}) {
+  const Label = heading ? 'h3' : 'p'
+  return (
+    <div className="grid gap-1.5">
+      <Label className="text-sm font-semibold tracking-wide text-accent uppercase">{label}</Label>
+      <div
+        // One piece per step, which a native <progress> cannot draw; the role says the same.
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
+        role="progressbar"
+        aria-label="Avance de la receta"
+        aria-valuemin={0}
+        aria-valuemax={steps}
+        aria-valuenow={done}
+        aria-valuetext={label}
+        className="flex gap-1"
+      >
+        {Array.from({ length: steps }, (_, index) => (
+          <span
+            // oxlint-disable-next-line react/no-array-index-key -- the pieces are only their place
+            key={index}
+            className={cx(
+              'h-2 min-w-0 flex-1 rounded-full',
+              index < done ? 'bg-accent' : 'bg-line',
+            )}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** A timer of another step: what it has left or, once over, that it is, until it is put away. */
+function TimerChip({
+  timer,
+  now,
+  onRemove,
+}: {
+  timer: RunningTimer
+  now: number
+  onRemove: () => void
+}) {
+  const left = secondsLeft(timer.endsAt, now)
+  const where = `Paso ${timer.step + 1}`
+  if (left === 0) {
+    return (
+      <div className="flex items-center gap-1 rounded-full bg-accent py-1 pr-1 pl-4 text-base font-medium text-on-accent">
+        <span role="alert">{where}: tiempo cumplido</span>
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`Quitar el temporizador del paso ${timer.step + 1}`}
+          className="flex size-10 items-center justify-center rounded-full hover:bg-surface/20"
+        >
+          <X className="size-5" aria-hidden />
+        </button>
+      </div>
+    )
+  }
+  return (
+    <p
+      role="timer"
+      aria-label={`${where}: quedan ${formatCountdown(left)}`}
+      className="flex min-h-10 items-center gap-2 rounded-full bg-accent-soft px-4 text-base font-medium"
+    >
+      <Timer className="size-4 text-accent" aria-hidden />
+      {where}
+      <span className="tabular-nums">{formatCountdown(left)}</span>
+    </p>
+  )
+}
+
+/** The ingredients with what each comes to for the servings, some or all of them. */
+function IngredientList({
+  ingredients,
+  servings,
+  label,
+}: {
+  ingredients: readonly Ingredient[]
+  servings: number
+  label?: string
+}) {
+  return (
+    <ul aria-label={label} className="divide-y divide-line">
+      {ingredients.map((ingredient, index) => (
+        // Nothing else identifies an ingredient: the same name can appear twice.
+        // oxlint-disable-next-line react/no-array-index-key
+        <li key={index} className="flex justify-between gap-3 px-4 py-3">
+          <span className="min-w-0 [overflow-wrap:anywhere]">{ingredient.name}</span>
+          <span className="font-medium whitespace-nowrap text-accent tabular-nums">
+            {ingredientAmount(ingredient, servings)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/**
+ * One step: its text as written, what it needs of the recipe's ingredients, its timers and, folded
+ * away, the whole list of ingredients, to look something up without leaving the step.
+ */
+function StepPage({
+  step,
+  ingredients,
+  servings,
+  forWhom,
+  children,
+}: {
+  step: string
+  ingredients: readonly Ingredient[]
+  servings: number
+  forWhom: string
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  // Only the ingredients the step names, with the recipe's own amounts: none is ever made up.
+  const named = stepIngredients(step, ingredients).flatMap((index) => {
+    const ingredient = ingredients[index]
+    return ingredient ? [ingredient] : []
+  })
+  return (
+    <section className="grid content-start gap-4">
+      <p className="text-2xl leading-snug [overflow-wrap:anywhere]">
+        <StepText step={step} />
+      </p>
+      {named.length > 0 && (
+        <div className="rounded-2xl bg-accent-soft">
+          <IngredientList
+            ingredients={named}
+            servings={servings}
+            label="Ingredientes de este paso"
+          />
+        </div>
+      )}
+      {children}
+      {ingredients.length > 0 && (
+        <div className="rounded-2xl border border-line">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={id}
+            onClick={() => setOpen(!open)}
+            className="flex min-h-12 w-full items-center gap-2 px-4 text-left text-base text-ink-soft"
+          >
+            Todos los ingredientes
+            <ChevronDown
+              className={cx('ml-auto size-5 transition-transform', open && 'rotate-180')}
+              aria-hidden
+            />
+          </button>
+          <div id={id} hidden={!open} className="border-t border-line">
+            <p className="px-4 pt-3 text-base text-ink-soft">{forWhom}</p>
+            <IngredientList
+              ingredients={ingredients}
+              servings={servings}
+              label="Todos los ingredientes"
+            />
+          </div>
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -217,18 +439,6 @@ function StepTimer({
         {left === 0 ? 'Quitar' : 'Parar'}
       </Button>
     </Panel>
-  )
-}
-
-/** The timers still running, shown on the pages without a step of their own. */
-function RunningTimers({ timers, now }: { timers: Record<string, number>; now: number }) {
-  const lefts = Object.values(timers).map((endsAt) => secondsLeft(endsAt, now))
-  return (
-    <p className="text-center text-ink-soft">
-      {lefts.length === 1
-        ? 'Un temporizador en marcha'
-        : `${lefts.length} temporizadores en marcha`}
-    </p>
   )
 }
 
@@ -282,12 +492,12 @@ function Finish({
   }
 
   return (
-    <section className="grid gap-4">
+    <section className="flex flex-1 flex-col gap-4">
       <h3 className="text-2xl font-semibold">Ya está</h3>
       {offered.length === 0 ? (
         <>
           <p className="text-ink-soft">Esta comida ya estaba marcada como preparada.</p>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="mt-auto grid grid-cols-2 gap-3 py-2">
             <Button variant="outline" className="min-h-14 text-lg" onClick={onBack}>
               Anterior
             </Button>
@@ -313,7 +523,7 @@ function Finish({
               />
             ))}
           </Panel>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="mt-auto grid grid-cols-2 gap-3 py-2">
             <Button variant="outline" className="min-h-14 text-lg" onClick={onDone}>
               Ahora no
             </Button>
@@ -327,37 +537,6 @@ function Finish({
           </div>
         </>
       )}
-    </section>
-  )
-}
-
-/** How to stretch the recipe if it falls short, with what the pantry has of each thing. */
-function Stretch({ items }: { items: Ingredient[] }) {
-  // Only read: stretching never takes from the pantry.
-  const pantry = $api.useQuery('get', '/api/pantry')
-
-  return (
-    <section aria-labelledby="stretch-title" className="grid gap-3">
-      <h3 id="stretch-title" className="text-2xl font-semibold">
-        Si se queda corta
-      </h3>
-      <p className="text-base text-ink-soft">Por cada ración más, añade:</p>
-      <Panel>
-        <ul className="divide-y divide-line">
-          {items.map((item, index) => (
-            // oxlint-disable-next-line react/no-array-index-key -- nothing else identifies a line
-            <li key={index} className="grid gap-0.5 px-4 py-3">
-              <span className="flex justify-between gap-3">
-                <span>{item.name}</span>
-                <span className="whitespace-nowrap text-ink-soft">{stretchAmount(item)}</span>
-              </span>
-              {pantry.data && (
-                <span className="text-base text-ink-soft">{atHome(item, pantry.data)}</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Panel>
     </section>
   )
 }
