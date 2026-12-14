@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { mealDetails, weekOfParam } from './menu'
+import { daysToPlan, mealDetails, weekOfParam } from './menu'
 
 describe('weekOfParam', () => {
   const today = '2026-12-02'
@@ -36,5 +36,23 @@ describe('mealDetails', () => {
   it('says when the meal is already prepared', () => {
     expect(mealDetails({ servings: 1, prepared: true })).toBe('Ya preparado')
     expect(mealDetails({ servings: 3, prepared: true })).toBe('3 raciones, ya preparado')
+  })
+})
+
+describe('daysToPlan', () => {
+  it('leaves out the days of the week that have passed', () => {
+    expect(daysToPlan('2026-11-30', '2026-12-04')).toEqual([
+      '2026-12-04',
+      '2026-12-05',
+      '2026-12-06',
+    ])
+  })
+
+  it('is the whole of a week to come', () => {
+    expect(daysToPlan('2026-12-07', '2026-12-04')).toHaveLength(7)
+  })
+
+  it('is nothing for a week that is over', () => {
+    expect(daysToPlan('2026-11-23', '2026-12-04')).toEqual([])
   })
 })

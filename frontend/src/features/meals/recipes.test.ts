@@ -3,12 +3,18 @@ import { describe, expect, it } from 'vitest'
 import type { Recipe } from '../../api/client'
 import {
   draftProblem,
+  findRecipes,
   ingredientDraft,
+  isFiltering,
   matchesSearch,
   mealTypesLabel,
+  NO_FILTERS,
   readIngredients,
+  recipeFacts,
   recipesForSlot,
+  searchHit,
   stepsOf,
+  type RecipeFilters,
 } from './recipes'
 
 function recipe(id: number, name: string, meal_types: Recipe['meal_types']): Recipe {
@@ -95,5 +101,134 @@ describe('ingredient rows', () => {
     expect(draftProblem({ id: 1, name: '', quantity: '80', unit: 'g' })).toBe('name')
     expect(draftProblem({ id: 1, name: '', quantity: '', unit: 'g' })).toBe('name')
     expect(draftProblem({ id: 1, name: 'Arroz', quantity: '80', unit: 'g' })).toBeNull()
+  })
+})
+
+const dish = (over: Partial<Recipe>): Recipe => ({
+  id: 1,
+  name: 'Lentejas con verduras',
+  emoji: '',
+  meal_types: ['lunch', 'dinner'],
+  minutes: 40,
+  steps: '',
+  notes: '',
+  ingredients: [],
+  stretch: [],
+  ...over,
+})
+
+describe('searchHit', () => {
+  const stew = dish({
+    ingredients: [
+      { name: 'Lentejas', quantity: 90, unit: 'g' },
+      { name: 'Calabacín', quantity: 1, unit: '' },
+    ],
+  })
+
+  it('finds a recipe by its name, whatever the accents and the case', () => {
+    expect(searchHit(stew, 'LENTEJAS')).toBe('name')
+    expect(searchHit(dish({ name: 'Puré de calabaza' }), 'pure')).toBe('name')
+  })
+
+  it('finds it by an ingredient, and says which', () => {
+    expect(searchHit(stew, 'calabacin')).toEqual({ ingredient: 'Calabacín' })
+  })
+
+  it('prefers the name when both answer', () => {
+    expect(searchHit(stew, 'lentej')).toBe('name')
+  })
+
+  it('finds nothing in what the recipe does not have', () => {
+    expect(searchHit(stew, 'arroz')).toBeNull()
+    // What stretches it is not what it is made of.
+    expect(
+      searchHit(dish({ stretch: [{ name: 'Arroz', quantity: 40, unit: 'g' }] }), 'arroz'),
+    ).toBeNull()
+  })
+
+  it('takes an empty search as no search', () => {
+    expect(searchHit(stew, '  ')).toBe('name')
+  })
+})
+
+describe('findRecipes', () => {
+  const porridge = dish({ id: 1, name: 'Gachas', meal_types: ['breakfast'], minutes: 10 })
+  const stew = dish({
+    id: 2,
+    minutes: 40,
+    ingredients: [{ name: 'Zanahoria', quantity: 1, unit: '' }],
+  })
+  const salad = dish({ id: 3, name: 'Ensalada', meal_types: ['dinner'], minutes: 20 })
+  const untimed = dish({ id: 4, name: 'Plato sorpresa', meal_types: [], minutes: null })
+  const all = [porridge, stew, salad, untimed]
+  const names = (filters: Partial<RecipeFilters>) =>
+    findRecipes(all, { ...NO_FILTERS, ...filters }).map((found) => found.recipe.name)
+
+  it('shows every recipe without filters, in the order given', () => {
+    expect(names({})).toEqual(['Gachas', 'Lentejas con verduras', 'Ensalada', 'Plato sorpresa'])
+  })
+
+  it('keeps the recipes meant for a meal of the day', () => {
+    expect(names({ type: 'dinner' })).toEqual(['Lentejas con verduras', 'Ensalada'])
+    expect(names({ type: 'snack' })).toEqual([])
+  })
+
+  it('keeps the quick ones: up to 20 minutes, and only when the recipe says its minutes', () => {
+    expect(names({ quick: true })).toEqual(['Gachas', 'Ensalada'])
+  })
+
+  it('applies the search and the filters together', () => {
+    expect(names({ type: 'dinner', quick: true })).toEqual(['Ensalada'])
+    expect(names({ search: 'ensa', type: 'breakfast' })).toEqual([])
+  })
+
+  it('says which ingredient a recipe was found by', () => {
+    expect(findRecipes(all, { ...NO_FILTERS, search: 'zanahoria' })).toEqual([
+      { recipe: stew, ingredient: 'Zanahoria' },
+    ])
+    expect(findRecipes(all, { ...NO_FILTERS, search: 'gachas' })).toEqual([
+      { recipe: porridge, ingredient: null },
+    ])
+  })
+})
+
+describe('isFiltering', () => {
+  it('is false until something is asked for', () => {
+    expect(isFiltering(NO_FILTERS)).toBe(false)
+    expect(isFiltering({ ...NO_FILTERS, search: ' ' })).toBe(false)
+    expect(isFiltering({ ...NO_FILTERS, search: 'a' })).toBe(true)
+    expect(isFiltering({ ...NO_FILTERS, type: 'lunch' })).toBe(true)
+    expect(isFiltering({ ...NO_FILTERS, quick: true })).toBe(true)
+  })
+})
+
+describe('recipeFacts', () => {
+  it('counts the ingredients and the steps', () => {
+    expect(
+      recipeFacts(
+        dish({
+          ingredients: [
+            { name: 'Lentejas', quantity: 90, unit: 'g' },
+            { name: 'Sal', quantity: null, unit: '' },
+          ],
+          steps: 'Cocer\n\nServir\n',
+        }),
+      ),
+    ).toBe('2 ingredientes · 2 pasos')
+  })
+
+  it('uses the singular for one', () => {
+    expect(
+      recipeFacts(
+        dish({ ingredients: [{ name: 'Avena', quantity: 50, unit: 'g' }], steps: 'Cocer' }),
+      ),
+    ).toBe('1 ingrediente · 1 paso')
+  })
+
+  it('says what a recipe lacks', () => {
+    expect(recipeFacts(dish({}))).toBe('Sin ingredientes · sin pasos')
+    expect(recipeFacts(dish({ ingredients: [{ name: 'Avena', quantity: 50, unit: 'g' }] }))).toBe(
+      '1 ingrediente · sin pasos',
+    )
   })
 })
