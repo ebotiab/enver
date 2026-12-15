@@ -118,12 +118,12 @@ test('files a product under a section, or under none, from its form', async ({ p
   await section.selectOption('Despensa')
   await sheet.getByRole('button', { name: 'Guardar' }).click()
   await expect(sheet).toBeHidden()
-  // Filed by its name, as from the shopping list, and saved as it was.
-  expect(api.sent('PUT /api/shopping-sections/assignments')).toEqual([
-    { name: 'Pimentón', section_id: 5 },
-  ])
+  // Saved as it was and filed by its name, as from the shopping list.
   expect(api.sent('PUT /api/pantry/5')).toEqual([
     { name: 'Pimentón', quantity: null, unit: '', note: '' },
+  ])
+  expect(api.sent('PUT /api/shopping-sections/assignments')).toEqual([
+    { name: 'Pimentón', section_id: 5 },
   ])
 
   await page.getByRole('button', { name: /Huevo/ }).click()
@@ -134,6 +134,74 @@ test('files a product under a section, or under none, from its form', async ({ p
     name: 'Huevo',
     section_id: null,
   })
+})
+
+test('a renamed product stays in the section its form shows', async ({ page }) => {
+  const api = await mockApi(page, answers)
+  await page.goto('/comida?v=despensa')
+  await page.getByRole('button', { name: /Huevo/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Editar producto' })
+  await sheet.getByLabel('Producto').fill('Huevos camperos')
+  await sheet.getByRole('button', { name: 'Guardar' }).click()
+  await expect(sheet).toBeHidden()
+  // Sections go by name: the new name is filed where the form said the product was.
+  expect(api.sent('PUT /api/shopping-sections/assignments')).toEqual([
+    { name: 'Huevos camperos', section_id: 3 },
+  ])
+
+  // One that had no section and was not given one is only renamed; so is a change of case.
+  await page.getByRole('button', { name: /Pimentón/ }).click()
+  await sheet.getByLabel('Producto').fill('Pimentón dulce')
+  await sheet.getByRole('button', { name: 'Guardar' }).click()
+  await expect(sheet).toBeHidden()
+  await page.getByRole('button', { name: /Limón/ }).click()
+  await sheet.getByLabel('Producto').fill('LIMÓN')
+  await sheet.getByRole('button', { name: 'Guardar' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('PUT /api/pantry/4')).toHaveLength(1)
+  expect(api.sent('PUT /api/shopping-sections/assignments')).toHaveLength(1)
+})
+
+test('a save the pantry refuses files nothing', async ({ page }) => {
+  const api = await mockApi(page, answers)
+  await page.route('**/api/pantry/5', (route) =>
+    route.fulfill({ status: 409, json: { detail: 'The pantry already has that item and unit.' } }),
+  )
+  await page.goto('/comida?v=despensa')
+  await page.getByRole('button', { name: /Pimentón/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Editar producto' })
+  await sheet.getByLabel('Producto').fill('Arroz integral')
+  await sheet.getByLabel('Sección').selectOption('Fruta y verdura')
+  await sheet.getByRole('button', { name: 'Guardar' }).click()
+  await expect(sheet.getByRole('alert')).toHaveText(
+    'Ya tienes ese producto con esa unidad en la despensa.',
+  )
+  expect(api.sent('PUT /api/shopping-sections/assignments')).toEqual([])
+})
+
+test('a form opened before the sections arrive keeps the section of its product', async ({
+  page,
+}) => {
+  const api = await mockApi(page, answers)
+  // Registered after `mockApi`, so it answers first: the sections come when the test lets them.
+  let arrive = () => {}
+  const held = new Promise<void>((resolve) => (arrive = resolve))
+  await page.route('**/api/shopping-sections', async (route) => {
+    await held
+    await route.fallback()
+  })
+  await page.goto('/comida?v=despensa')
+  await page.getByRole('button', { name: /Huevo/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Editar producto' })
+  await expect(sheet.getByLabel('Producto')).toHaveValue('Huevo')
+  await expect(sheet.getByLabel('Sección')).toHaveCount(0)
+  arrive()
+  await expect(sheet.getByLabel('Sección')).toHaveValue('3')
+  await sheet.getByLabel('Cantidad').fill('12')
+  await sheet.getByRole('button', { name: 'Guardar' }).click()
+  await expect(sheet).toBeHidden()
+  expect(api.sent('PUT /api/pantry/3')).toHaveLength(1)
+  expect(api.sent('PUT /api/shopping-sections/assignments')).toEqual([])
 })
 
 test('a new product is not asked its section, which its name already decides', async ({ page }) => {

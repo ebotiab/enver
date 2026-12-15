@@ -8,6 +8,7 @@ import { DeleteButton } from '../../ui/DeleteButton'
 import { FormActions, SelectField, TextField } from '../../ui/Field'
 import { quantityInput } from './amounts'
 import { NO_SECTION } from './pantry'
+import { nameKey } from './stretch'
 
 type Props = {
   /** The item to edit; omit to add one. */
@@ -23,11 +24,12 @@ export function PantryForm({ item, sections = [], onDone }: Props) {
   const [unit, setUnit] = useState(item?.unit ?? '')
   const [note, setNote] = useState(item?.note ?? '')
   // Where the product is filed, which is remembered by its name and not kept in the item: only
-  // offered for one that is already there, whose section is known.
-  const filed = sections.some((section) => section.id === item?.section_id)
-    ? (item?.section_id ?? null)
-    : null
-  const [section, setSection] = useState(filed)
+  // offered for one that is already there, whose section is known. Until the person chooses,
+  // it is the section the item has now, whenever the sections arrive.
+  const filed = sections.find((section) => section.id === item?.section_id)?.id ?? null
+  const [chosen, setChosen] = useState<number | null>()
+  const section = chosen === undefined ? filed : chosen
+  const shown = item !== undefined && sections.length > 0
   const [invalid, setInvalid] = useState(false)
   const [duplicate, setDuplicate] = useState(false)
   const create = $api.useMutation('post', '/api/pantry')
@@ -57,10 +59,23 @@ export function PantryForm({ item, sections = [], onDone }: Props) {
       create.mutate({ body }, options)
       return
     }
-    const save = () => update.mutate({ params: { path: { item_id: item.id } }, body }, options)
-    // Filed first, under the name being saved: the item then comes back in its new section.
-    if (section === filed) save()
-    else assign.mutate({ body: { name: body.name, section_id: section } }, { onSuccess: save })
+    // Saved first, then filed: a save that is refused leaves the sections as they were. Filed
+    // when the person chose another section, and when the name changed, so that the product
+    // stays in the section its form shows (its new name is filed nowhere yet, or elsewhere).
+    const renamed = nameKey(body.name) !== nameKey(item.name)
+    const file = shown && (renamed ? chosen !== undefined || section !== null : section !== filed)
+    update.mutate(
+      { params: { path: { item_id: item.id } }, body },
+      {
+        ...options,
+        onSuccess: () => {
+          if (!file) onDone()
+          // Closed either way: what failed is said by a toast, which an open sheet would hide.
+          else
+            assign.mutate({ body: { name: body.name, section_id: section } }, { onSettled: onDone })
+        },
+      },
+    )
   }
 
   return (
@@ -121,13 +136,13 @@ export function PantryForm({ item, sections = [], onDone }: Props) {
         value={note}
         onChange={(event) => setNote(event.target.value)}
       />
-      {item && sections.length > 0 && (
+      {shown && (
         <div className="grid gap-1.5">
           <SelectField
             label="Sección"
             value={section ?? ''}
             onChange={(event) =>
-              setSection(event.target.value === '' ? null : Number(event.target.value))
+              setChosen(event.target.value === '' ? null : Number(event.target.value))
             }
           >
             {sections.map((option) => (
