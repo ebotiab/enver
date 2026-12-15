@@ -10,6 +10,7 @@ const item = (name: string, quantity: number | null, unit: string): PantryItem =
   unit,
   note: '',
   updated_at: '2026-11-30T10:00:00Z',
+  section_id: null,
 })
 
 describe('atHome', () => {

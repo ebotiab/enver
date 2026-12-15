@@ -1,30 +1,40 @@
 import { useState, type FormEvent } from 'react'
 
-import { $api, type PantryItem } from '../../api/client'
+import { $api, type PantryItem, type ShoppingSection } from '../../api/client'
 import { statusOf } from '../../api/errors'
 import { parseNumber } from '../../lib/money'
 import { Button } from '../../ui/Button'
 import { DeleteButton } from '../../ui/DeleteButton'
-import { FormActions, TextField } from '../../ui/Field'
+import { FormActions, SelectField, TextField } from '../../ui/Field'
 import { quantityInput } from './amounts'
+import { NO_SECTION } from './pantry'
 
 type Props = {
   /** The item to edit; omit to add one. */
   item?: PantryItem
+  /** The sections of the supermarket, in the order of the route. */
+  sections?: readonly ShoppingSection[]
   onDone: () => void
 }
 
-export function PantryForm({ item, onDone }: Props) {
+export function PantryForm({ item, sections = [], onDone }: Props) {
   const [name, setName] = useState(item?.name ?? '')
   const [quantity, setQuantity] = useState(quantityInput(item?.quantity))
   const [unit, setUnit] = useState(item?.unit ?? '')
   const [note, setNote] = useState(item?.note ?? '')
+  // Where the product is filed, which is remembered by its name and not kept in the item: only
+  // offered for one that is already there, whose section is known.
+  const filed = sections.some((section) => section.id === item?.section_id)
+    ? (item?.section_id ?? null)
+    : null
+  const [section, setSection] = useState(filed)
   const [invalid, setInvalid] = useState(false)
   const [duplicate, setDuplicate] = useState(false)
   const create = $api.useMutation('post', '/api/pantry')
   const update = $api.useMutation('put', '/api/pantry/{item_id}')
   const remove = $api.useMutation('delete', '/api/pantry/{item_id}')
-  const busy = create.isPending || update.isPending || remove.isPending
+  const assign = $api.useMutation('put', '/api/shopping-sections/assignments')
+  const busy = create.isPending || update.isPending || remove.isPending || assign.isPending
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -43,8 +53,14 @@ export function PantryForm({ item, onDone }: Props) {
         if (statusOf(error) === 409) setDuplicate(true)
       },
     }
-    if (item) update.mutate({ params: { path: { item_id: item.id } }, body }, options)
-    else create.mutate({ body }, options)
+    if (!item) {
+      create.mutate({ body }, options)
+      return
+    }
+    const save = () => update.mutate({ params: { path: { item_id: item.id } }, body }, options)
+    // Filed first, under the name being saved: the item then comes back in its new section.
+    if (section === filed) save()
+    else assign.mutate({ body: { name: body.name, section_id: section } }, { onSuccess: save })
   }
 
   return (
@@ -105,6 +121,27 @@ export function PantryForm({ item, onDone }: Props) {
         value={note}
         onChange={(event) => setNote(event.target.value)}
       />
+      {item && sections.length > 0 && (
+        <div className="grid gap-1.5">
+          <SelectField
+            label="Sección"
+            value={section ?? ''}
+            onChange={(event) =>
+              setSection(event.target.value === '' ? null : Number(event.target.value))
+            }
+          >
+            {sections.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.name}
+              </option>
+            ))}
+            <option value="">{NO_SECTION}</option>
+          </SelectField>
+          <p className="text-sm text-ink-soft">
+            La misma que en la lista de la compra: se recuerda por el nombre del producto.
+          </p>
+        </div>
+      )}
       {duplicate && (
         <p role="alert" className="text-danger">
           Ya tienes ese producto con esa unidad en la despensa.
