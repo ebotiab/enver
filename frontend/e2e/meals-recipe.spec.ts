@@ -218,27 +218,34 @@ test('"Cocinar" follows the recipe step by step without a meal, and marks none',
   expect(api.sent('PUT /api/meals/*/*')).toHaveLength(0)
 })
 
-test('in the menu, a meal with a recipe shows the same view, next to changing the meal', async ({
+test('in the menu, a tap on a meal with a recipe opens the same view, next to changing the meal', async ({
   page,
 }) => {
   const api = await mockApi(page, { 'GET /api/recipes': [stew], 'GET /api/meals': [planned] })
   await page.goto('/comida')
+  // One tap: the recipe, not the form.
   await page
     .getByRole('button', { name: /^Comida.*Lentejas con verduras/ })
     .first()
     .click()
-  const form = page.getByRole('dialog', { name: 'Comida del lunes' })
-  // The meal can still be changed there.
-  await expect(form.getByLabel('Receta')).toHaveValue('2')
-  await form.getByRole('button', { name: 'Ver receta' }).click()
   const view = page.getByRole('dialog', { name: stew.name })
+  const form = page.getByRole('dialog', { name: 'Comida del lunes' })
   // For the servings planned.
   await expect(view.getByRole('group', { name: 'Raciones' })).toContainText('2 raciones')
   await expect(view.getByText('180 g').locator('visible=true')).toBeVisible()
   await view.getByRole('button', { name: 'Detalle' }).click()
   await expect(fold(view, 'Pasos')).toHaveAttribute('aria-expanded', 'true')
-  await view.getByRole('button', { name: 'Volver a la comida' }).click()
-  await expect(form.getByLabel('Receta')).toBeVisible()
+  // The meal can still be changed from there, and the recipe seen again from its form.
+  await view.getByRole('button', { name: 'Cambiar esta comida' }).click()
+  await expect(form.getByRole('button', { name: /^Receta: Lentejas con verduras/ })).toBeVisible()
+  await form.getByRole('button', { name: 'Ver receta' }).click()
+  await expect(view.getByRole('button', { name: 'Cocinar' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(view).toBeHidden()
+
+  // The form is one tap away too, beside the meal.
+  await page.getByRole('button', { name: 'Cambiar comida' }).first().click()
+  await expect(form.getByLabel('Raciones')).toHaveValue('2')
 
   // Cooked from there, it is this meal that is offered as prepared.
   await form.getByRole('button', { name: 'Ver receta' }).click()
@@ -275,7 +282,6 @@ test('a recipe deleted from its own view closes it, in the list and in the menu'
     .getByRole('button', { name: /^Comida.*Lentejas con verduras/ })
     .first()
     .click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Ver receta' }).click()
   await page
     .getByRole('dialog', { name: stew.name })
     .getByRole('button', { name: 'Editar' })

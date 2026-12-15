@@ -77,13 +77,21 @@ export function stepsOf(steps: string): string[] {
     .filter(Boolean)
 }
 
-/** The recipes meant for a slot, and the rest: the order the menu offers them in. */
-export function recipesForSlot(
+/** A recipe a search found, and the ingredient it was found by when its name does not answer. */
+export type Found = { recipe: Recipe; ingredient: string | null }
+
+/**
+ * What the menu offers to plan a slot with: the recipes that answer what is typed (all of them
+ * when nothing is), the ones meant for that slot apart, to go first.
+ */
+export function recipesToPlan(
   recipes: readonly Recipe[],
   slot: Slot,
-): { suited: Recipe[]; others: Recipe[] } {
-  const suits = (recipe: Recipe) => (recipe.meal_types ?? []).includes(slot)
-  return { suited: recipes.filter(suits), others: recipes.filter((recipe) => !suits(recipe)) }
+  search: string,
+): { suited: Found[]; others: Found[] } {
+  const found = findRecipes(recipes, { ...NO_FILTERS, search })
+  const suits = ({ recipe }: Found) => (recipe.meal_types ?? []).includes(slot)
+  return { suited: found.filter(suits), others: found.filter((hit) => !suits(hit)) }
 }
 
 /** "Comida y cena": the meals a recipe is for, in the order of the day. */

@@ -89,7 +89,10 @@ test('each meal of the day has its own colour, with its name always there', asyn
   for (const slot of ['Desayuno', 'Comida', 'Merienda', 'Cena']) {
     const button = today.getByRole('button', { name: new RegExp(`^${slot}`) })
     await expect(button.getByText(slot, { exact: true })).toBeVisible()
-    colours.add(await button.evaluate((element) => getComputedStyle(element).borderLeftColor))
+    // The edge is the card's, which holds the meal and, with a recipe, the way to change it.
+    colours.add(
+      await button.evaluate((element) => getComputedStyle(element.parentElement!).borderLeftColor),
+    )
   }
   expect(colours.size).toBe(4)
 })
@@ -104,13 +107,18 @@ test('the list of recipes and the recipe picker draw them too', async ({ page })
   await page.goto('/comida')
   const tuesday = page.getByRole('region', { name: 'Martes, 1 de diciembre' })
   await tuesday.getByRole('button', { name: /^Comida/ }).click()
-  const options = page.getByRole('dialog', { name: 'Comida del martes' }).getByRole('option')
-  await expect(options).toHaveText([
-    'Arroz de domingo 🥘',
-    'Lentejas con verduras 🍲',
-    'Plato sorpresa',
-    'Texto libre',
-  ])
+  const picker = page.getByRole('dialog', { name: 'Elegir receta' })
+  await expectDrawn(picker.getByRole('button', { name: /Arroz de domingo/ }), '🥘')
+  await expectDrawn(picker.getByRole('button', { name: /Lentejas con verduras/ }), '🍲')
+  await expectDrawn(picker.getByRole('button', { name: /Plato sorpresa/ }), '')
+  // Chosen, it is drawn in the form too, next to its name.
+  await picker.getByRole('button', { name: /Arroz de domingo/ }).click()
+  await expectDrawn(
+    page
+      .getByRole('dialog', { name: 'Comida del martes' })
+      .getByRole('button', { name: /^Receta/ }),
+    '🥘',
+  )
 })
 
 test('cooking mode opens with the recipe’s drawing', async ({ page }) => {
@@ -120,11 +128,13 @@ test('cooking mode opens with the recipe’s drawing', async ({ page }) => {
   })
   await page.goto('/comida')
   const today = page.getByRole('region', { name: 'Lunes, 30 de noviembre' })
+  // A tap on the meal opens its recipe, and from there it is cooked.
   await today.getByRole('button', { name: /^Comida/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Cocinar' }).click()
   const cooking = page.getByRole('dialog', { name: 'Arroz de domingo' })
   await expect(cooking.getByText('Para 1 ración, 30 min')).toBeVisible()
-  await expectDrawn(cooking, '🥘')
+  // The one on screen: the recipe's view waits, hidden, behind cooking mode.
+  await expect(cooking.locator('[data-emoji]:visible')).toHaveAttribute('data-emoji', '🥘')
 })
 
 test('a new recipe needs no emoji: the form sends none and says it is picked alone', async ({

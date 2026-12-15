@@ -1,30 +1,21 @@
-// Menú: the seven days of the selected week, each with its four meals, and ways to copy them.
-import { useState } from 'react'
+// Menú: the seven days of the selected week, each with its meals (`MenuDay.tsx`), and the ways
+// to copy them (`MenuTools.tsx`). A tap on a planned meal opens its recipe; its form is beside it.
+import { useEffect, useRef, useState } from 'react'
 
 import { $api, type Meal } from '../../api/client'
-import { cx } from '../../lib/cx'
-import {
-  addDays,
-  formatDayMonth,
-  formatLongDay,
-  formatWeekday,
-  today,
-  weekDays,
-} from '../../lib/dates'
-import { Button } from '../../ui/Button'
+import { addDays, formatWeekday, today, weekDays } from '../../lib/dates'
 import { LoadError, Loading, Panel } from '../../ui/Page'
 import { Sheet } from '../../ui/Sheet'
 import { CookingMode } from './CookingMode'
 import { recipeEmoji } from './emoji'
-import { FoodEmoji } from './FoodEmoji'
-import { CopyFromWeek, CopyToNextWeek } from './CopyMenu'
 import { followingMeals } from './cooking'
 import { MealForm } from './MealForm'
-import { mealDetails } from './menu'
-import { MenuTemplates } from './MenuTemplates'
+import { foldedDays } from './menu'
+import { MenuDay } from './MenuDay'
+import { MenuTools } from './MenuTools'
 import { PantryUseOffer } from './PantryOffers'
 import { RecipeView } from './RecipeView'
-import { mealName, SLOT_LABELS, SLOTS, slotAccent, type Slot } from './slots'
+import { SLOT_LABELS, type Slot } from './slots'
 import type { Week } from './useWeek'
 import { WeekNav } from './WeekNav'
 
@@ -32,15 +23,6 @@ import { WeekNav } from './WeekNav'
 type Showing = 'form' | 'recipe' | 'cooking'
 
 type Editing = { day: string; slot: Slot; meal?: Meal; showing: Showing } | null
-
-/** The sheets that copy a menu into a week, by their title. */
-const TOOLS = {
-  from: 'Copiar de otra semana',
-  next: 'Copiar a la semana siguiente',
-  templates: 'Plantillas',
-} as const
-
-type Tool = keyof typeof TOOLS
 
 export function MenuTab({ week }: { week: Week }) {
   const date = today()
@@ -51,20 +33,38 @@ export function MenuTab({ week }: { week: Week }) {
   // Asked here so the form opens with its recipes already loaded; the cooking view reads them too.
   const recipes = $api.useQuery('get', '/api/recipes')
   const [editing, setEditing] = useState<Editing>(null)
-  const [tool, setTool] = useState<Tool | null>(null)
+  // The days gone that were unfolded (a phone folds them), and the week they belong to.
+  const [unfolded, setUnfolded] = useState<{ monday: string; days: string[] }>({ monday, days: [] })
+  const folding = foldedDays(monday, date)
   // The meals just marked prepared, offered to take what they used from the pantry.
   const [cooked, setCooked] = useState<number[] | null>(null)
   const recipe = recipes.data?.find((candidate) => candidate.id === editing?.meal?.recipe_id)
-  const showing: Showing = recipe === undefined ? 'form' : (editing?.showing ?? 'form')
+  const wanted: Showing = editing?.showing ?? 'form'
+  // A recipe asked for before the recipes arrive is waited for, not swapped for the form.
+  const waiting = wanted !== 'form' && recipes.isPending
+  const showing: Showing = waiting || recipe !== undefined ? wanted : 'form'
   // A recipe deleted from its own view takes the sheet with it: the form underneath still holds
   // the meal as it was, with a recipe that no longer exists.
   if (editing && editing.showing !== 'form' && recipes.data && recipe === undefined) {
     setEditing(null)
   }
 
+  // A phone opens the week with today in view: the days before it are folded, not gone.
+  const todayRef = useRef<HTMLElement>(null)
+  const loaded = meals.data !== undefined
+  useEffect(() => {
+    // As little as it takes to see the whole day; nothing when it already is, or on another week.
+    if (loaded && window.matchMedia('(max-width: 639px)').matches) {
+      todayRef.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [loaded, monday])
+
+  const recipeOf = (meal: Meal) =>
+    recipes.data?.find((candidate) => candidate.id === meal.recipe_id)
+
   /** The drawing of a planned meal: its recipe's. Free text has none. */
-  function mealEmoji(meal: Meal | undefined): string {
-    if (meal?.recipe_id == null) return ''
+  function mealEmoji(meal: Meal): string {
+    if (meal.recipe_id == null) return ''
     const planned = recipes.data?.find((candidate) => candidate.id === meal.recipe_id)
     // Until the recipes load, the name the meal carries is enough to pick one.
     return planned ? recipeEmoji(planned) : recipeEmoji({ name: meal.recipe_name ?? '' })
@@ -85,14 +85,9 @@ export function MenuTab({ week }: { week: Week }) {
 
   return (
     <>
-      <WeekNav week={week} />
-      <div className="mb-4 flex flex-wrap gap-2">
-        {(Object.keys(TOOLS) as Tool[]).map((key) => (
-          <Button key={key} variant="outline" onClick={() => setTool(key)}>
-            {TOOLS[key]}
-          </Button>
-        ))}
-      </div>
+      <WeekNav week={week}>
+        <MenuTools monday={monday} meals={meals.data} />
+      </WeekNav>
       {meals.isPending ? (
         <Loading />
       ) : meals.isLoadingError ? (
@@ -100,45 +95,31 @@ export function MenuTab({ week }: { week: Week }) {
       ) : (
         <Panel className="divide-y divide-line">
           {weekDays(monday).map((day) => {
-            const isToday = day === date
+            const folds = folding.includes(day)
+            const open = unfolded.monday === monday && unfolded.days.includes(day)
             return (
-              <section
+              <MenuDay
                 key={day}
-                aria-label={formatLongDay(day)}
-                className="grid gap-x-3 gap-y-1.5 px-4 py-3 sm:grid-cols-[6rem_minmax(0,1fr)]"
-              >
-                <p
-                  className={cx(
-                    'flex items-baseline gap-2 sm:block sm:pt-2',
-                    day < date && 'text-ink-faint',
-                  )}
-                >
-                  <span
-                    className={cx('font-display font-semibold sm:block', isToday && 'text-accent')}
-                  >
-                    {isToday ? 'Hoy' : formatWeekday(day)}
-                  </span>
-                  <span className="text-sm text-ink-soft sm:block">{formatDayMonth(day)}</span>
-                </p>
-                {/* Stacked on a phone, side by side when there is room: never a wide table. */}
-                <ul className="grid gap-1.5 sm:grid-cols-2 xl:grid-cols-4">
-                  {SLOTS.map((slot) => {
-                    const meal = meals.data.find(
-                      (candidate) => candidate.day === day && candidate.slot === slot,
-                    )
-                    return (
-                      <li key={slot}>
-                        <SlotButton
-                          slot={slot}
-                          meal={meal}
-                          emoji={mealEmoji(meal)}
-                          onClick={() => setEditing({ day, slot, meal, showing: 'form' })}
-                        />
-                      </li>
-                    )
-                  })}
-                </ul>
-              </section>
+                ref={day === date ? todayRef : undefined}
+                day={day}
+                date={date}
+                meals={meals.data.filter((candidate) => candidate.day === day)}
+                emojiOf={mealEmoji}
+                // Until the recipes arrive, a meal planned with one is taken to have it: a tap
+                // means the same before and after, and the card does not change under the finger.
+                hasRecipe={(meal) =>
+                  meal.recipe_id != null && (recipes.isPending || recipeOf(meal) !== undefined)
+                }
+                folded={folds ? !open : undefined}
+                onFold={(folded) => {
+                  const days = (unfolded.monday === monday ? unfolded.days : []).filter(
+                    (other) => other !== day,
+                  )
+                  setUnfolded({ monday, days: folded ? days : [...days, day] })
+                }}
+                onRead={(meal) => setEditing({ day, slot: meal.slot, meal, showing: 'recipe' })}
+                onEdit={(slot, meal) => setEditing({ day, slot, meal, showing: 'form' })}
+              />
             )
           })}
         </Panel>
@@ -150,8 +131,8 @@ export function MenuTab({ week }: { week: Week }) {
         title={
           !editing
             ? ''
-            : showing !== 'form' && recipe
-              ? recipe.name
+            : showing !== 'form'
+              ? (recipe?.name ?? editing.meal?.recipe_name ?? '')
               : `${SLOT_LABELS[editing.slot]} del ${formatWeekday(editing.day).toLowerCase()}`
         }
       >
@@ -169,6 +150,7 @@ export function MenuTab({ week }: { week: Week }) {
                 onDone={() => setEditing(null)}
               />
             </div>
+            {waiting && <Loading />}
             {recipe && editing.meal && showing === 'recipe' && (
               <RecipeView
                 recipe={recipe}
@@ -202,59 +184,6 @@ export function MenuTab({ week }: { week: Week }) {
       >
         {cooked && <PantryUseOffer mealIds={cooked} onDone={() => setCooked(null)} />}
       </Sheet>
-
-      <Sheet open={tool !== null} onClose={() => setTool(null)} title={tool ? TOOLS[tool] : ''}>
-        {tool === 'from' && (
-          <CopyFromWeek monday={monday} meals={meals.data} onDone={() => setTool(null)} />
-        )}
-        {tool === 'next' && (
-          <CopyToNextWeek monday={monday} meals={meals.data} onDone={() => setTool(null)} />
-        )}
-        {tool === 'templates' && (
-          <MenuTemplates monday={monday} meals={meals.data} onDone={() => setTool(null)} />
-        )}
-      </Sheet>
     </>
-  )
-}
-
-function SlotButton({
-  slot,
-  meal,
-  emoji,
-  onClick,
-}: {
-  slot: Slot
-  meal?: Meal
-  /** The drawing of the planned meal; empty for the neutral mark. */
-  emoji: string
-  onClick: () => void
-}) {
-  const details = meal && mealDetails(meal)
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      // Each meal of the day in its own colour: the edge, the wash and the slot's name.
-      style={slotAccent(slot)}
-      className={cx(
-        'grid min-h-11 w-full grid-cols-[5.5rem_minmax(0,1fr)] items-baseline gap-x-2 rounded-lg border-l-[3px] px-3 py-2 text-left transition-colors sm:block',
-        meal ? 'border-accent bg-accent-soft' : 'border-transparent hover:bg-accent-soft',
-      )}
-    >
-      <span className="text-sm font-medium text-accent sm:block">{SLOT_LABELS[slot]}</span>
-      {meal ? (
-        <span className="flex min-w-0 items-start gap-2">
-          <FoodEmoji emoji={emoji} />
-          <span className="block min-w-0">
-            <span className="block font-medium">{mealName(meal)}</span>
-            {details && <span className="block text-sm text-ink-soft">{details}</span>}
-            {meal.note && <span className="block text-sm text-ink-soft">{meal.note}</span>}
-          </span>
-        </span>
-      ) : (
-        <span className="text-ink-faint sm:block">Añadir</span>
-      )}
-    </button>
   )
 }

@@ -11,7 +11,7 @@ import {
   NO_FILTERS,
   readIngredients,
   recipeFacts,
-  recipesForSlot,
+  recipesToPlan,
   searchHit,
   stepsOf,
   type RecipeFilters,
@@ -43,14 +43,30 @@ describe('stepsOf', () => {
   })
 })
 
-describe('recipesForSlot', () => {
+describe('recipesToPlan', () => {
+  const porridge = recipe(1, 'Avena', ['breakfast'])
+  const lentils = {
+    ...recipe(2, 'Lentejas', ['lunch', 'dinner']),
+    ingredients: [{ name: 'Zanahoria', quantity: 1, unit: '' }],
+  }
+  const anything = recipe(3, 'Tostada', undefined)
+  const hit = (found: Recipe, ingredient: string | null = null) => ({ recipe: found, ingredient })
+
   it('separates the recipes meant for the slot from the rest, keeping their order', () => {
-    const porridge = recipe(1, 'Avena', ['breakfast'])
-    const lentils = recipe(2, 'Lentejas', ['lunch', 'dinner'])
-    const anything = recipe(3, 'Tostada', undefined)
-    expect(recipesForSlot([porridge, lentils, anything], 'dinner')).toEqual({
-      suited: [lentils],
-      others: [porridge, anything],
+    expect(recipesToPlan([porridge, lentils, anything], 'dinner', '')).toEqual({
+      suited: [hit(lentils)],
+      others: [hit(porridge), hit(anything)],
+    })
+  })
+
+  it('keeps only what answers the search, by name or by ingredient', () => {
+    expect(recipesToPlan([porridge, lentils, anything], 'dinner', 'zana')).toEqual({
+      suited: [hit(lentils, 'Zanahoria')],
+      others: [],
+    })
+    expect(recipesToPlan([porridge, lentils, anything], 'dinner', 'tos')).toEqual({
+      suited: [],
+      others: [hit(anything)],
     })
   })
 })

@@ -1,26 +1,17 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 
-import { $api, type Meal, type Recipe } from '../../api/client'
+import { $api, type Meal } from '../../api/client'
 import { useProfile } from '../../app/session'
 import { formatNumber, parseNumber } from '../../lib/money'
 import { Button } from '../../ui/Button'
 import { DeleteButton } from '../../ui/DeleteButton'
-import { CheckField, FormActions, SelectField, TextAreaField, TextField } from '../../ui/Field'
+import { CheckField, FormActions, TextAreaField, TextField } from '../../ui/Field'
 import { LoadError, Loading } from '../../ui/Page'
 import { quantityInput } from './amounts'
 import { recipeEmoji } from './emoji'
-import { recipesForSlot } from './recipes'
-import { SLOT_LABELS, type Slot } from './slots'
-
-/**
- * A recipe as the list offers it: its name and then its drawing, when it has one. The name comes
- * first so that typing a letter still jumps to the recipe; a native option is only text, so here,
- * and only here, the drawing is part of what is read out.
- */
-function optionLabel(recipe: Recipe): string {
-  const emoji = recipeEmoji(recipe)
-  return emoji ? `${recipe.name} ${emoji}` : recipe.name
-}
+import { FoodEmoji } from './FoodEmoji'
+import { RecipePicker } from './RecipePicker'
+import type { Slot } from './slots'
 
 type Props = {
   day: string
@@ -40,6 +31,14 @@ export function MealForm({ day, slot, meal, onShowRecipe, onCook, onPrepared, on
   const recipes = $api.useQuery('get', '/api/recipes')
   // The chosen recipe's id as the select holds it; empty for free text.
   const [recipeId, setRecipeId] = useState(String(meal?.recipe_id ?? ''))
+  // A slot still empty opens choosing what goes in it; a planned meal, with what it has. Asked
+  // for once the form is up, not as it mounts: the sheet that holds this form opens in the same
+  // pass, and the list must open after it to be on top of it.
+  const [picking, setPicking] = useState(false)
+  useEffect(() => {
+    if (!meal) setPicking(true)
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only as the form opens
+  }, [])
   const [title, setTitle] = useState(meal?.title ?? '')
   // A new meal is for one person: it starts with their serving, from Ajustes.
   const portion = useProfile().data?.portion_factor ?? 1
@@ -54,7 +53,10 @@ export function MealForm({ day, slot, meal, onShowRecipe, onCook, onPrepared, on
 
   if (recipes.isPending) return <Loading />
   if (recipes.isLoadingError) return <LoadError retry={() => void recipes.refetch()} />
-  const { suited, others } = recipesForSlot(recipes.data, slot)
+  const chosen = recipes.data.find((recipe) => String(recipe.id) === recipeId)
+  // A recipe the list no longer has (archived) is still the meal's: by the name the meal carries.
+  const chosenName =
+    chosen?.name ?? (recipeId ? meal?.recipe_name || 'Receta archivada' : 'Texto libre')
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -80,33 +82,34 @@ export function MealForm({ day, slot, meal, onShowRecipe, onCook, onPrepared, on
 
   return (
     <form onSubmit={submit} className="grid gap-4">
-      <SelectField
-        label="Receta"
-        // oxlint-disable-next-line jsx-a11y/no-autofocus -- the sheet opens to choose this
-        autoFocus={!meal}
-        value={recipeId}
-        onChange={(event) => setRecipeId(event.target.value)}
-      >
-        {suited.length > 0 && (
-          <optgroup label={`Recetas de ${SLOT_LABELS[slot].toLowerCase()}`}>
-            {suited.map((recipe) => (
-              <option key={recipe.id} value={recipe.id}>
-                {optionLabel(recipe)}
-              </option>
-            ))}
-          </optgroup>
-        )}
-        {others.length > 0 && (
-          <optgroup label={suited.length > 0 ? 'Otras recetas' : 'Recetas'}>
-            {others.map((recipe) => (
-              <option key={recipe.id} value={recipe.id}>
-                {optionLabel(recipe)}
-              </option>
-            ))}
-          </optgroup>
-        )}
-        <option value="">Texto libre</option>
-      </SelectField>
+      <div className="grid gap-1.5">
+        <span className="text-sm font-medium text-ink-soft">Receta</span>
+        <button
+          type="button"
+          aria-label={`Receta: ${chosenName}. Cambiar`}
+          onClick={() => setPicking(true)}
+          className="flex min-h-[2.875rem] w-full items-center gap-2.5 rounded-xl border border-line bg-surface px-3 py-2 text-left hover:border-ink-faint"
+        >
+          <FoodEmoji emoji={recipeId ? recipeEmoji(chosen ?? { name: chosenName }) : ''} />
+          <span className="min-w-0 flex-1 font-medium">{chosenName}</span>
+          <span className="text-sm font-medium text-accent">Cambiar</span>
+        </button>
+      </div>
+      <RecipePicker
+        open={picking}
+        slot={slot}
+        recipes={recipes.data}
+        onPick={(recipe) => {
+          setRecipeId(String(recipe.id))
+          setPicking(false)
+        }}
+        onFreeText={(text) => {
+          setRecipeId('')
+          if (text) setTitle(text)
+          setPicking(false)
+        }}
+        onClose={() => setPicking(false)}
+      />
       {recipeId === '' && (
         <TextField
           label="Qué comes"
