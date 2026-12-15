@@ -280,3 +280,44 @@ async def test_things_added_by_hand_go_in_their_section(api: Api) -> None:
     assert [e["id"] for e in fruit_group["extras"]] == [lemons["id"], bought["id"]]
     assert all(e["name"] != "Pilas" for g in listed["groups"] for e in g["extras"])
     assert [e["name"] for e in listed["extras"]] == ["Limones", "Pilas", "Limones"]
+
+
+async def pantry(api: Api) -> dict[str, int | None]:
+    response = await api.ada.get("/api/pantry")
+    assert response.status_code == 200
+    return {item["name"]: item["section_id"] for item in response.json()}
+
+
+async def test_a_pantry_item_says_the_section_its_name_is_filed_under(api: Api) -> None:
+    fridge = section_id(await sections(api), "Lácteos y huevos")
+    await assign(api, "queso fresco", fridge)
+    # Whatever its unit and however it is written; what nobody filed has none.
+    for item in (
+        {"name": "Queso  Fresco", "quantity": 250, "unit": "g"},
+        {"name": "queso fresco", "unit": "tarrina"},
+        {"name": "Arroz", "quantity": 1, "unit": "kg"},
+    ):
+        created = await api.ada.post("/api/pantry", json=item)
+        assert created.status_code == 201
+        assert created.json()["section_id"] == (None if item["name"] == "Arroz" else fridge)
+    assert await pantry(api) == {"Arroz": None, "Queso  Fresco": fridge, "queso fresco": fridge}
+
+
+async def test_a_pantry_item_follows_its_name_and_its_section(api: Api) -> None:
+    all_sections = await sections(api)
+    fridge = section_id(all_sections, "Lácteos y huevos")
+    await assign(api, "Yogur", fridge)
+    bought = await api.ada.post("/api/pantry/restock", json={"name": "Yogur", "quantity": 4})
+    assert bought.json()["section_id"] == fridge
+    # Renamed, it goes where the new name is filed: here, nowhere.
+    item = {"name": "Kéfir", "quantity": 4, "unit": ""}
+    renamed = await api.ada.put(f"/api/pantry/{bought.json()['id']}", json=item)
+    assert renamed.json()["section_id"] is None
+    await assign(api, "Kéfir", fridge)
+    assert await pantry(api) == {"Kéfir": fridge}
+    # Filed under none again, or its section deleted: it has no section.
+    await assign(api, "Kéfir", None)
+    assert await pantry(api) == {"Kéfir": None}
+    await assign(api, "Kéfir", fridge)
+    assert (await api.ada.delete(f"/api/shopping-sections/{fridge}")).status_code == 204
+    assert await pantry(api) == {"Kéfir": None}

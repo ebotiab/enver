@@ -9754,13 +9754,25 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "section_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Id"
           }
         },
         "type": "object",
         "required": [
           "name",
           "id",
-          "updated_at"
+          "updated_at",
+          "section_id"
         ],
         "title": "PantryItem"
       },

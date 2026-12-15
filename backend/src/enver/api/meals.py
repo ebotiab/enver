@@ -323,6 +323,13 @@ class PantryItemInput(BaseModel):
 class PantryItem(PantryItemInput):
     id: int
     updated_at: dt.datetime
+    #: The section of the supermarket its name is filed under, as in the shopping list; null
+    #: when none. Read only: it is filed with `PUT /api/shopping-sections/assignments`.
+    section_id: int | None
+
+
+async def _pantry_item(conn: asyncpg.Connection, user_id: int, row: asyncpg.Record) -> PantryItem:
+    return PantryItem(**dict(row), section_id=await section_of(conn, user_id, row["name"]))
 
 
 def _duplicate_item() -> HTTPException:
@@ -338,7 +345,8 @@ async def list_pantry(user: CurrentUser, conn: ConnectionDep) -> list[PantryItem
         """,
         user.id,
     )
-    return [PantryItem(**dict(row)) for row in rows]
+    assigned = await assignments_for(conn, user.id)
+    return [PantryItem(**dict(row), section_id=assigned.get(name_key(row["name"]))) for row in rows]
 
 
 @router.post("/pantry", status_code=status.HTTP_201_CREATED)
@@ -361,7 +369,7 @@ async def create_pantry_item(
         )
     except asyncpg.UniqueViolationError:
         raise _duplicate_item() from None
-    return PantryItem(**dict(row))
+    return await _pantry_item(conn, user.id, row)
 
 
 # The living pantry: what shopping adds, what cooking takes, and the review. Each route here is
@@ -429,7 +437,7 @@ async def restock_pantry(item: PantryRestock, user: CurrentUser, conn: Connectio
                 user.id,
                 quantity,
             )
-    return PantryItem(**dict(row))
+    return await _pantry_item(conn, user.id, row)
 
 
 class PantryUseLine(BaseModel):
@@ -638,7 +646,7 @@ async def update_pantry_item(
         raise _duplicate_item() from None
     if row is None:
         raise not_found("Pantry item")
-    return PantryItem(**dict(row))
+    return await _pantry_item(conn, user.id, row)
 
 
 @router.delete("/pantry/{item_id}", status_code=status.HTTP_204_NO_CONTENT)

@@ -2969,6 +2969,8 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Section Id */
+            section_id: number | null;
         };
         /** PantryItemInput */
         PantryItemInput: {

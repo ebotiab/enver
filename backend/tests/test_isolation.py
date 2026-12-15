@@ -270,6 +270,10 @@ async def test_shopping_sections_and_what_goes_in_them_are_kept_per_user(api: Ap
     # Ada's "Café" goes in her section, not in Bob's list.
     extra = (await api.bob.post(f"/api/shopping/{DAY}/extras", json={"name": "Café"})).json()
     assert extra["section_id"] is None
+    # Nor does Bob's pantry file his "Café" there: neither what he adds nor what he lists.
+    kept = await api.bob.post("/api/pantry", json={"name": "Café"})
+    assert kept.json()["section_id"] is None
+    assert [item["section_id"] for item in (await api.bob.get("/api/pantry")).json()] == [None]
     assert (await api.bob.get("/api/export")).json()["shopping_assignments"] == []
     assert (await api.ada.get(section.rsplit("/", 1)[0])).json()[-1]["name"] == "De Ada"
 

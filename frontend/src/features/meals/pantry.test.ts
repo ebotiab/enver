@@ -1,7 +1,56 @@
 import { describe, expect, it } from 'vitest'
 
-import type { PantryUseLine } from '../../api/client'
-import { boughtAmount, reviewedText, takenDetail } from './pantry'
+import type { PantryItem, PantryUseLine } from '../../api/client'
+import { boughtAmount, groupPantry, reviewedText, takenDetail } from './pantry'
+
+function item(name: string, section_id: number | null = null): PantryItem {
+  return { id: name.length, name, quantity: null, unit: '', note: '', updated_at: '', section_id }
+}
+
+const SECTIONS = [
+  { id: 7, name: 'Despensa', position: 1 },
+  { id: 3, name: 'Fruta y verdura', position: 0 },
+  { id: 9, name: 'Congelados', position: 2 },
+]
+
+describe('groupPantry', () => {
+  const rice = item('Arroz', 7)
+  const oil = item('Aceite de oliva', 7)
+  const lemon = item('Limón', 3)
+  const salt = item('Sal')
+
+  it('groups by section in the order of the route, with no section last', () => {
+    expect(groupPantry([oil, rice, lemon, salt], SECTIONS)).toEqual([
+      { id: 3, name: 'Fruta y verdura', items: [lemon] },
+      { id: 7, name: 'Despensa', items: [oil, rice] },
+      { id: null, name: 'Sin sección', items: [salt] },
+    ])
+  })
+
+  it('keeps what it is given in its order and leaves empty sections out', () => {
+    expect(groupPantry([rice, oil], SECTIONS)).toEqual([
+      { id: 7, name: 'Despensa', items: [rice, oil] },
+    ])
+  })
+
+  it('puts under no section what is filed under a section it does not know', () => {
+    expect(groupPantry([item('Hielo', 99), salt], SECTIONS)).toEqual([
+      { id: null, name: 'Sin sección', items: [item('Hielo', 99), salt] },
+    ])
+    expect(groupPantry([rice], [])).toEqual([{ id: null, name: 'Sin sección', items: [rice] }])
+  })
+
+  it('finds by name, whatever the case and the accents', () => {
+    expect(groupPantry([oil, rice, lemon, salt], SECTIONS, ' LIMON ')).toEqual([
+      { id: 3, name: 'Fruta y verdura', items: [lemon] },
+    ])
+    expect(groupPantry([oil, rice, lemon, salt], SECTIONS, 'a').map((g) => g.items)).toEqual([
+      [oil, rice],
+      [salt],
+    ])
+    expect(groupPantry([oil, rice], SECTIONS, 'pan')).toEqual([])
+  })
+})
 
 function use(fields: Partial<PantryUseLine>): PantryUseLine {
   return {
