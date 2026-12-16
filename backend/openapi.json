@@ -6541,6 +6541,18 @@
           "approximate": {
             "type": "boolean",
             "title": "Approximate"
+          },
+          "imported_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imported Until"
           }
         },
         "type": "object",
@@ -9069,6 +9081,17 @@
             "maxItems": 1000,
             "minItems": 1,
             "title": "Rows"
+          },
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
           }
         },
         "type": "object",
@@ -12197,6 +12220,17 @@
             "title": "Account",
             "default": ""
           },
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
           "source": {
             "type": "string",
             "maxLength": 40,
@@ -12293,6 +12327,17 @@
             "maxLength": 120,
             "title": "Account",
             "default": ""
+          },
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
           },
           "source": {
             "type": "string",

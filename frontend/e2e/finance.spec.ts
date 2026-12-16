@@ -1004,6 +1004,50 @@ test('previews a CSV, lets each row be changed and saves only after confirming',
   ])
 })
 
+test('imports a file into the account imported last, or the one chosen', async ({ page }) => {
+  const imported = accounts.map((each) =>
+    each.id === 1 ? { ...each, imported_until: '2026-10-31' } : each,
+  )
+  const api = await mockApi(page, {
+    ...everything,
+    'GET /api/accounts': imported,
+    'POST /api/transactions/import/preview': preview,
+    'POST /api/transactions/import': { imported: 2 },
+  })
+  const sheet = await openImport(page)
+  await sheet.getByLabel('O pega el contenido').fill(CSV)
+  await sheet.getByRole('button', { name: 'Revisar' }).click()
+
+  // The account that got the last file is already chosen, and says up to when it has movements.
+  const account = sheet.getByLabel('Cuenta del archivo')
+  await expect(account).toHaveValue('1')
+  await expect(sheet.getByText('Importada hasta el 31 oct.', { exact: false })).toBeVisible()
+  // An archived account is not offered.
+  await expect(account.getByRole('option', { name: 'Cuenta antigua' })).toHaveCount(0)
+
+  await account.selectOption('Fondo indexado · Bróker')
+  await expect(sheet.getByText('Importada hasta', { exact: false })).toBeHidden()
+  await sheet.getByRole('button', { name: 'Importar 2 movimientos' }).click()
+
+  await expect(sheet).toBeHidden()
+  const [sent] = api.sent('POST /api/transactions/import') as { account_id?: number }[]
+  expect(sent.account_id).toBe(2)
+})
+
+test('an account says up to which day its movements were imported', async ({ page }) => {
+  await mockApi(page, {
+    ...everything,
+    'GET /api/accounts': accounts.map((each) =>
+      each.id === 1 ? { ...each, imported_until: '2026-10-31' } : each,
+    ),
+  })
+  await page.goto('/dinero?v=patrimonio')
+
+  const row = page.getByRole('button', { name: /^Cuenta corriente/ })
+  await expect(row).toContainText('Importada hasta el 31 oct')
+  await expect(page.getByRole('button', { name: /^Fondo indexado/ })).not.toContainText('Importada')
+})
+
 test('says why a pasted CSV cannot be imported and saves nothing', async ({ page }) => {
   const api = await mockApi(page, everything)
   await page.route('**/api/transactions/import/preview', (route) =>

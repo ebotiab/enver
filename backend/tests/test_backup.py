@@ -34,6 +34,7 @@ def without_volatile(document: dict[str, object]) -> dict[str, object]:
         ("workouts", "routine_id"),
         ("meals", "recipe_id"),
         ("transactions", "category_id"),
+        ("transactions", "account_id"),
         ("fixed_expenses", "category_id"),
         ("savings_goals", "account_id"),
         ("shopping_assignments", "section_id"),

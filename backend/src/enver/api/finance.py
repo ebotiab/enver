@@ -56,6 +56,9 @@ class Account(AccountInput):
     value_cents: int | None
     value_day: dt.date | None
     approximate: bool
+    #: The day of its latest imported movement (`source` "csv"), if it has any: where the next
+    #: file of the bank should start.
+    imported_until: dt.date | None = None
 
 
 class ValuationInput(BaseModel):
@@ -67,7 +70,10 @@ class Valuation(ValuationInput):
     day: dt.date
 
 
-async def _owned_account(conn: asyncpg.Connection, user_id: int, account_id: int) -> None:
+async def _owned_account(conn: asyncpg.Connection, user_id: int, account_id: int | None) -> None:
+    """404 unless the account is the user's (or none is given)."""
+    if account_id is None:
+        return
     owned = await conn.fetchval(
         "SELECT id FROM accounts WHERE id = $1 AND user_id = $2", account_id, user_id
     )
@@ -81,7 +87,10 @@ async def list_accounts(user: CurrentUser, conn: ConnectionDep) -> list[Account]
     rows = await conn.fetch(
         """
         SELECT a.id, a.name, a.institution, a.kind, a.archived_at IS NOT NULL AS archived,
-               v.value_cents, v.day AS value_day, COALESCE(v.approximate, false) AS approximate
+               v.value_cents, v.day AS value_day, COALESCE(v.approximate, false) AS approximate,
+               (SELECT max(t.day) FROM transactions t
+                WHERE t.account_id = a.id AND t.user_id = a.user_id AND t.source = 'csv'
+               ) AS imported_until
         FROM accounts a
         LEFT JOIN LATERAL (
             SELECT value_cents, day, approximate FROM account_values
@@ -306,6 +315,9 @@ class TransactionInput(BaseModel):
     kind: TransactionKind = "expense"
     category_id: int | None = None
     account: str = Field(default="", max_length=120)
+    #: The account of the person it went through, if they said; null otherwise. Left out of a
+    #: change, the movement keeps the one it had.
+    account_id: int | None = None
     #: Where the movement came from: `manual`, `csv`, `agent`…
     source: str = Field(default="manual", max_length=40)
     #: An expense shared in equal parts between this many people, oneself included; null when
@@ -342,8 +354,8 @@ async def list_transactions(
     start, end = month_range(month or f"{await today_for(conn, user.id):%Y-%m}")
     rows = await conn.fetch(
         """
-        SELECT id, day, description, amount_cents, kind, category_id, account, source,
-               split_count, paid_by_me, settled, own_amount_cents AS own_cents
+        SELECT id, day, description, amount_cents, kind, category_id, account, account_id,
+               source, split_count, paid_by_me, settled, own_amount_cents AS own_cents
         FROM transactions
         WHERE user_id = $1 AND day >= $2 AND day < $3
         ORDER BY day DESC, id DESC
@@ -360,12 +372,14 @@ async def create_transaction(
     transaction: TransactionInput, user: CurrentUser, conn: ConnectionDep
 ) -> Transaction:
     await check_category(conn, user.id, transaction.category_id)
+    await _owned_account(conn, user.id, transaction.account_id)
     row = await fetch_one(
         conn,
         """
         INSERT INTO transactions (user_id, day, description, amount_cents, kind, category_id,
-                                  account, source, split_count, paid_by_me, settled)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                                  account, source, split_count, paid_by_me, settled,
+                                  account_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
         RETURNING id, own_amount_cents
         """,
         user.id,
@@ -379,6 +393,7 @@ async def create_transaction(
         transaction.split_count,
         transaction.paid_by_me,
         transaction.settled,
+        transaction.account_id,
     )
     return Transaction(
         id=row["id"],
@@ -396,13 +411,15 @@ async def update_transaction(
     conn: ConnectionDep,
 ) -> Transaction:
     await check_category(conn, user.id, transaction.category_id)
-    own_cents = await conn.fetchval(
+    await _owned_account(conn, user.id, transaction.account_id)
+    row = await conn.fetchrow(
         """
         UPDATE transactions
         SET day = $3, description = $4, amount_cents = $5, kind = $6, category_id = $7,
-            account = $8, source = $9, split_count = $10, paid_by_me = $11, settled = $12
+            account = $8, source = $9, split_count = $10, paid_by_me = $11, settled = $12,
+            account_id = CASE WHEN $14 THEN $13 ELSE account_id END
         WHERE id = $1 AND user_id = $2
-        RETURNING own_amount_cents
+        RETURNING own_amount_cents, account_id
         """,
         transaction_id,
         user.id,
@@ -416,13 +433,18 @@ async def update_transaction(
         transaction.split_count,
         transaction.paid_by_me,
         transaction.settled,
+        transaction.account_id,
+        # A client from before movements had accounts does not send the field: it must not
+        # unlink what it edits. Sending null is what unlinks.
+        "account_id" in transaction.model_fields_set,
     )
-    if own_cents is None:
+    if row is None:
         raise not_found("Transaction")
     return Transaction(
         id=transaction_id,
-        own_cents=own_cents,
-        **transaction.model_dump(exclude={"description"}),
+        own_cents=row["own_amount_cents"],
+        **transaction.model_dump(exclude={"description", "account_id"}),
+        account_id=row["account_id"],
         description=transaction.description.strip(),
     )
 
@@ -482,6 +504,8 @@ class ImportLine(BaseModel):
 
 class ImportRequest(BaseModel):
     rows: list[ImportLine] = Field(min_length=1, max_length=bank_csv.MAX_ROWS)
+    #: The account of the person the file is of: every row is linked to it. Null: to none.
+    account_id: int | None = None
 
 
 class ImportResult(BaseModel):
@@ -512,13 +536,15 @@ async def preview_import(file: CsvFile, user: CurrentUser, conn: ConnectionDep) 
     categories = await conn.fetch(
         "SELECT id, name FROM categories WHERE user_id = $1 AND archived_at IS NULL", user.id
     )
-    history: dict[str, set[int]] = {}
+    # What is remembered of each description: the category of its latest movement, so a choice
+    # the person changed is the one proposed from then on.
+    history: dict[str, int] = {}
     for row in await conn.fetch(
-        "SELECT DISTINCT description, category_id FROM transactions"
-        " WHERE user_id = $1 AND category_id IS NOT NULL",
+        "SELECT description, category_id FROM transactions"
+        " WHERE user_id = $1 AND category_id IS NOT NULL ORDER BY day, id",
         user.id,
     ):
-        history.setdefault(bank_csv.normalize(row["description"]), set()).add(row["category_id"])
+        history[bank_csv.normalize(row["description"])] = row["category_id"]
     existing: set[tuple[dt.date, str, int]] = set()
     if parsed.rows:
         existing = {
@@ -572,11 +598,13 @@ async def import_transactions(
     )
     if owned != len(category_ids):
         raise not_found("Category")
+    await _owned_account(conn, user.id, request.account_id)
     async with conn.transaction():
         await conn.executemany(
             """
-            INSERT INTO transactions (user_id, day, description, amount_cents, kind, category_id, account, source)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, 'csv')
+            INSERT INTO transactions (user_id, day, description, amount_cents, kind, category_id,
+                                      account, source, account_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, 'csv', $8)
             """,
             [
                 (
@@ -587,6 +615,7 @@ async def import_transactions(
                     row.kind,
                     row.category_id,
                     row.account,
+                    request.account_id,
                 )
                 for row in request.rows
             ],
@@ -784,8 +813,8 @@ async def shared_summary(
     start, end = month_range(month)
     rows = await conn.fetch(
         """
-        SELECT id, day, description, amount_cents, kind, category_id, account, source,
-               split_count, paid_by_me, settled, own_amount_cents AS own_cents
+        SELECT id, day, description, amount_cents, kind, category_id, account, account_id,
+               source, split_count, paid_by_me, settled, own_amount_cents AS own_cents
         FROM transactions
         WHERE user_id = $1 AND day >= $2 AND day < $3 AND split_count IS NOT NULL
         ORDER BY day, id

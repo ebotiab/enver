@@ -1793,6 +1793,8 @@ export interface components {
             value_day: string | null;
             /** Approximate */
             approximate: boolean;
+            /** Imported Until */
+            imported_until?: string | null;
         };
         /** AccountInput */
         AccountInput: {
@@ -2667,6 +2669,8 @@ export interface components {
         ImportRequest: {
             /** Rows */
             rows: components["schemas"]["ImportLine"][];
+            /** Account Id */
+            account_id?: number | null;
         };
         /** Ingredient */
         Ingredient: {
@@ -3821,6 +3825,8 @@ export interface components {
              * @default
              */
             account: string;
+            /** Account Id */
+            account_id?: number | null;
             /**
              * Source
              * @default manual
@@ -3867,6 +3873,8 @@ export interface components {
              * @default
              */
             account: string;
+            /** Account Id */
+            account_id?: number | null;
             /**
              * Source
              * @default manual

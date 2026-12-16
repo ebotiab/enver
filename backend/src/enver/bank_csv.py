@@ -327,15 +327,16 @@ def propose_category(
     file_category: str,
     description: str,
     categories: Mapping[str, int],
-    history: Mapping[str, set[int]],
+    history: Mapping[str, int],
 ) -> int | None:
-    """The category to propose, or None when it is not clear.
+    """The category to propose, or None when there is nothing to go on.
 
-    `categories` maps each category's name to its id; `history` maps a normalized description
-    to the categories earlier movements with it were filed under.
+    `categories` maps each category's name to its id (the ones that can be proposed); `history`
+    maps a normalized description to the category its latest movement was filed under: what the
+    person last chose for it, which is what is remembered.
     """
     by_name = {normalize(name): category_id for name, category_id in categories.items()}
     if file_category:
         return by_name.get(normalize(file_category))
-    earlier = history.get(normalize(description), set())
-    return next(iter(earlier)) if len(earlier) == 1 else None
+    remembered = history.get(normalize(description))
+    return remembered if remembered in categories.values() else None

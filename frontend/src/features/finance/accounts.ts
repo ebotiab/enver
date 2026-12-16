@@ -1,6 +1,7 @@
 // The net worth, account by account: the kinds of account in the order they are listed, the
 // groups with their subtotals and how a value is written.
 import type { Account } from '../../api/client'
+import { formatDayMonth } from '../../lib/dates'
 import { formatMoney } from '../../lib/money'
 
 export type AccountKind = Account['kind']
@@ -52,4 +53,29 @@ export function worthInWords(assets: number, debts: number, currency: string): s
   return debts > 0
     ? `${have} y debes ${formatMoney(debts, currency, true)}`
     : `${have} y no debes nada`
+}
+
+/** The accounts a bank's file can be of: the ones in use, as the list gives them. */
+export function importAccounts(accounts: readonly Account[]): Account[] {
+  return accounts.filter((account) => !account.archived)
+}
+
+/**
+ * The account a file is most likely of: the one that got the latest imported movement, so
+ * someone who imports one bank's file every month never has to choose. None when no account
+ * has imported movements yet.
+ */
+export function lastImported(accounts: readonly Account[]): Account | null {
+  return importAccounts(accounts).reduce<Account | null>((latest, account) => {
+    if (!account.imported_until) return latest
+    return latest?.imported_until && latest.imported_until >= account.imported_until
+      ? latest
+      : account
+  }, null)
+}
+
+/** "Importada hasta el 30 nov": up to which day an account's movements were imported. */
+export function importedUntil(account: Account, reference?: string): string | null {
+  if (!account.imported_until) return null
+  return `Importada hasta el ${formatDayMonth(account.imported_until, reference)}`
 }
