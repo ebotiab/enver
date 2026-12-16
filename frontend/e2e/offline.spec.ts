@@ -389,3 +389,63 @@ test('shows the pictures of a routine without a connection, after a visit with o
     .poll(async () => (await stored(page)).filter((path) => path.startsWith('/exercises/')))
     .toEqual([])
 })
+
+/**
+ * A new worker takes over the open page, as after a deploy. The preview serves one build, so the
+ * new worker is the same script under another address: for the browser, another version.
+ */
+async function newWorkerTakesOver(page: Page) {
+  await page.evaluate(async () => {
+    const taken = new Promise((resolve) =>
+      navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }),
+    )
+    await navigator.serviceWorker.register('/sw.js?another-version', { updateViaCache: 'none' })
+    await taken
+  })
+}
+
+/** The app goes to the background (a phone's other app, or its locked screen). */
+async function hide(page: Page) {
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+}
+
+/** Marks the running page: the mark is gone once it has reloaded. */
+async function mark(page: Page) {
+  await page.evaluate(() => Object.assign(window, { enverMark: true }))
+}
+
+const marked = (page: Page) => page.evaluate(() => 'enverMark' in window)
+
+test('moves to a new version by itself when the app goes to the background', async ({ page }) => {
+  await install(page)
+  await mark(page)
+  // The first worker taking over is not a new version: nothing reloads.
+  await hide(page)
+  expect(await marked(page)).toBe(true)
+
+  await newWorkerTakesOver(page)
+  await mark(page)
+  await Promise.all([page.waitForEvent('load'), hide(page)])
+  expect(await marked(page)).toBe(false)
+  await expect(page.getByRole('heading', { name: 'Buenos días, Ada' })).toBeVisible()
+})
+
+test('waits for a form to close before moving to a new version', async ({ page }) => {
+  await install(page)
+  await newWorkerTakesOver(page)
+  await mark(page)
+
+  await page.getByRole('button', { name: 'Añadir' }).first().click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await hide(page)
+  await page.waitForTimeout(300)
+  expect(await marked(page)).toBe(true)
+
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await Promise.all([page.waitForEvent('load'), hide(page)])
+  expect(await marked(page)).toBe(false)
+})

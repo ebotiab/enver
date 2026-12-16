@@ -464,7 +464,11 @@ Single checks while working: `cd backend && uv run pytest tests/test_api.py -k h
     its request and its line in `confirm` in `outbox.ts` (what writes a tick the server took
     into the data in memory, or it flickers), and how it shows while it waits in `overlay.ts`,
     laid over the data where the screen reads it (`usePending`). The queue is stored on
-    devices: never change the shape of a kind that exists, add another. In a test,
+    devices: never change the shape of a kind that exists, add another. No request waits for
+    ever: past its limit (`src/api/patience.ts`, longer for the assistant and imports) it fails
+    like one without a connection. An open page reloads itself into a new version once its new
+    worker takes over, when it goes to the background or comes back and no form is open
+    (`src/offline/update.ts`). In a test,
     `api.offline(true)` (`e2e/api.ts`) takes the
     connection away; opening the app again without one needs the worker, so that goes in
     `e2e/offline.spec.ts`.

@@ -6,6 +6,7 @@ import createQueryClient from 'openapi-react-query'
 
 import { toast } from '../ui/toast'
 import { statusInErrors, statusOf, unanswered } from './errors'
+import { patientFetch } from './patience'
 import type { components, paths } from './schema'
 
 /**
@@ -49,8 +50,9 @@ const session: Middleware = {
 }
 
 // Same origin everywhere: in development Vite proxies /api to the local API, and in production
-// Vercel routes /api to the API (vercel.json). No CORS, no API URL in the bundle.
-export const api = createFetchClient<paths>()
+// Vercel routes /api to the API (vercel.json). No CORS, no API URL in the bundle. No request
+// waits for ever (./patience.ts).
+export const api = createFetchClient<paths>({ fetch: patientFetch })
 api.use(statusInErrors, connection, session)
 
 /**
