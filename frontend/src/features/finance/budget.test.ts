@@ -10,6 +10,7 @@ function category(id: number, extra: Partial<Category> = {}): Category {
     monthly_budget_cents: null,
     position: id,
     archived: false,
+    kind: 'expense',
     ...extra,
   }
 }

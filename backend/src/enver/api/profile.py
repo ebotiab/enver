@@ -9,7 +9,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..auth.deps import CurrentUser
-from ..defaults import DEFAULT_CATEGORIES
+from ..defaults import DEFAULT_CATEGORIES, DEFAULT_INCOME_CATEGORIES
 from ..portions import REFERENCE_KCAL, Activity, Missing, Sex, age_on, suggest
 from .deps import ConnectionDep
 
@@ -119,10 +119,17 @@ async def ensure_profile(conn: asyncpg.Connection, user_id: int) -> asyncpg.Reco
             return await ensure_profile(conn, user_id)
         await conn.executemany(
             """
-            INSERT INTO categories (user_id, name, position) VALUES ($1, $2, $3)
+            INSERT INTO categories (user_id, name, position, kind) VALUES ($1, $2, $3, $4)
             ON CONFLICT DO NOTHING
             """,
-            [(user_id, name, position) for position, name in enumerate(DEFAULT_CATEGORIES)],
+            [
+                (user_id, name, position, kind)
+                for kind, names in (
+                    ("expense", DEFAULT_CATEGORIES),
+                    ("income", DEFAULT_INCOME_CATEGORIES),
+                )
+                for position, name in enumerate(names)
+            ],
         )
     return row
 

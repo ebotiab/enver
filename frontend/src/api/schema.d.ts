@@ -1242,7 +1242,7 @@ export interface paths {
         };
         /**
          * List Categories
-         * @description The spending categories. A new account starts with a few (`defaults.py`).
+         * @description The categories of one kind. A new account starts with a few of each (`defaults.py`).
          */
         get: operations["list_categories_api_categories_get"];
         put?: never;
@@ -2034,6 +2034,12 @@ export interface components {
              * @default false
              */
             archived: boolean;
+            /**
+             * Kind
+             * @default expense
+             * @enum {string}
+             */
+            kind: "expense" | "income";
             /** Id */
             id: number;
         };
@@ -2053,6 +2059,12 @@ export interface components {
              * @default false
              */
             archived: boolean;
+            /**
+             * Kind
+             * @default expense
+             * @enum {string}
+             */
+            kind: "expense" | "income";
         };
         /** CategorySpending */
         CategorySpending: {
@@ -4049,6 +4061,15 @@ export interface components {
             /** Load Kg */
             load_kg?: number | null;
         };
+        /** YearCategory */
+        YearCategory: {
+            /** Category Id */
+            category_id: number | null;
+            /** Name */
+            name: string;
+            /** Cents */
+            cents: number;
+        };
         /**
          * YearFigures
          * @description Planned against real. A null is "nothing to say", never a zero.
@@ -4083,6 +4104,10 @@ export interface components {
             /** Months */
             months: components["schemas"]["YearMonth"][];
             totals: components["schemas"]["YearFigures"];
+            /** Spending */
+            spending?: components["schemas"]["YearCategory"][];
+            /** Income */
+            income?: components["schemas"]["YearCategory"][];
         };
         /** ImportResult */
         enver__api__backup__ImportResult: {
@@ -6807,7 +6832,10 @@ export interface operations {
     };
     list_categories_api_categories_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Which categories: of spending (default) or of income. */
+                kind?: "expense" | "income";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6821,6 +6849,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Category"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

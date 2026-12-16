@@ -56,8 +56,9 @@ export function movementDetail(transaction: Transaction, categories: readonly Ca
   const category = categories.find((candidate) => candidate.id === transaction.category_id)
   if (transaction.kind === 'expense') return category?.name ?? 'Sin categoría'
   const label = KIND_LABELS[transaction.kind]
-  // A refund is taken off its category's spending, so say which one.
-  return transaction.kind === 'refund' && category ? `${label}, ${category.name}` : label
+  // A refund is taken off its category's spending, and an income may say where it comes from.
+  const named = transaction.kind === 'refund' || transaction.kind === 'income'
+  return named && category ? `${label}, ${category.name}` : label
 }
 
 /** "54,30 €" for what leaves, "+1.900,00 €" for what comes in. */

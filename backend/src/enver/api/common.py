@@ -52,11 +52,13 @@ async def fetch_id(conn: asyncpg.Connection, query: str, *args: object) -> int:
 
 
 async def check_category(conn: asyncpg.Connection, user_id: int, category_id: int | None) -> None:
-    """404 unless the category is the user's (or none is given)."""
+    """404 unless the category is a spending one of the user's (or none is given)."""
     if category_id is None:
         return
     owned = await conn.fetchval(
-        "SELECT id FROM categories WHERE id = $1 AND user_id = $2", category_id, user_id
+        "SELECT id FROM categories WHERE id = $1 AND user_id = $2 AND kind = 'expense'",
+        category_id,
+        user_id,
     )
     if owned is None:
         raise not_found("Category")

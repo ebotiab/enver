@@ -1,6 +1,14 @@
 """The financial plan: fixed expenses and subscriptions, planned in the months they fall in."""
 
+import shutil
+from pathlib import Path
 from typing import Any
+
+import asyncpg
+import pytest
+
+from enver.auth import users
+from enver.db.migrate import MIGRATIONS_DIR, migrate
 
 from .conftest import Api
 
@@ -323,3 +331,189 @@ async def test_the_year_defaults_to_this_one_and_refuses_a_wrong_year(api: Api) 
     assert this_year == int(today[:4])
     for wrong in ("0", "10000", "dos mil"):
         assert (await api.ada.get(f"/api/finance/year?year={wrong}")).status_code == 422
+
+
+# Income categories and the year by category ----------------------------------------------------
+
+
+async def kinds(api: Api) -> tuple[dict[str, int], dict[str, int]]:
+    spending = {c["name"]: c["id"] for c in (await api.ada.get("/api/categories")).json()}
+    income = {c["name"]: c["id"] for c in (await api.ada.get("/api/categories?kind=income")).json()}
+    return spending, income
+
+
+async def test_categories_are_of_spending_or_of_income_and_stay_so(api: Api) -> None:
+    spending, income = await kinds(api)
+    # A new account starts with both, and the plain list is still the spending one.
+    assert list(income) == ["Nómina", "Intereses", "Otros ingresos"]
+    assert "Alimentación" in spending
+    assert not set(spending) & set(income)
+
+    created = await api.ada.post(
+        "/api/categories", json={"name": "Alquiler cobrado", "kind": "income"}
+    )
+    assert (created.status_code, created.json()["kind"]) == (201, "income")
+    # Changing it does not move it to the other kind.
+    changed = await api.ada.put(
+        f"/api/categories/{created.json()['id']}", json={"name": "Alquileres", "kind": "expense"}
+    )
+    assert (changed.status_code, changed.json()["kind"]) == (200, "income")
+    assert "Alquileres" in (await kinds(api))[1]
+    assert (await api.ada.get("/api/categories?kind=otra")).status_code == 422
+
+
+async def test_an_income_takes_an_income_category_and_only_an_income_does(api: Api) -> None:
+    spending, income = await kinds(api)
+    salary = {"day": "2026-11-01", "description": "Nómina", "amount_cents": 200_000}
+    filed = await api.ada.post(
+        "/api/transactions", json={**salary, "kind": "income", "category_id": income["Nómina"]}
+    )
+    assert (filed.status_code, filed.json()["category_id"]) == (201, income["Nómina"])
+    for wrong in (
+        {**salary, "kind": "income", "category_id": spending["Alimentación"]},
+        {**salary, "kind": "expense", "category_id": income["Nómina"]},
+        {**salary, "kind": "transfer", "category_id": income["Nómina"]},
+    ):
+        assert (await api.ada.post("/api/transactions", json=wrong)).status_code == 422
+        changed = await api.ada.put(f"/api/transactions/{filed.json()['id']}", json=wrong)
+        assert changed.status_code == 422
+    rows = {"rows": [{**salary, "kind": "expense", "category_id": income["Nómina"]}]}
+    assert (await api.ada.post("/api/transactions/import", json=rows)).status_code == 422
+    # A fixed expense is spending: it cannot be filed under an income category.
+    fixed = {**GYM, "category_id": income["Nómina"]}
+    assert (await api.ada.post("/api/fixed-expenses", json=fixed)).status_code == 404
+    # An income category is not a line of the month's spending.
+    summary = (await api.ada.get("/api/finance/summary?month=2026-11")).json()["spending"]
+    assert income["Nómina"] not in [c["category_id"] for c in summary["by_category"]]
+    assert summary["income_cents"] == 200_000
+
+
+async def test_the_year_says_where_the_money_went_and_where_it_came_from(api: Api) -> None:
+    spending, income = await kinds(api)
+    movements = [
+        ("2026-01-05", "Nómina", 200_000, "income", income["Nómina"]),
+        ("2026-02-05", "Nómina", 210_000, "income", income["Nómina"]),
+        ("2026-02-10", "Intereses", 1_500, "income", income["Intereses"]),
+        ("2026-03-01", "Bizum", 2_000, "income", None),
+        ("2026-01-10", "Súper", 30_000, "expense", spending["Alimentación"]),
+        ("2026-02-11", "Súper", 5_000, "refund", spending["Alimentación"]),
+        ("2026-02-12", "Tren", 4_000, "expense", spending["Transporte"]),
+        ("2026-02-13", "Devuelto", 900, "refund", spending["Ocio"]),
+        ("2026-03-02", "Varios", 700, "expense", None),
+        ("2026-03-03", "Al fondo", 50_000, "investment", None),
+        ("2025-12-31", "Otro año", 99_999, "expense", spending["Ocio"]),
+    ]
+    for day, description, cents, kind, category in movements:
+        body = {
+            "day": day,
+            "description": description,
+            "amount_cents": cents,
+            "kind": kind,
+            "category_id": category,
+        }
+        assert (await api.ada.post("/api/transactions", json=body)).status_code == 201
+
+    year = (await api.ada.get("/api/finance/year?year=2026")).json()
+
+    assert [(c["name"], c["cents"]) for c in year["spending"]] == [
+        ("Alimentación", 25_000),
+        ("Transporte", 4_000),
+        ("Sin categoría", 700),
+    ]
+    assert [(c["name"], c["cents"]) for c in year["income"]] == [
+        ("Nómina", 410_000),
+        ("Sin categoría", 2_000),
+        ("Intereses", 1_500),
+    ]
+    assert year["income"][0]["category_id"] == income["Nómina"]
+    assert sum(c["cents"] for c in year["income"]) == year["totals"]["income_cents"]
+    # Nothing of another year, and an empty year names no category.
+    empty = (await api.ada.get("/api/finance/year?year=2024")).json()
+    assert (empty["spending"], empty["income"]) == ([], [])
+    # Bob sees none of it.
+    other = (await api.bob.get("/api/finance/year?year=2026")).json()
+    assert (other["spending"], other["income"]) == ([], [])
+
+
+async def test_a_file_proposes_income_categories_for_income_only(api: Api) -> None:
+    _, income = await kinds(api)
+    earlier = {
+        "day": "2026-10-01",
+        "description": "Nómina Ejemplo",
+        "amount_cents": 1,
+        "kind": "income",
+        "category_id": income["Nómina"],
+    }
+    assert (await api.ada.post("/api/transactions", json=earlier)).status_code == 201
+    csv = "Fecha;Concepto;Importe\n05/11/2026;Nómina Ejemplo;1.500,00\n06/11/2026;Nómina Ejemplo;-3,00\n"
+    rows = (await api.ada.post("/api/transactions/import/preview", json={"text": csv})).json()[
+        "rows"
+    ]
+    # The income gets its income category; the expense with the same words gets none of them.
+    assert [(r["kind"], r["category_id"]) for r in rows] == [
+        ("income", income["Nómina"]),
+        ("expense", None),
+    ]
+    assert (await api.ada.post("/api/transactions/import", json={"rows": rows})).status_code == 201
+
+
+async def test_a_copy_merged_into_an_account_never_mixes_the_kinds(api: Api) -> None:
+    # The account has "Intereses" as an income category; the copy has it as a spending one.
+    copy = {
+        "categories": [{"id": 5, "name": "Intereses"}, {"id": 6, "name": "Nueva de gasto"}],
+        "transactions": [
+            {"day": "2026-11-02", "description": "Comisión", "amount_cents": 300, "category_id": 5},
+            {"day": "2026-11-03", "description": "Otra", "amount_cents": 200, "category_id": 6},
+        ],
+        "fixed_expenses": [{**GYM, "category_id": 5}],
+    }
+    assert (await api.ada.post("/api/import", json=copy)).status_code == 200
+
+    spending, income = await kinds(api)
+    assert "Intereses" in income
+    assert "Intereses" not in spending
+    saved = {
+        t["description"]: t["category_id"]
+        for t in (await api.ada.get("/api/transactions?month=2026-11")).json()
+    }
+    assert saved == {"Comisión": None, "Otra": spending["Nueva de gasto"]}
+    assert [f["category_id"] for f in (await api.ada.get("/api/fixed-expenses")).json()] == [None]
+    # So the month still adds up: what lost its category is "Sin categoría".
+    month = (await api.ada.get("/api/finance/summary?month=2026-11")).json()["spending"]
+    assert sum(c["spent_cents"] for c in month["by_category"]) == month["spent_cents"] == 500
+
+
+async def test_the_migration_gives_existing_accounts_income_categories_and_changes_no_other(
+    db_conn: asyncpg.Connection, tmp_path: Path
+) -> None:
+    later = "0029_income_categories"
+    for migration in sorted(MIGRATIONS_DIR.glob("*.sql")):
+        if migration.stem != later:
+            shutil.copy(migration, tmp_path)
+    await migrate(db_conn, tmp_path)
+    ada = await users.create_user(db_conn, "ada@example.com", "correct horse battery staple")
+    bob = await users.create_user(db_conn, "bob@example.com", "correct horse battery staple")
+    # Ada uses the app (a profile, categories, one named like a default); Bob never opened it.
+    await db_conn.execute("INSERT INTO profiles (user_id) VALUES ($1)", ada.id)
+    await db_conn.execute(
+        "INSERT INTO categories (user_id, name, monthly_budget_cents, position)"
+        " VALUES ($1, 'Alimentación', 30000, 0), ($1, 'nómina', NULL, 1)",
+        ada.id,
+    )
+
+    shutil.copy(MIGRATIONS_DIR / f"{later}.sql", tmp_path)
+    assert await migrate(db_conn, tmp_path) == [later]
+
+    rows = await db_conn.fetch(
+        "SELECT user_id, name, kind, monthly_budget_cents FROM categories ORDER BY kind, position, id"
+    )
+    assert [tuple(row) for row in rows] == [
+        (ada.id, "Alimentación", "expense", 30000),
+        # The one that was there keeps its name and its kind: the default with that name is not added.
+        (ada.id, "nómina", "expense", None),
+        (ada.id, "Intereses", "income", None),
+        (ada.id, "Otros ingresos", "income", None),
+    ]
+    assert bob.id not in {row["user_id"] for row in rows}
+    with pytest.raises(asyncpg.CheckViolationError):
+        await db_conn.execute("UPDATE categories SET kind = 'otra'")

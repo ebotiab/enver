@@ -4,13 +4,19 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 
-import { $api, type YearSummary } from '../../api/client'
+import { $api, type Category, type YearSummary } from '../../api/client'
 import { useCurrency } from '../../app/session'
 import { cx } from '../../lib/cx'
 import { today } from '../../lib/dates'
+import { formatMoney } from '../../lib/money'
 import { Button, IconButton } from '../../ui/Button'
+import { Donut } from '../../ui/Donut'
 import { LoadError, Loading, Panel, Section } from '../../ui/Page'
-import { figure, monthName, yearFromParam } from './year'
+import { categoryAccent, categoryColour } from './categories'
+import { CategoryMark } from './CategoryMark'
+import { formatShare } from './month'
+import { chartMonths, figure, monthName, saved, yearFromParam, yearShares } from './year'
+import { YearChart } from './YearChart'
 
 type Figures = YearSummary['totals']
 
@@ -36,6 +42,8 @@ export function YearView() {
   const current = Number(today().slice(0, 4))
   const [year, setYear] = useYear(current)
   const summary = $api.useQuery('get', '/api/finance/year', { params: { query: { year } } })
+  // Only for the colours: each category keeps the one it has in the month.
+  const categories = $api.useQuery('get', '/api/categories')
 
   return (
     <div className="max-w-2xl">
@@ -62,6 +70,10 @@ export function YearView() {
         <LoadError retry={() => void summary.refetch()} />
       ) : (
         <>
+          <Glance summary={summary.data} categories={categories.data ?? []} />
+          <h3 className="mt-8 mb-2 font-display text-lg font-semibold tracking-tight">
+            Previsto y real
+          </h3>
           <p className="mb-4 text-ink-soft">
             Lo previsto (ingresos previstos y gastos fijos) frente a lo real (lo cobrado y lo
             gastado según los movimientos). Un mes sin datos se queda vacío.
@@ -193,5 +205,143 @@ function Cell({ value, className }: { value: string | null; className: string })
         </>
       )}
     </td>
+  )
+}
+
+// The year at a glance ----------------------------------------------------------------------
+
+/** What the movements of the year say: the three figures, the chart and both ways of sharing. */
+function Glance({
+  summary,
+  categories,
+}: {
+  summary: YearSummary
+  categories: readonly Category[]
+}) {
+  const currency = useCurrency()
+  const kept = saved(summary.totals)
+  // A year without a single movement has nothing to draw: the tables below say what is planned.
+  if (kept === null) return null
+  const income = summary.totals.income_cents ?? 0
+  const spent = summary.totals.spent_cents ?? 0
+  const spending = yearShares(summary.spending ?? [])
+  const sources = yearShares(summary.income ?? [])
+
+  return (
+    <>
+      <Panel className="divide-y divide-line">
+        <dl className="grid grid-cols-3 divide-x divide-line text-center">
+          <Total label="Ingresado" value={formatMoney(income, currency, true)} />
+          <Total label="Gastado" value={formatMoney(spent, currency, true)} />
+          <Total
+            label={kept < 0 ? 'De más' : 'Ahorrado'}
+            value={formatMoney(Math.abs(kept), currency, true)}
+            danger={kept < 0}
+          />
+        </dl>
+        {kept < 0 && (
+          <p className="px-4 py-3 font-medium text-danger">
+            Has gastado {formatMoney(-kept, currency)} más de lo ingresado
+          </p>
+        )}
+        <div className="px-4 py-4">
+          <YearChart months={chartMonths(summary.months)} />
+        </div>
+      </Panel>
+
+      {spending.length > 0 && (
+        <Section title="Adónde va">
+          <Panel className="divide-y divide-line">
+            <div className="px-4 py-4">
+              <Donut
+                className="mx-auto size-44"
+                label={`Reparto del gasto del año: ${spending
+                  .map((each) => `${each.name} ${formatShare(each.percent)}`)
+                  .join(', ')}`}
+                slices={spending.map((each) => ({
+                  key: String(each.category_id ?? 'none'),
+                  value: each.cents,
+                  colour: categoryColour(each.category_id, categories),
+                }))}
+              />
+            </div>
+            <ul aria-label="Gasto del año por categoría">
+              {spending.map((each) => (
+                <li
+                  key={each.category_id ?? 'none'}
+                  className="flex min-h-11 items-center gap-3 border-line px-4 py-2 not-first:border-t"
+                  style={categoryAccent(each.category_id, categories)}
+                >
+                  <CategoryMark name={each.category_id == null ? '' : each.name} />
+                  <span className="min-w-0 flex-1 font-medium">{each.name}</span>
+                  <span className="shrink-0 text-sm text-ink-soft">
+                    {formatShare(each.percent)}
+                  </span>
+                  <span className="w-28 shrink-0 text-right">
+                    {formatMoney(each.cents, currency)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        </Section>
+      )}
+
+      {sources.length > 0 && (
+        <Section title="De dónde viene">
+          <Panel>
+            <ul aria-label="Ingresos del año por categoría">
+              {sources.map((each) => (
+                <li
+                  key={each.category_id ?? 'none'}
+                  className="border-line px-4 py-3 not-first:border-t"
+                >
+                  <p className="flex items-baseline gap-3">
+                    <span className="min-w-0 flex-1 font-medium">{each.name}</span>
+                    <span className="shrink-0 text-sm text-ink-soft">
+                      {formatShare(each.percent)}
+                    </span>
+                    <span className="w-28 shrink-0 text-right">
+                      {formatMoney(each.cents, currency)}
+                    </span>
+                  </p>
+                  {/* Its part of the income, drawn: the figure beside it says the same. */}
+                  <div aria-hidden className="mt-2 h-2 overflow-hidden rounded-full bg-line">
+                    <div
+                      className="h-full rounded-full bg-accent"
+                      style={{ width: `${Math.max(each.percent, 1)}%` }}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        </Section>
+      )}
+    </>
+  )
+}
+
+function Total({
+  label,
+  value,
+  danger = false,
+}: {
+  label: string
+  value: string
+  danger?: boolean
+}) {
+  return (
+    <div className="px-2 py-3">
+      <dt className="text-sm text-ink-soft">{label}</dt>
+      <dd
+        className={cx(
+          'font-display text-lg font-semibold tracking-tight sm:text-2xl',
+          danger && 'text-danger',
+        )}
+      >
+        {value}
+      </dd>
+    </div>
   )
 }

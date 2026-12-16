@@ -46,6 +46,7 @@ const food: Category = {
   monthly_budget_cents: 30000,
   position: 0,
   archived: false,
+  kind: 'expense',
 }
 
 describe('the month in the URL', () => {
@@ -140,7 +141,14 @@ describe('the movements of a month', () => {
 
 describe('plannedDetail', () => {
   const categories = [
-    { id: 4, name: 'Suscripciones', monthly_budget_cents: null, position: 0, archived: false },
+    {
+      id: 4,
+      name: 'Suscripciones',
+      monthly_budget_cents: null,
+      position: 0,
+      archived: false,
+      kind: 'expense',
+    },
   ] satisfies Category[]
 
   it('names the category, and says when it is yearly', () => {

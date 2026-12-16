@@ -15,6 +15,10 @@ DEFAULT_CATEGORIES = (
     "Otros",
 )
 
+#: Income categories created with the profile, in display order (and given to the accounts
+#: that existed before them by migration 0029, which repeats these names).
+DEFAULT_INCOME_CATEGORIES = ("Nómina", "Intereses", "Otros ingresos")
+
 #: Sections of the supermarket, in the order of a usual route; given the first time the shopping
 #: list is opened (`api/sections.py`).
 DEFAULT_SHOPPING_SECTIONS = (

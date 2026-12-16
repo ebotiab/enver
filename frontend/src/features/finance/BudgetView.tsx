@@ -10,6 +10,7 @@ import { Button } from '../../ui/Button'
 import { Empty, LoadError, Loading, Panel, Section } from '../../ui/Page'
 import { Sheet } from '../../ui/Sheet'
 import { budgetTotal, nextPosition } from './budget'
+import { incomeSources } from './categories'
 import { CategoryForm } from './CategoryForm'
 import { FixedExpenses } from './FixedExpenses'
 import { formatBudget } from './month'
@@ -18,7 +19,10 @@ import { PlannedIncomes } from './PlannedIncomes'
 export function BudgetView() {
   const currency = useCurrency()
   const categories = $api.useQuery('get', '/api/categories')
-  const [editing, setEditing] = useState<Category | 'new' | null>(null)
+  const [editing, setEditing] = useState<Category | 'new' | 'new-income' | null>(null)
+  const sources = $api.useQuery('get', '/api/categories', {
+    params: { query: { kind: 'income' } },
+  })
 
   if (categories.isPending) return <Loading />
   if (categories.isLoadingError) return <LoadError retry={() => void categories.refetch()} />
@@ -59,18 +63,61 @@ export function BudgetView() {
         </Section>
       )}
 
+      <Section title="Categorías de ingreso">
+        <p className="mb-3 text-ink-soft">
+          De dónde viene el dinero. Se eligen al anotar un ingreso y el año las suma.
+        </p>
+        {incomeSources(sources.data).length > 0 && (
+          <Panel className="mb-4 divide-y divide-line">
+            {incomeSources(sources.data).map((source) => (
+              <button
+                key={source.id}
+                type="button"
+                onClick={() => setEditing(source)}
+                className={cx(
+                  'flex min-h-11 w-full items-center px-4 py-2.5 text-left font-medium first:rounded-t-2xl last:rounded-b-2xl hover:bg-accent-soft',
+                  source.archived && 'opacity-60',
+                )}
+              >
+                <span className="min-w-0 truncate">{source.name}</span>
+                {source.archived && (
+                  <span className="ml-auto shrink-0 text-sm font-normal text-ink-soft">
+                    Archivada
+                  </span>
+                )}
+              </button>
+            ))}
+          </Panel>
+        )}
+        <Button variant="outline" onClick={() => setEditing('new-income')}>
+          <Plus className="size-5" aria-hidden />
+          Añadir categoría de ingreso
+        </Button>
+      </Section>
+
       <PlannedIncomes />
       <FixedExpenses categories={categories.data} />
 
       <Sheet
         open={editing !== null}
         onClose={() => setEditing(null)}
-        title={editing === 'new' ? 'Nueva categoría' : 'Editar categoría'}
+        title={
+          editing === 'new'
+            ? 'Nueva categoría'
+            : editing === 'new-income'
+              ? 'Nueva categoría de ingreso'
+              : 'Editar categoría'
+        }
       >
         {editing && (
           <CategoryForm
-            category={editing === 'new' ? undefined : editing}
-            position={nextPosition(categories.data)}
+            category={typeof editing === 'string' ? undefined : editing}
+            kind={editing === 'new-income' ? 'income' : 'expense'}
+            position={nextPosition(
+              editing === 'new-income' || (typeof editing !== 'string' && editing.kind === 'income')
+                ? incomeSources(sources.data)
+                : categories.data,
+            )}
             onDone={() => setEditing(null)}
           />
         )}

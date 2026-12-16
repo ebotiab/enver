@@ -27,6 +27,8 @@ type Props = {
   month: string
   transactions: Transaction[]
   categories: Category[]
+  /** The income categories: only to name where an income comes from. */
+  sources?: readonly Category[]
   /** The shared-expenses module is on: say which movements are shared. */
   sharing: boolean
   filters: MovementFilters
@@ -40,6 +42,7 @@ export function Movements({
   month,
   transactions,
   categories,
+  sources = [],
   sharing,
   filters,
   onFilter,
@@ -160,7 +163,10 @@ export function Movements({
                   <span className="block truncate font-medium">{transaction.description}</span>
                   <span className="block truncate text-sm text-ink-soft">
                     {[
-                      movementDetail(transaction, categories),
+                      movementDetail(
+                        transaction,
+                        transaction.kind === 'income' ? sources : categories,
+                      ),
                       sharing && sharedNote(transaction, currency),
                     ]
                       .filter(Boolean)

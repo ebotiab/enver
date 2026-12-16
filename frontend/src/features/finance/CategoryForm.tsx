@@ -14,10 +14,14 @@ type Props = {
   category?: Category
   /** Where a new category goes: after the existing ones. */
   position: number
+  /** What a new category files: spending (the default) or income. */
+  kind?: Category['kind']
   onDone: () => void
 }
 
-export function CategoryForm({ category, position, onDone }: Props) {
+export function CategoryForm({ category, position, kind = 'expense', onDone }: Props) {
+  // An income category has no budget: nothing is planned to be spent on it.
+  const income = (category?.kind ?? kind) === 'income'
   const [name, setName] = useState(category?.name ?? '')
   const [budget, setBudget] = useState(moneyInput(category?.monthly_budget_cents))
   const [archived, setArchived] = useState(category?.archived ?? false)
@@ -41,6 +45,7 @@ export function CategoryForm({ category, position, onDone }: Props) {
       monthly_budget_cents: cents,
       position: category?.position ?? position,
       archived,
+      kind: category?.kind ?? kind,
     }
     const options = {
       onSuccess: onDone,
@@ -58,7 +63,7 @@ export function CategoryForm({ category, position, onDone }: Props) {
         label="Nombre"
         required
         maxLength={80}
-        placeholder="Alimentación"
+        placeholder={income ? 'Nómina' : 'Alimentación'}
         // oxlint-disable-next-line jsx-a11y/no-autofocus -- the sheet opens to type this
         autoFocus={!category}
         aria-invalid={taken}
@@ -73,18 +78,20 @@ export function CategoryForm({ category, position, onDone }: Props) {
           {NAME_TAKEN}
         </p>
       )}
-      <TextField
-        label="Presupuesto al mes"
-        hint="opcional"
-        inputMode="decimal"
-        placeholder="0,00"
-        aria-invalid={invalid}
-        value={budget}
-        onChange={(event) => {
-          setBudget(event.target.value)
-          setInvalid(false)
-        }}
-      />
+      {!income && (
+        <TextField
+          label="Presupuesto al mes"
+          hint="opcional"
+          inputMode="decimal"
+          placeholder="0,00"
+          aria-invalid={invalid}
+          value={budget}
+          onChange={(event) => {
+            setBudget(event.target.value)
+            setInvalid(false)
+          }}
+        />
+      )}
       {invalid && (
         <p role="alert" className="-mt-2 text-sm text-danger">
           Escribe un importe, por ejemplo 300, o déjalo vacío.
@@ -94,7 +101,11 @@ export function CategoryForm({ category, position, onDone }: Props) {
         <>
           <CheckField
             label="Archivada"
-            hint="Deja de ofrecerse al anotar gastos y conserva sus movimientos."
+            hint={
+              income
+                ? 'Deja de ofrecerse al anotar ingresos y conserva sus movimientos.'
+                : 'Deja de ofrecerse al anotar gastos y conserva sus movimientos.'
+            }
             checked={archived}
             onChange={(event) => setArchived(event.target.checked)}
           />

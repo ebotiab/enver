@@ -314,12 +314,26 @@ class YearMonth(YearFigures):
     month: str
 
 
+class YearCategory(BaseModel):
+    #: Null gathers what has no category.
+    category_id: int | None
+    name: str
+    cents: int
+
+
 class YearSummary(BaseModel):
     year: int
     #: The twelve months, January first.
     months: list[YearMonth]
     #: The sum of each figure over the months that have it; null when none has.
     totals: YearFigures
+    #: Where the year's spending went: expenses minus refunds by category, the largest first.
+    #: Only the categories with something spent; they add up to `totals.spent_cents`, less what
+    #: refunds took off a category that ends below zero.
+    spending: list[YearCategory] = Field(default_factory=list)
+    #: Where the year's income came from, by income category, the largest first. They add up
+    #: to `totals.income_cents`.
+    income: list[YearCategory] = Field(default_factory=list)
 
 
 def _total(values: list[int | None]) -> int | None:
@@ -354,6 +368,35 @@ async def finance_year(
         dt.date(year + 1, 1, 1),
     )
     real = {row["month"]: row for row in rows}
+    # A category that is not of the movement's kind (written before categories had one) counts
+    # as none, so each list only names categories of its own kind.
+    filed = await conn.fetch(
+        """
+        SELECT t.kind = 'income' AS income, c.id AS category_id,
+               COALESCE(c.name, 'Sin categoría') AS name,
+               SUM(CASE t.kind WHEN 'refund' THEN -t.own_amount_cents
+                               WHEN 'expense' THEN t.own_amount_cents
+                               ELSE t.amount_cents END)::BIGINT AS cents
+        FROM transactions t
+        LEFT JOIN categories c
+               ON c.id = t.category_id AND c.user_id = t.user_id
+              AND (c.kind = 'income') = (t.kind = 'income')
+        WHERE t.user_id = $1 AND t.day >= $2 AND t.day < $3
+          AND t.kind IN ('expense', 'refund', 'income')
+        GROUP BY 1, c.id
+        HAVING SUM(CASE t.kind WHEN 'refund' THEN -t.own_amount_cents
+                               WHEN 'expense' THEN t.own_amount_cents
+                               ELSE t.amount_cents END) > 0
+        ORDER BY cents DESC, c.id NULLS LAST
+        """,
+        user.id,
+        dt.date(year, 1, 1),
+        dt.date(year + 1, 1, 1),
+    )
+    by_category = [
+        (row["income"], YearCategory(**{k: row[k] for k in ("category_id", "name", "cents")}))
+        for row in filed
+    ]
     expenses = await fixed_expenses(conn, user.id)
     incomes = await planned_incomes(conn, user.id)
     months = []
@@ -378,4 +421,6 @@ async def finance_year(
             planned_cents=_total([m.planned_cents for m in months]),
             planned_income_cents=_total([m.planned_income_cents for m in months]),
         ),
+        spending=[category for income, category in by_category if not income],
+        income=[category for income, category in by_category if income],
     )

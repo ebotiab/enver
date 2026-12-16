@@ -117,6 +117,12 @@ async def test_rows_cannot_point_to_another_users_rows(api: Api) -> None:
         "category_id": category["id"],
     }
     assert (await api.bob.post("/api/transactions", json=movement)).status_code == 404
+    source = (await api.ada.get("/api/categories?kind=income")).json()[0]
+    salary = {**movement, "kind": "income", "category_id": source["id"]}
+    assert (await api.bob.post("/api/transactions", json=salary)).status_code == 404
+    assert source["id"] not in [
+        c["id"] for c in (await api.bob.get("/api/categories?kind=income")).json()
+    ]
     in_account = {
         "day": DAY,
         "description": "Ajeno",

@@ -11,7 +11,7 @@ from typing import Any
 
 from .api.backup import Backup
 from .api.common import monday_of
-from .defaults import DEFAULT_SHOPPING_SECTIONS
+from .defaults import DEFAULT_INCOME_CATEGORIES, DEFAULT_SHOPPING_SECTIONS
 
 
 def _recipes() -> list[dict[str, Any]]:
@@ -520,12 +520,29 @@ def demo_backup(today: dt.date | None = None) -> Backup:
         {"id": ref, "name": name, "monthly_budget_cents": cents, "position": ref}
         for ref, (name, cents) in enumerate(budgets.items(), start=1)
     ]
+    categories += [
+        {"id": len(budgets) + 1 + position, "name": name, "position": position, "kind": "income"}
+        for position, name in enumerate(DEFAULT_INCOME_CATEGORIES)
+    ]
     category_ref = {category["name"]: category["id"] for category in categories}
 
     def movements(start: dt.date, until: dt.date) -> list[dict[str, Any]]:
         days = (until - start).days
         rows: list[dict[str, Any]] = [
-            {"day": start, "description": "Nómina", "amount_cents": 235_000, "kind": "income"},
+            {
+                "day": start,
+                "description": "Nómina",
+                "amount_cents": 235_000,
+                "kind": "income",
+                "category_id": category_ref["Nómina"],
+            },
+            {
+                "day": start,
+                "description": "Intereses de la cuenta de ahorro",
+                "amount_cents": 1_840,
+                "kind": "income",
+                "category_id": category_ref["Intereses"],
+            },
             {
                 "day": start,
                 "description": "Alquiler",

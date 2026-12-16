@@ -21,7 +21,7 @@ from ..habits import EVERY_DAY
 from ..recurrence import Repeat
 from ..shopping import name_key
 from .agenda import EventInput, Weekdays, When
-from .common import fetch_id, first_day
+from .common import fetch_id, fetch_one, first_day
 from .deps import ConnectionDep
 from .finance import AccountInput, Category, TransactionInput, Valuation
 from .flat import FlatItemInput
@@ -438,8 +438,9 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
         )
         categories = await conn.fetch(
             """
-            SELECT id, name, monthly_budget_cents, position, archived_at IS NOT NULL AS archived
-            FROM categories WHERE user_id = $1 ORDER BY position, id
+            SELECT id, name, monthly_budget_cents, position, archived_at IS NOT NULL AS archived,
+                   kind
+            FROM categories WHERE user_id = $1 ORDER BY kind, position, id
             """,
             user_id,
         )
@@ -982,23 +983,38 @@ async def import_user(
             if account.id is not None:
                 account_ids[account.id] = account_id
         category_ids: dict[int, int] = {}
+        # Merging, a name that is already there keeps the kind it has, which may not be the
+        # document's: what pointed to it is then left without a category instead of filing
+        # spending under an income category (or the other way round).
+        category_kinds: dict[int, str] = {}
         for category in backup.categories:
-            category_ids[category.id] = await fetch_id(
+            saved = await fetch_one(
                 conn,
                 """
-                INSERT INTO categories (user_id, name, monthly_budget_cents, position, archived_at)
-                VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END)
+                INSERT INTO categories (user_id, name, monthly_budget_cents, position, archived_at,
+                                        kind)
+                VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END, $6)
                 ON CONFLICT (user_id, lower(name)) DO UPDATE
                 SET monthly_budget_cents = EXCLUDED.monthly_budget_cents,
                     position = EXCLUDED.position, archived_at = EXCLUDED.archived_at
-                RETURNING id
+                RETURNING id, kind
                 """,
                 user_id,
                 category.name,
                 category.monthly_budget_cents,
                 category.position,
                 category.archived,
+                category.kind,
             )
+            category_ids[category.id] = saved["id"]
+            category_kinds[category.id] = saved["kind"]
+
+        def filed(category_id: int | None, *, income: bool) -> int | None:
+            if category_id is None or category_id not in category_ids:
+                return None
+            fits = (category_kinds[category_id] == "income") == income
+            return category_ids[category_id] if fits else None
+
         await conn.executemany(
             """
             INSERT INTO transactions (user_id, day, description, amount_cents, kind, category_id,
@@ -1013,7 +1029,7 @@ async def import_user(
                     t.description,
                     t.amount_cents,
                     t.kind,
-                    category_ids.get(t.category_id) if t.category_id is not None else None,
+                    filed(t.category_id, income=t.kind == "income"),
                     t.account,
                     t.source,
                     t.split_count,
@@ -1035,7 +1051,7 @@ async def import_user(
                     user_id,
                     f.name,
                     f.amount_cents,
-                    category_ids.get(f.category_id) if f.category_id is not None else None,
+                    filed(f.category_id, income=False),
                     f.frequency,
                     first_day(f.start_month),
                     first_day(f.end_month) if f.end_month else None,
