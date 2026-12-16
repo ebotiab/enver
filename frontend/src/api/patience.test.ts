@@ -19,7 +19,7 @@ describe('patienceFor', () => {
       '/api/export',
       '/api/backups/3/restore',
     ])
-      expect(patienceFor('POST', path), path).toBe(LONG_PATIENCE_MS)
+      expect([path, patienceFor('POST', path)]).toEqual([path, LONG_PATIENCE_MS])
   })
 
   it("leaves a guided workout's save to its own limit, and reads workouts as usual", () => {
