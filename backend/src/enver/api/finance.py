@@ -59,6 +59,9 @@ class Account(AccountInput):
     #: The day of its latest imported movement (`source` "csv"), if it has any: where the next
     #: file of the bank should start.
     imported_until: dt.date | None = None
+    #: What was put into it: its linked `investment` movements minus its linked `withdrawal`
+    #: ones. Null while no such movement is linked to it: unknown, not zero.
+    contributed_cents: int | None = None
 
 
 class ValuationInput(BaseModel):
@@ -90,7 +93,17 @@ async def list_accounts(user: CurrentUser, conn: ConnectionDep) -> list[Account]
                v.value_cents, v.day AS value_day, COALESCE(v.approximate, false) AS approximate,
                (SELECT max(t.day) FROM transactions t
                 WHERE t.account_id = a.id AND t.user_id = a.user_id AND t.source = 'csv'
-               ) AS imported_until
+                  -- What a bank's file says went into a fund is linked to the fund as a
+                  -- contribution: that is not a file of the fund's.
+                  AND NOT (a.kind IN ('investment', 'pension', 'crypto')
+                           AND t.kind IN ('investment', 'withdrawal'))
+               ) AS imported_until,
+               (SELECT SUM(CASE WHEN t.kind = 'investment' THEN t.amount_cents
+                                ELSE -t.amount_cents END)::BIGINT
+                FROM transactions t
+                WHERE t.account_id = a.id AND t.user_id = a.user_id
+                  AND t.kind IN ('investment', 'withdrawal')
+               ) AS contributed_cents
         FROM accounts a
         LEFT JOIN LATERAL (
             SELECT value_cents, day, approximate FROM account_values
@@ -193,6 +206,46 @@ async def save_valuation(
         valuation.approximate,
     )
     return Valuation(day=day, **valuation.model_dump())
+
+
+class AccountValue(ValuationInput):
+    account_id: int = Field(ge=1, le=2**63 - 1)
+
+
+class ValuesInput(BaseModel):
+    values: list[AccountValue] = Field(min_length=1, max_length=200)
+
+
+@router.put("/account-values/{day}", status_code=status.HTTP_204_NO_CONTENT)
+async def save_valuations(
+    day: dt.date, request: ValuesInput, user: CurrentUser, conn: ConnectionDep
+) -> None:
+    """Record what several accounts were worth on a day, all or none.
+
+    The same as saving each one on its own (one valuation per account and day; saving the day
+    again replaces it). 404 if any of the accounts is not the user's.
+    """
+    ids = {value.account_id for value in request.values}
+    owned = await conn.fetchval(
+        "SELECT count(*) FROM accounts WHERE user_id = $1 AND id = ANY($2::BIGINT[])",
+        user.id,
+        list(ids),
+    )
+    if owned != len(ids):
+        raise not_found("Account")
+    async with conn.transaction():
+        await conn.executemany(
+            """
+            INSERT INTO account_values (account_id, day, value_cents, approximate)
+            VALUES ($1, $2, $3, $4)
+            ON CONFLICT (account_id, day) DO UPDATE
+            SET value_cents = EXCLUDED.value_cents, approximate = EXCLUDED.approximate
+            """,
+            [
+                (value.account_id, day, value.value_cents, value.approximate)
+                for value in request.values
+            ],
+        )
 
 
 @router.delete("/accounts/{account_id}/values/{day}", status_code=status.HTTP_204_NO_CONTENT)
@@ -684,6 +737,11 @@ async def import_transactions(
 class NetWorthPoint(BaseModel):
     day: dt.date
     value_cents: int
+    #: The part of it held in each of these kinds of account that day. The rest (crypto,
+    #: property, other, minus the debts) is `value_cents` less the three.
+    cash_cents: int = 0
+    investment_cents: int = 0
+    pension_cents: int = 0
 
 
 class CategorySpending(BaseModel):
@@ -805,7 +863,13 @@ async def finance_summary(
         )
         SELECT d.day,
                SUM(CASE WHEN a.kind = 'debt' THEN -latest.value_cents ELSE latest.value_cents END)::BIGINT
-                   AS value_cents
+                   AS value_cents,
+               COALESCE(SUM(latest.value_cents) FILTER (WHERE a.kind = 'cash'), 0)::BIGINT
+                   AS cash_cents,
+               COALESCE(SUM(latest.value_cents) FILTER (WHERE a.kind = 'investment'), 0)::BIGINT
+                   AS investment_cents,
+               COALESCE(SUM(latest.value_cents) FILTER (WHERE a.kind = 'pension'), 0)::BIGINT
+                   AS pension_cents
         FROM days d
         JOIN accounts a ON a.user_id = $1 AND a.archived_at IS NULL
         JOIN LATERAL (

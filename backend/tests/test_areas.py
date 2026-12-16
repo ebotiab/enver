@@ -225,10 +225,135 @@ async def test_net_worth_subtracts_debts_and_has_a_history(api: Api) -> None:
     assert (summary["assets_cents"], summary["debts_cents"]) == (6_200_00, 800_00)
     assert summary["net_worth_cents"] == 5_400_00
     # Each day takes every account at its latest value by then.
+    # The split leaves the rest (here the debt) to the difference with the total.
     assert summary["history"] == [
-        {"day": day(-30), "value_cents": 200_00},
-        {"day": day(-10), "value_cents": 5_200_00},
-        {"day": day(), "value_cents": 5_400_00},
+        {
+            "day": day(-30),
+            "value_cents": 200_00,
+            "cash_cents": 1_000_00,
+            "investment_cents": 0,
+            "pension_cents": 0,
+        },
+        {
+            "day": day(-10),
+            "value_cents": 5_200_00,
+            "cash_cents": 1_000_00,
+            "investment_cents": 5_000_00,
+            "pension_cents": 0,
+        },
+        {
+            "day": day(),
+            "value_cents": 5_400_00,
+            "cash_cents": 1_200_00,
+            "investment_cents": 5_000_00,
+            "pension_cents": 0,
+        },
+    ]
+
+
+async def test_an_account_says_what_was_put_into_it_and_movements_never_change_its_value(
+    api: Api,
+) -> None:
+    fund = await account(api, "Fondo", "investment", {day(-10): 5_000_00})
+    plan = await account(api, "Plan", "pension", {})
+    movements = [
+        {"description": "Aportación", "amount_cents": 3_000_00, "kind": "investment"},
+        {"description": "Otra aportación", "amount_cents": 500_00, "kind": "investment"},
+        {"description": "Rescate", "amount_cents": 200_00, "kind": "withdrawal"},
+        # Only investments and withdrawals count: an expense paid from it is not a contribution.
+        {"description": "Comisión", "amount_cents": 9_00, "kind": "expense"},
+    ]
+    for movement in movements:
+        body = {"day": day(-3), "account_id": fund, **movement}
+        assert (await api.ada.post("/api/transactions", json=body)).status_code == 201
+    # One that came in a bank's file and was linked here counts too, and does not make the
+    # fund an account files are imported into.
+    file = {
+        "rows": [
+            {
+                "day": day(-2),
+                "description": "Del banco",
+                "amount_cents": 100_00,
+                "kind": "investment",
+            }
+        ]
+    }
+    assert (await api.ada.post("/api/transactions/import", json=file)).status_code == 201
+    listed = (await api.ada.get("/api/transactions?month=2026-11")).json()
+    imported = next(t for t in listed if t["description"] == "Del banco")
+    moved = await api.ada.put(
+        f"/api/transactions/{imported['id']}", json={**imported, "account_id": fund}
+    )
+    assert moved.status_code == 200
+    # One that is linked to no account counts for none.
+    loose = {"day": day(-3), "description": "Suelta", "amount_cents": 1_00, "kind": "investment"}
+    assert (await api.ada.post("/api/transactions", json=loose)).status_code == 201
+
+    accounts = {a["id"]: a for a in (await api.ada.get("/api/accounts")).json()}
+    assert accounts[fund]["contributed_cents"] == 3_400_00
+    assert accounts[fund]["imported_until"] is None
+    # Unknown, not zero, while nothing is linked.
+    assert accounts[plan]["contributed_cents"] is None
+    # Writing movements down changed no value.
+    assert (accounts[fund]["value_cents"], accounts[plan]["value_cents"]) == (5_000_00, None)
+    values = (await api.ada.get(f"/api/accounts/{fund}/values")).json()
+    assert values == [{"day": day(-10), "value_cents": 5_000_00, "approximate": False}]
+
+
+async def test_the_values_of_several_accounts_are_saved_at_once_or_not_at_all(api: Api) -> None:
+    cash = await account(api, "Cuenta", "cash", {day(): 100_00})
+    fund = await account(api, "Fondo", "investment", {})
+    body = {
+        "values": [
+            {"account_id": cash, "value_cents": 250_00},
+            {"account_id": fund, "value_cents": 4_000_00, "approximate": True},
+        ]
+    }
+    assert (await api.ada.put(f"/api/account-values/{day()}", json=body)).status_code == 204
+    accounts = {a["id"]: a for a in (await api.ada.get("/api/accounts")).json()}
+    # The day's value is replaced, as when saving one account on its own.
+    assert (accounts[cash]["value_cents"], accounts[cash]["approximate"]) == (250_00, False)
+    assert (accounts[fund]["value_cents"], accounts[fund]["approximate"]) == (4_000_00, True)
+    assert len((await api.ada.get(f"/api/accounts/{cash}/values")).json()) == 1
+
+    # One account that does not exist: nothing is saved.
+    broken = {
+        "values": [
+            {"account_id": cash, "value_cents": 1},
+            {"account_id": 999_999, "value_cents": 1},
+        ]
+    }
+    assert (await api.ada.put(f"/api/account-values/{day()}", json=broken)).status_code == 404
+    again = {a["id"]: a for a in (await api.ada.get("/api/accounts")).json()}
+    assert again[cash]["value_cents"] == 250_00
+    assert (
+        await api.ada.put(f"/api/account-values/{day()}", json={"values": []})
+    ).status_code == 422
+    huge = {"values": [{"account_id": 2**63, "value_cents": 1}]}
+    assert (await api.ada.put(f"/api/account-values/{day()}", json=huge)).status_code == 422
+
+
+async def test_the_history_tells_pensions_apart_from_cash_and_investments(api: Api) -> None:
+    await account(api, "Cuenta", "cash", {day(-5): 100_00})
+    await account(api, "Fondo", "investment", {day(-5): 200_00})
+    await account(api, "Plan", "pension", {day(-5): 400_00, day(): 450_00})
+    await account(api, "Monedas", "crypto", {day(-5): 30_00})
+    history = (await api.ada.get("/api/finance/summary?month=2026-11")).json()["history"]
+    assert history == [
+        {
+            "day": day(-5),
+            "value_cents": 730_00,
+            "cash_cents": 100_00,
+            "investment_cents": 200_00,
+            "pension_cents": 400_00,
+        },
+        {
+            "day": day(),
+            "value_cents": 780_00,
+            "cash_cents": 100_00,
+            "investment_cents": 200_00,
+            "pension_cents": 450_00,
+        },
     ]
 
 

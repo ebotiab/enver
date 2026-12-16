@@ -97,12 +97,28 @@ async def test_an_export_imported_into_another_account_is_the_same_data(api: Api
     assert any(g["account_id"] for g in goals)
     # Imported movements keep their account, bob's own, and it says up to when.
     current = next(a for a in copied["accounts"] if a["name"] == "Cuenta corriente")
-    linked = {t["account_id"] for t in copied["transactions"] if t["source"] == "csv"}
+    linked = {
+        t["account_id"]
+        for t in copied["transactions"]
+        if t["source"] == "csv" and t["kind"] != "investment"
+    }
     assert linked == {current["id"]}
     assert current["id"] in accounts
     listed = (await api.bob.get("/api/accounts")).json()
+    # What was invested points to the fund it went into, bob's own, which says how much it is.
+    fund = next(a for a in copied["accounts"] if a["name"] == "Fondo indexado global")
+    invested = [t for t in copied["transactions"] if t["account_id"] == fund["id"]]
+    assert invested
+    assert {t["kind"] for t in invested} == {"investment"}
+    assert [a["contributed_cents"] for a in listed if a["id"] == fund["id"]] == [
+        sum(t["amount_cents"] for t in invested)
+    ]
     assert [a["imported_until"] is not None for a in listed if a["id"] == current["id"]] == [True]
-    assert all(t["account_id"] is None for t in copied["transactions"] if t["source"] != "csv")
+    assert all(
+        t["account_id"] is None
+        for t in copied["transactions"]
+        if t["source"] != "csv" and t["kind"] != "investment"
+    )
     assert (await api.bob.get("/api/notes/como-trabajo")).json()["body"] == demo["notes"][0]["body"]
     # References are remapped, not copied: bob's meals point to bob's recipes.
     recipes = {recipe["id"] for recipe in (await api.bob.get("/api/recipes")).json()}

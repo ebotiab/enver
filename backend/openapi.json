@@ -4442,6 +4442,61 @@
         }
       }
     },
+    "/api/account-values/{day}": {
+      "put": {
+        "tags": [
+          "finance"
+        ],
+        "summary": "Save Valuations",
+        "description": "Record what several accounts were worth on a day, all or none.\n\nThe same as saving each one on its own (one valuation per account and day; saving the day\nagain replaces it). 404 if any of the accounts is not the user's.",
+        "operationId": "save_valuations_api_account_values__day__put",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "day",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Day"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValuesInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/categories": {
       "get": {
         "tags": [
@@ -6581,6 +6636,17 @@
               }
             ],
             "title": "Imported Until"
+          },
+          "contributed_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contributed Cents"
           }
         },
         "type": "object",
@@ -6690,6 +6756,33 @@
           "name"
         ],
         "title": "AccountRecord"
+      },
+      "AccountValue": {
+        "properties": {
+          "value_cents": {
+            "type": "integer",
+            "maximum": 10000000000000.0,
+            "minimum": 0.0,
+            "title": "Value Cents"
+          },
+          "approximate": {
+            "type": "boolean",
+            "title": "Approximate",
+            "default": false
+          },
+          "account_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "minimum": 1.0,
+            "title": "Account Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value_cents",
+          "account_id"
+        ],
+        "title": "AccountValue"
       },
       "AgendaEvent": {
         "properties": {
@@ -9692,6 +9785,21 @@
           "value_cents": {
             "type": "integer",
             "title": "Value Cents"
+          },
+          "cash_cents": {
+            "type": "integer",
+            "title": "Cash Cents",
+            "default": 0
+          },
+          "investment_cents": {
+            "type": "integer",
+            "title": "Investment Cents",
+            "default": 0
+          },
+          "pension_cents": {
+            "type": "integer",
+            "title": "Pension Cents",
+            "default": 0
           }
         },
         "type": "object",
@@ -12532,6 +12640,24 @@
           "value_cents"
         ],
         "title": "ValuationInput"
+      },
+      "ValuesInput": {
+        "properties": {
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/AccountValue"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Values"
+          }
+        },
+        "type": "object",
+        "required": [
+          "values"
+        ],
+        "title": "ValuesInput"
       },
       "Weekdays": {
         "items": {

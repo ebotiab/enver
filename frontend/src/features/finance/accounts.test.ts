@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest'
 import type { Account } from '../../api/client'
 import {
   accountValue,
+  gainInWords,
+  gainOf,
   groupAccounts,
+  holdingsIn,
+  investedAccounts,
   importAccounts,
   importedUntil,
   lastImported,
@@ -102,5 +106,64 @@ describe('the account a file is imported into', () => {
     expect(importedUntil(imported, '2026-12-16')).toBe('Importada hasta el 30 nov')
     expect(importedUntil(imported, '2027-01-02')).toBe('Importada hasta el 30 nov 2026')
     expect(importedUntil(account(2, 'cash'))).toBe(null)
+  })
+})
+
+describe('what was put into an investment against what it is worth', () => {
+  const words = (extra: Partial<Account>, kind: Account['kind'] = 'investment') => {
+    const gain = gainOf(account(1, kind, extra))
+    return gain && plain(gainInWords(gain, 'EUR'))
+  }
+
+  it('says the gain and the loss, with the percentage over what was put in', () => {
+    expect(words({ value_cents: 2000000, contributed_cents: 1600000 })).toBe(
+      'Aportado 16.000 € · +4.000 € (+25 %)',
+    )
+    expect(words({ value_cents: 450000, contributed_cents: 500000 }, 'pension')).toBe(
+      'Aportado 5.000 € · −500 € (−10 %)',
+    )
+  })
+
+  it('gives no percentage when more was taken out than put in', () => {
+    expect(words({ value_cents: 100000, contributed_cents: -20000 })).toBe(
+      'Aportado -200 € · +1.200 €',
+    )
+    expect(words({ value_cents: 100000, contributed_cents: 0 })).toBe('Aportado 0 € · +1.000 €')
+  })
+
+  it('says nothing while something is unknown or the account is not an investment', () => {
+    expect(words({ contributed_cents: null })).toBeNull()
+    expect(words({ contributed_cents: undefined })).toBeNull()
+    expect(words({ value_cents: null, contributed_cents: 1000 })).toBeNull()
+    expect(words({ contributed_cents: 1000 }, 'cash')).toBeNull()
+    expect(words({ contributed_cents: 1000 }, 'debt')).toBeNull()
+  })
+
+  it('offers the invested accounts in use to link a movement to', () => {
+    const accounts = [
+      account(1, 'cash'),
+      account(2, 'investment'),
+      account(3, 'pension'),
+      account(4, 'crypto'),
+      account(5, 'investment', { archived: true }),
+      account(6, 'property'),
+    ]
+    expect(investedAccounts(accounts).map((each) => each.id)).toEqual([2, 3, 4])
+  })
+})
+
+describe('what the net worth is held in', () => {
+  const point = (cash_cents: number, investment_cents: number, pension_cents: number) => ({
+    day: '2026-11-01',
+    value_cents: cash_cents + investment_cents + pension_cents,
+    cash_cents,
+    investment_cents,
+    pension_cents,
+  })
+
+  it('keeps the parts that ever held something, bottom to top', () => {
+    const history = [point(100, 0, 0), point(0, 0, 300)]
+    expect(holdingsIn(history).map((holding) => holding.label)).toEqual(['Efectivo', 'Pensiones'])
+    expect(holdingsIn([point(0, 0, 0)])).toEqual([])
   })
 })
