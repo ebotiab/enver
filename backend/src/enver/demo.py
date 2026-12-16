@@ -472,6 +472,8 @@ def demo_backup(today: dt.date | None = None) -> Backup:
 
     accounts = [
         {
+            # Last month's movements below came from this account's file.
+            "id": 1,
             "name": "Cuenta corriente",
             "institution": "Banco Ejemplo",
             "kind": "cash",
@@ -572,9 +574,12 @@ def demo_backup(today: dt.date | None = None) -> Backup:
                     )
         return rows
 
-    transactions = movements(last_month, month_start - dt.timedelta(days=1)) + movements(
-        month_start, today
-    )
+    # Last month was imported from the bank's file; this month is written down by hand.
+    imported = [
+        {**movement, "source": "csv", "account_id": 1}
+        for movement in movements(last_month, month_start - dt.timedelta(days=1))
+    ]
+    transactions = imported + movements(month_start, today)
     transactions.append(
         {
             "day": today,

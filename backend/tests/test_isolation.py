@@ -117,6 +117,25 @@ async def test_rows_cannot_point_to_another_users_rows(api: Api) -> None:
         "category_id": category["id"],
     }
     assert (await api.bob.post("/api/transactions", json=movement)).status_code == 404
+    in_account = {
+        "day": DAY,
+        "description": "Ajeno",
+        "amount_cents": 1,
+        "account_id": account["id"],
+    }
+    assert (await api.bob.post("/api/transactions", json=in_account)).status_code == 404
+    own = (await api.bob.post("/api/transactions", json={**in_account, "account_id": None})).json()
+    moved = await api.bob.put(f"/api/transactions/{own['id']}", json=in_account)
+    assert moved.status_code == 404
+    file = {"rows": [{"day": DAY, "description": "Ajeno", "amount_cents": 1}]}
+    imported = await api.bob.post(
+        "/api/transactions/import", json={**file, "account_id": account["id"]}
+    )
+    assert imported.status_code == 404
+    assert [
+        t["account_id"] for t in (await api.bob.get(f"/api/transactions?month={DAY[:7]}")).json()
+    ] == [None]
+    assert (await api.ada.get("/api/accounts")).json()[0]["imported_until"] is None
     fixed = {
         "name": "Ajeno",
         "amount_cents": 1,

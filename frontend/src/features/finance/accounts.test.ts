@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Account } from '../../api/client'
-import { accountValue, groupAccounts, worthInWords } from './accounts'
+import {
+  accountValue,
+  groupAccounts,
+  importAccounts,
+  importedUntil,
+  lastImported,
+  worthInWords,
+} from './accounts'
 
 // Intl separates the amount from the symbol with a no-break space.
 const plain = (text: string) => text.replace(/ /g, ' ')
@@ -69,5 +76,31 @@ describe('the accounts of the net worth', () => {
   it('says in words what you have and what you owe', () => {
     expect(plain(worthInWords(3240000, 472000, 'EUR'))).toBe('Tienes 32.400 € y debes 4.720 €')
     expect(plain(worthInWords(3240000, 0, 'EUR'))).toBe('Tienes 32.400 € y no debes nada')
+  })
+})
+
+describe('the account a file is imported into', () => {
+  it('offers the accounts in use and proposes the one imported last', () => {
+    const accounts = [
+      account(1, 'cash', { imported_until: '2026-10-31' }),
+      account(2, 'cash', { imported_until: '2026-11-20' }),
+      account(3, 'cash', { imported_until: '2026-11-30', archived: true }),
+      account(4, 'investment'),
+    ]
+    expect(importAccounts(accounts).map((each) => each.id)).toEqual([1, 2, 4])
+    expect(lastImported(accounts)?.id).toBe(2)
+  })
+
+  it('proposes none when nothing was imported yet', () => {
+    expect(lastImported([account(1, 'cash'), account(2, 'cash', { imported_until: null })])).toBe(
+      null,
+    )
+  })
+
+  it('says up to which day an account was imported, with the year when it is another', () => {
+    const imported = account(1, 'cash', { imported_until: '2026-11-30' })
+    expect(importedUntil(imported, '2026-12-16')).toBe('Importada hasta el 30 nov')
+    expect(importedUntil(imported, '2027-01-02')).toBe('Importada hasta el 30 nov 2026')
+    expect(importedUntil(account(2, 'cash'))).toBe(null)
   })
 })

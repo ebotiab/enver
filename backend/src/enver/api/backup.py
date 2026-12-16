@@ -445,8 +445,8 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
         )
         transactions = await conn.fetch(
             """
-            SELECT day, description, amount_cents, kind, category_id, account, source,
-                   split_count, paid_by_me, settled
+            SELECT day, description, amount_cents, kind, category_id, account, account_id,
+                   source, split_count, paid_by_me, settled
             FROM transactions WHERE user_id = $1 ORDER BY day, id
             """,
             user_id,
@@ -1002,8 +1002,9 @@ async def import_user(
         await conn.executemany(
             """
             INSERT INTO transactions (user_id, day, description, amount_cents, kind, category_id,
-                                      account, source, split_count, paid_by_me, settled)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                                      account, source, split_count, paid_by_me, settled,
+                                      account_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
             """,
             [
                 (
@@ -1018,6 +1019,7 @@ async def import_user(
                     t.split_count,
                     t.paid_by_me,
                     t.settled,
+                    account_ids.get(t.account_id) if t.account_id is not None else None,
                 )
                 for t in backup.transactions
             ],

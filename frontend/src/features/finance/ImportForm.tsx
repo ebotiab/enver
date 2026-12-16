@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button'
 import { FormActions, SelectField, TextAreaField } from '../../ui/Field'
 import { Panel } from '../../ui/Page'
 import { toast } from '../../ui/toast'
+import { importAccounts, importedUntil, lastImported } from './accounts'
 import { decodeFile, importErrorMessage } from './importCsv'
 import { KIND_LABELS } from './labels'
 import { movementAmount } from './month'
@@ -119,6 +120,14 @@ function Review({
   onDone: () => void
 }) {
   const categories = $api.useQuery('get', '/api/categories')
+  const accounts = $api.useQuery('get', '/api/accounts')
+  // Nothing is imported before the accounts are known: the file would go to none unsaid.
+  const offered = importAccounts(accounts.data ?? [])
+  // The account the file is of: the one imported last, until the person chooses ('' is none).
+  const [picked, setPicked] = useState<number | '' | null>(null)
+  const accountId = picked ?? lastImported(offered)?.id ?? ''
+  const account = offered.find((each) => each.id === accountId)
+  const until = account ? importedUntil(account) : null
   const [rows, setRows] = useState<Row[]>(preview.rows)
   const save = $api.useMutation('post', '/api/transactions/import')
   const chosen = rows.filter((row) => row.selected)
@@ -141,6 +150,7 @@ function Review({
             category_id,
             account: '',
           })),
+          ...(account && { account_id: account.id }),
         },
       },
       {
@@ -174,6 +184,27 @@ function Review({
           </p>
         )}
       </div>
+      {offered.length > 0 && (
+        <div>
+          <SelectField
+            label="Cuenta del archivo"
+            value={accountId}
+            onChange={(event) => setPicked(event.target.value ? Number(event.target.value) : '')}
+          >
+            <option value="">Ninguna</option>
+            {offered.map((each) => (
+              <option key={each.id} value={each.id}>
+                {each.institution ? `${each.name} · ${each.institution}` : each.name}
+              </option>
+            ))}
+          </SelectField>
+          <p className="mt-1 text-sm text-ink-soft">
+            {until
+              ? `${until}. Los movimientos nuevos quedan en esta cuenta.`
+              : 'Todos los movimientos del archivo quedan en la cuenta que elijas.'}
+          </p>
+        </div>
+      )}
       <Panel>
         <ul aria-label="Movimientos del archivo">
           {rows.map((row, index) => (
@@ -190,7 +221,10 @@ function Review({
         <Button variant="quiet" onClick={onBack} disabled={save.isPending}>
           Elegir otro archivo
         </Button>
-        <Button type="submit" disabled={save.isPending || chosen.length === 0}>
+        <Button
+          type="submit"
+          disabled={save.isPending || accounts.isPending || chosen.length === 0}
+        >
           {chosen.length === 1 ? 'Importar 1 movimiento' : `Importar ${chosen.length} movimientos`}
         </Button>
       </FormActions>

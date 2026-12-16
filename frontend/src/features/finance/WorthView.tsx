@@ -13,7 +13,7 @@ import { LineChart } from '../../ui/LineChart'
 import { Empty, LoadError, Loading, Panel, Section } from '../../ui/Page'
 import { Sheet } from '../../ui/Sheet'
 import { AccountForm } from './AccountForm'
-import { accountValue, groupAccounts, worthInWords } from './accounts'
+import { accountValue, groupAccounts, importedUntil, worthInWords } from './accounts'
 import { AccountSheet } from './AccountSheet'
 import { SavingsGoals } from './SavingsGoals'
 
@@ -144,6 +144,9 @@ function AccountList({
             <span className="block truncate font-medium">{account.name}</span>
             {account.institution && (
               <span className="block truncate text-sm text-ink-soft">{account.institution}</span>
+            )}
+            {account.imported_until && (
+              <span className="block truncate text-sm text-ink-soft">{importedUntil(account)}</span>
             )}
           </span>
           <span className="shrink-0 text-right">

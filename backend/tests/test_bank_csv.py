@@ -165,15 +165,15 @@ def test_a_category_named_in_the_file_is_matched_by_name() -> None:
     assert propose_category("alimentacion", "Súper", CATEGORIES, {}) == 1
 
 
-def test_a_description_always_filed_under_one_category_proposes_it() -> None:
-    history = {"panaderia inventada": {1}}
+def test_a_description_proposes_the_category_last_chosen_for_it() -> None:
+    history = {"panaderia inventada": 1}
     assert propose_category("", "Panadería  Inventada", CATEGORIES, history) == 1
 
 
 def test_an_unclear_category_is_left_empty() -> None:
-    # An unknown name, a description filed under two categories, or nothing to go on.
+    # An unknown name, a category that can no longer be proposed, or nothing to go on.
     assert propose_category("Mascotas", "Pienso", CATEGORIES, {}) is None
-    assert propose_category("", "Tienda", CATEGORIES, {"tienda": {1, 3}}) is None
+    assert propose_category("", "Tienda", CATEGORIES, {"tienda": 99}) is None
     assert propose_category("", "Nueva tienda", CATEGORIES, {}) is None
     # Never a guess from a word inside the description.
     assert propose_category("", "Viajes Ejemplo SL", CATEGORIES, {}) is None

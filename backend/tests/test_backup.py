@@ -34,6 +34,7 @@ def without_volatile(document: dict[str, object]) -> dict[str, object]:
         ("workouts", "routine_id"),
         ("meals", "recipe_id"),
         ("transactions", "category_id"),
+        ("transactions", "account_id"),
         ("fixed_expenses", "category_id"),
         ("savings_goals", "account_id"),
         ("shopping_assignments", "section_id"),
@@ -94,6 +95,14 @@ async def test_an_export_imported_into_another_account_is_the_same_data(api: Api
     goals = (await api.bob.get("/api/savings-goals")).json()
     assert {g["account_id"] for g in goals if g["account_id"]} <= accounts
     assert any(g["account_id"] for g in goals)
+    # Imported movements keep their account, bob's own, and it says up to when.
+    current = next(a for a in copied["accounts"] if a["name"] == "Cuenta corriente")
+    linked = {t["account_id"] for t in copied["transactions"] if t["source"] == "csv"}
+    assert linked == {current["id"]}
+    assert current["id"] in accounts
+    listed = (await api.bob.get("/api/accounts")).json()
+    assert [a["imported_until"] is not None for a in listed if a["id"] == current["id"]] == [True]
+    assert all(t["account_id"] is None for t in copied["transactions"] if t["source"] != "csv")
     assert (await api.bob.get("/api/notes/como-trabajo")).json()["body"] == demo["notes"][0]["body"]
     # References are remapped, not copied: bob's meals point to bob's recipes.
     recipes = {recipe["id"] for recipe in (await api.bob.get("/api/recipes")).json()}
