@@ -31,11 +31,16 @@ export function Donut({ slices, label, children, className }: Props) {
   const total = drawn.reduce((sum, slice) => sum + slice.value, 0)
   const gap = drawn.length > 1 ? GAP : 0
   // Each slice starts where the ones before it end.
-  const arcs = drawn.map((slice, index) => ({
-    ...slice,
-    length: (slice.value / total) * LENGTH,
-    offset: (drawn.slice(0, index).reduce((sum, before) => sum + before.value, 0) / total) * LENGTH,
-  }))
+  const arcs = drawn.map((slice, index) => {
+    const length = (slice.value / total) * LENGTH
+    return {
+      ...slice,
+      // A sliver stays visible: never thinner than a dot.
+      dash: Math.max(length - gap, 0.6),
+      offset:
+        (drawn.slice(0, index).reduce((sum, before) => sum + before.value, 0) / total) * LENGTH,
+    }
+  })
   return (
     <div className={className} style={{ position: 'relative' }}>
       <svg viewBox="0 0 100 100" role="img" aria-label={label} className="block size-full">
@@ -49,9 +54,10 @@ export function Donut({ slices, label, children, className }: Props) {
             fill="none"
             strokeWidth="9"
             stroke={arc.colour}
-            // A sliver stays visible: never thinner than a dot.
-            strokeDasharray={`${Math.max(arc.length - gap, 0.6)} ${LENGTH}`}
-            strokeDashoffset={-arc.offset}
+            // The dash and its space make one whole turn, and the offset is kept positive (a
+            // turn minus the start): some browsers ignore a negative one.
+            strokeDasharray={`${arc.dash} ${LENGTH - arc.dash}`}
+            strokeDashoffset={LENGTH - arc.offset}
             transform="rotate(-90 50 50)"
           />
         ))}

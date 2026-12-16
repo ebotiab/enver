@@ -176,6 +176,8 @@ test('the month leaves what came in minus what was spent, and says which part', 
 test('spending more than came in leaves a negative balance and no saving rate', () => {
   expect(monthBalance(250000, 235000)).toEqual({ left_cents: -15000, rate: null })
   expect(monthBalance(235000, 235000)).toEqual({ left_cents: 0, rate: null })
+  // Too little left to round to one percent: no "0 %".
+  expect(monthBalance(234900, 235000)).toEqual({ left_cents: 100, rate: null })
 })
 
 test('without income there is no balance, never a made-up rate', () => {

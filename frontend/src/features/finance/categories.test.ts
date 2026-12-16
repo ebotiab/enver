@@ -14,6 +14,13 @@ test('shopping is not the supermarket, and petrol is not a car', () => {
   expect(categoryEmoji('Gasolina')).toBe('⛽')
 })
 
+test('a short word does not draw a longer one that only starts like it', () => {
+  expect(categoryEmoji('Movilidad')).toBe('🚌')
+  expect(categoryEmoji('Móvil')).toBe('📱')
+  expect(categoryEmoji('Barbería')).toBe('💇')
+  expect(categoryEmoji('Bares')).toBe('🍽️')
+})
+
 test('a name that suggests nothing gets no emoji', () => {
   expect(categoryEmoji('Zzz')).toBe('')
   expect(categoryEmoji('')).toBe('')

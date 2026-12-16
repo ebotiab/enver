@@ -108,7 +108,7 @@ export function plannedAmount(cents: number | null | undefined, currency: string
 export type MonthBalance = {
   /** Negative when more was spent than came in. */
   left_cents: number
-  /** The part of the income that is left, in whole percent; null when nothing is left or came in. */
+  /** The part of the income that is left, in whole percent; null when it rounds to nothing. */
   rate: number | null
 }
 
@@ -116,7 +116,8 @@ export type MonthBalance = {
 export function monthBalance(spent: number, income: number): MonthBalance | null {
   if (income <= 0) return null
   const left = income - spent
-  return { left_cents: left, rate: left > 0 ? Math.round((left / income) * 100) : null }
+  const rate = Math.round((left / income) * 100)
+  return { left_cents: left, rate: rate > 0 ? rate : null }
 }
 
 export type SpendingShare = CategorySpending & {
