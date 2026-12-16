@@ -37,6 +37,9 @@ export function TransactionForm({ transaction, onDone }: Props) {
     (source) => source.kind === 'income' && (!source.archived || String(source.id) === sourceId),
   )
   const source = offeredSources.find((candidate) => String(candidate.id) === sourceId)
+  // While the list has not come (or failed), an income keeps the category it had: saving
+  // another change must not take it away.
+  const incomeCategory = sources.data ? (source?.id ?? null) : sourceId ? Number(sourceId) : null
   const [day, setDay] = useState(transaction?.day ?? today())
   // Sharing, shown only with the shared-expenses module on. Off, a movement keeps how it was
   // shared: the form only changes what it shows.
@@ -82,7 +85,7 @@ export function TransactionForm({ transaction, onDone }: Props) {
       kind,
       category_id:
         kind === 'income'
-          ? (source?.id ?? null)
+          ? incomeCategory
           : categorized && shownCategory
             ? Number(shownCategory)
             : null,

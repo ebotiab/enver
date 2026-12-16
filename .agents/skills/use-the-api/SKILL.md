@@ -28,7 +28,7 @@ instead.
    and read the one that matters (`GET /api/notes/{slug}`). Ask for what they do not settle.
    What you read stays in the conversation, never in the repository, an issue or a commit.
 3. **Look before writing.** `GET /api/today` for the day; the list a row belongs to before
-   changing it (`/api/tasks`, `/api/recipes`, `/api/categories`, `/api/routines`, `/api/meals`…).
+   changing it (`/api/tasks`, `/api/recipes`, `/api/categories` (spending; `?kind=income` for an income's), `/api/routines`, `/api/meals`…).
    Use the ids you read, not guessed ones.
 4. **Write.** `POST` creates, `PUT` replaces the whole row (read it, change it, send it back).
    What exists once per day is addressed by its day and saving again corrects it

@@ -1,6 +1,14 @@
 """The financial plan: fixed expenses and subscriptions, planned in the months they fall in."""
 
+import shutil
+from pathlib import Path
 from typing import Any
+
+import asyncpg
+import pytest
+
+from enver.auth import users
+from enver.db.migrate import MIGRATIONS_DIR, migrate
 
 from .conftest import Api
 
@@ -447,3 +455,65 @@ async def test_a_file_proposes_income_categories_for_income_only(api: Api) -> No
         ("expense", None),
     ]
     assert (await api.ada.post("/api/transactions/import", json={"rows": rows})).status_code == 201
+
+
+async def test_a_copy_merged_into_an_account_never_mixes_the_kinds(api: Api) -> None:
+    # The account has "Intereses" as an income category; the copy has it as a spending one.
+    copy = {
+        "categories": [{"id": 5, "name": "Intereses"}, {"id": 6, "name": "Nueva de gasto"}],
+        "transactions": [
+            {"day": "2026-11-02", "description": "Comisión", "amount_cents": 300, "category_id": 5},
+            {"day": "2026-11-03", "description": "Otra", "amount_cents": 200, "category_id": 6},
+        ],
+        "fixed_expenses": [{**GYM, "category_id": 5}],
+    }
+    assert (await api.ada.post("/api/import", json=copy)).status_code == 200
+
+    spending, income = await kinds(api)
+    assert "Intereses" in income
+    assert "Intereses" not in spending
+    saved = {
+        t["description"]: t["category_id"]
+        for t in (await api.ada.get("/api/transactions?month=2026-11")).json()
+    }
+    assert saved == {"Comisión": None, "Otra": spending["Nueva de gasto"]}
+    assert [f["category_id"] for f in (await api.ada.get("/api/fixed-expenses")).json()] == [None]
+    # So the month still adds up: what lost its category is "Sin categoría".
+    month = (await api.ada.get("/api/finance/summary?month=2026-11")).json()["spending"]
+    assert sum(c["spent_cents"] for c in month["by_category"]) == month["spent_cents"] == 500
+
+
+async def test_the_migration_gives_existing_accounts_income_categories_and_changes_no_other(
+    db_conn: asyncpg.Connection, tmp_path: Path
+) -> None:
+    later = "0029_income_categories"
+    for migration in sorted(MIGRATIONS_DIR.glob("*.sql")):
+        if migration.stem != later:
+            shutil.copy(migration, tmp_path)
+    await migrate(db_conn, tmp_path)
+    ada = await users.create_user(db_conn, "ada@example.com", "correct horse battery staple")
+    bob = await users.create_user(db_conn, "bob@example.com", "correct horse battery staple")
+    # Ada uses the app (a profile, categories, one named like a default); Bob never opened it.
+    await db_conn.execute("INSERT INTO profiles (user_id) VALUES ($1)", ada.id)
+    await db_conn.execute(
+        "INSERT INTO categories (user_id, name, monthly_budget_cents, position)"
+        " VALUES ($1, 'Alimentación', 30000, 0), ($1, 'nómina', NULL, 1)",
+        ada.id,
+    )
+
+    shutil.copy(MIGRATIONS_DIR / f"{later}.sql", tmp_path)
+    assert await migrate(db_conn, tmp_path) == [later]
+
+    rows = await db_conn.fetch(
+        "SELECT user_id, name, kind, monthly_budget_cents FROM categories ORDER BY kind, position, id"
+    )
+    assert [tuple(row) for row in rows] == [
+        (ada.id, "Alimentación", "expense", 30000),
+        # The one that was there keeps its name and its kind: the default with that name is not added.
+        (ada.id, "nómina", "expense", None),
+        (ada.id, "Intereses", "income", None),
+        (ada.id, "Otros ingresos", "income", None),
+    ]
+    assert bob.id not in {row["user_id"] for row in rows}
+    with pytest.raises(asyncpg.CheckViolationError):
+        await db_conn.execute("UPDATE categories SET kind = 'otra'")
