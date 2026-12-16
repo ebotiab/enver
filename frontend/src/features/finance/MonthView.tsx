@@ -61,7 +61,9 @@ export function MonthView() {
   // Tapping a category leaves only its movements and brings them into view; again, all of them.
   const pickCategory = (category: number | 'none') => {
     const on = filters.category === category
-    setFilters({ ...filters, category: on ? null : category })
+    // Only expenses and refunds have a category: a filter by another kind would leave nothing.
+    const kind = filters.kind === 'expense' || filters.kind === 'refund' ? filters.kind : null
+    setFilters(on ? { ...filters, category: null } : { ...filters, kind, category })
     if (!on) movements.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }
   const query = { params: { query: { month } } }

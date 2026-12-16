@@ -48,8 +48,10 @@ export function TransactionForm({ transaction, onDone }: Props) {
   const known = [...(recent.data ?? []), ...(earlier.data ?? [])]
   // Once the person picks a category themselves, nothing is proposed over it.
   const [picked, setPicked] = useState(false)
+  const last = !transaction && !picked && categorized ? lastCategory(description, known) : null
+  // A category that has been archived since, or is gone, is never proposed.
   const proposed =
-    !transaction && !picked && kind === 'expense' ? lastCategory(description, known) : null
+    categories.data?.find((category) => category.id === last && !category.archived)?.id ?? null
   const shownCategory = proposed != null ? String(proposed) : categoryId
 
   function submit(event: FormEvent) {

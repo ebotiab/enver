@@ -54,7 +54,10 @@ export function Movements({
   const days = movementsByDay(found)
   // Archived categories stay in the list while a movement of the month is filed under them.
   const used = new Set(transactions.map((transaction) => transaction.category_id))
-  const offered = categories.filter((category) => !category.archived || used.has(category.id))
+  // So does the one being filtered by, whatever the month: the select always says what filters.
+  const offered = categories.filter(
+    (category) => !category.archived || used.has(category.id) || category.id === filters.category,
+  )
 
   return (
     <Section
@@ -72,7 +75,8 @@ export function Movements({
         </div>
       }
     >
-      {transactions.length === 0 ? (
+      {/* A month without movements has nothing to search, unless a filter came from another. */}
+      {transactions.length === 0 && !filtering ? (
         <Empty>No hay movimientos anotados en {formatMonth(month).toLowerCase()}.</Empty>
       ) : (
         <>
