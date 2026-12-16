@@ -2,12 +2,13 @@ import { useState, type FormEvent } from 'react'
 
 import { $api, type Transaction } from '../../api/client'
 import { useProfile } from '../../app/session'
-import { today } from '../../lib/dates'
+import { addMonths, monthOf, today } from '../../lib/dates'
 import { moneyInput, parseMoney } from '../../lib/money'
 import { Button } from '../../ui/Button'
 import { DeleteButton } from '../../ui/DeleteButton'
 import { CheckField, FormActions, SelectField, TextField } from '../../ui/Field'
 import { KIND_LABELS } from './labels'
+import { knownDescriptions, lastCategory } from './movements'
 
 type Kind = Transaction['kind']
 
@@ -37,6 +38,21 @@ export function TransactionForm({ transaction, onDone }: Props) {
   const remove = $api.useMutation('delete', '/api/transactions/{transaction_id}')
   const busy = create.isPending || update.isPending || remove.isPending
   const categorized = kind === 'expense' || kind === 'refund'
+  // What was written down this month and the one before: a description used there completes
+  // itself and, for a new expense, brings the category it had the last time.
+  const month = monthOf(today())
+  const recent = $api.useQuery('get', '/api/transactions', { params: { query: { month } } })
+  const earlier = $api.useQuery('get', '/api/transactions', {
+    params: { query: { month: addMonths(month, -1) } },
+  })
+  const known = [...(recent.data ?? []), ...(earlier.data ?? [])]
+  // Once the person picks a category themselves, nothing is proposed over it.
+  const [picked, setPicked] = useState(false)
+  const last = !transaction && !picked && categorized ? lastCategory(description, known) : null
+  // A category that has been archived since, or is gone, is never proposed.
+  const proposed =
+    categories.data?.find((category) => category.id === last && !category.archived)?.id ?? null
+  const shownCategory = proposed != null ? String(proposed) : categoryId
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -51,7 +67,7 @@ export function TransactionForm({ transaction, onDone }: Props) {
       description,
       amount_cents: cents,
       kind,
-      category_id: categorized && categoryId ? Number(categoryId) : null,
+      category_id: categorized && shownCategory ? Number(shownCategory) : null,
       account: transaction?.account ?? '',
       source: transaction?.source ?? 'manual',
       split_count: isShared ? Number(people) : null,
@@ -102,19 +118,32 @@ export function TransactionForm({ transaction, onDone }: Props) {
         label="Concepto"
         required
         maxLength={200}
+        list="conceptos-usados"
+        autoComplete="off"
         value={description}
         onChange={(event) => setDescription(event.target.value)}
       />
+      <datalist id="conceptos-usados">
+        {knownDescriptions(known).map((used) => (
+          <option key={used} value={used}>
+            {used}
+          </option>
+        ))}
+      </datalist>
       <div className="grid grid-cols-2 gap-3">
         {categorized && (
           <SelectField
             label="Categoría"
-            value={categoryId}
-            onChange={(event) => setCategoryId(event.target.value)}
+            hint={proposed != null ? 'propuesta' : undefined}
+            value={shownCategory}
+            onChange={(event) => {
+              setCategoryId(event.target.value)
+              setPicked(true)
+            }}
           >
             <option value="">Sin categoría</option>
             {categories.data
-              ?.filter((category) => !category.archived || String(category.id) === categoryId)
+              ?.filter((category) => !category.archived || String(category.id) === shownCategory)
               .map((category) => (
                 <option key={category.id} value={category.id}>
                   {category.name}

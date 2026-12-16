@@ -1,38 +1,35 @@
 // Mes: one month at a glance. What was spent, drawn as a ring shared out by category, beside
 // what came in and what that leaves; each category against its budget; every movement by day;
 // and, last, what is planned for the month and what is shared (when that module is on).
-import { ChevronLeft, ChevronRight, Plus, Upload } from 'lucide-react'
-import { useState } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
 import { $api, type Category, type FinanceSummary, type Transaction } from '../../api/client'
 import { useCurrency, useProfile } from '../../app/session'
 import { cx } from '../../lib/cx'
-import { addMonths, formatMonth, formatRelativeDay, monthOf, today } from '../../lib/dates'
+import { addMonths, formatMonth, monthOf, today } from '../../lib/dates'
 import { formatMoney } from '../../lib/money'
 import { Button, IconButton } from '../../ui/Button'
 import { Donut } from '../../ui/Donut'
 import { Meter } from '../../ui/Meter'
-import { Empty, LoadError, Loading, Panel, Section } from '../../ui/Page'
+import { LoadError, Loading, Panel, Section } from '../../ui/Page'
 import { Sheet } from '../../ui/Sheet'
 import { categoryAccent, categoryColour } from './categories'
-import { CategoryMark, MovementMark } from './CategoryMark'
+import { CategoryMark } from './CategoryMark'
 import {
   budgetStanding,
   categoryRows,
   formatShare,
   monthBalance,
   monthFromParam,
-  movementAmount,
-  movementDetail,
-  movementEffect,
-  movementsByDay,
   sharesLabel,
   spendingShares,
 } from './month'
 import { MonthPlan } from './MonthPlan'
+import { Movements } from './Movements'
+import { NO_FILTERS, type MovementFilters } from './movements'
 import { ImportForm } from './ImportForm'
-import { sharedNote } from './shared'
 import { SharedExpenses } from './SharedExpenses'
 import { TransactionForm } from './TransactionForm'
 
@@ -59,6 +56,16 @@ export function MonthView() {
   const [month, setMonth] = useMonth(current)
   const [editing, setEditing] = useState<Transaction | 'new' | null>(null)
   const [importing, setImporting] = useState(false)
+  const [filters, setFilters] = useState<MovementFilters>(NO_FILTERS)
+  const movements = useRef<HTMLDivElement>(null)
+  // Tapping a category leaves only its movements and brings them into view; again, all of them.
+  const pickCategory = (category: number | 'none') => {
+    const on = filters.category === category
+    // Only expenses and refunds have a category: a filter by another kind would leave nothing.
+    const kind = filters.kind === 'expense' || filters.kind === 'refund' ? filters.kind : null
+    setFilters(on ? { ...filters, category: null } : { ...filters, kind, category })
+    if (!on) movements.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }
   const query = { params: { query: { month } } }
   const summary = $api.useQuery('get', '/api/finance/summary', query)
   const transactions = $api.useQuery('get', '/api/transactions', query)
@@ -100,11 +107,21 @@ export function MonthView() {
         // take the main column and the rest sits beside them.
         <div className="grid grid-cols-1 gap-x-12 lg:grid-cols-[minmax(0,1fr)_21rem] lg:grid-rows-[auto_1fr]">
           <div className="lg:col-start-2 lg:row-start-1">
-            <Spending spending={summary.data.spending} categories={categories.data} />
+            <Spending
+              spending={summary.data.spending}
+              categories={categories.data}
+              picked={filters.category}
+              onPick={pickCategory}
+            />
           </div>
-          <div className="mt-8 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mt-0">
+          <div
+            ref={movements}
+            className="mt-8 scroll-mt-4 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mt-0"
+          >
             <Movements
               month={month}
+              filters={filters}
+              onFilter={setFilters}
               transactions={transactions.data}
               categories={categories.data}
               sharing={sharing}
@@ -148,9 +165,14 @@ export function MonthView() {
 function Spending({
   spending,
   categories,
+  picked,
+  onPick,
 }: {
   spending: FinanceSummary['spending']
   categories: readonly Category[]
+  /** The category whose movements are the only ones listed, if any. */
+  picked: number | 'none' | null
+  onPick: (category: number | 'none') => void
 }) {
   const currency = useCurrency()
   const { spent_cents: spent, budget_cents: budget, income_cents: income } = spending
@@ -219,33 +241,38 @@ function Spending({
               return (
                 <div
                   key={row.category_id ?? 'none'}
-                  className="flex gap-3 px-4 py-3"
+                  className="px-2 py-1.5"
                   style={categoryAccent(row.category_id, categories)}
                 >
-                  <CategoryMark name={row.category_id == null ? '' : row.name} />
-                  <div className="min-w-0 flex-1">
-                    <p className="flex min-h-9 items-center justify-between gap-3">
-                      <span className="min-w-0 font-medium">{row.name}</span>
-                      <span className="shrink-0 text-right">
-                        {share && (
-                          <span className="mr-2 text-sm text-ink-soft">
-                            {formatShare(share.percent)}
-                          </span>
-                        )}
-                        {formatMoney(row.spent_cents, currency)}
-                      </span>
-                    </p>
-                    {row.budget_cents != null && (
-                      <div className="mt-1">
-                        <Budget
-                          spent={row.spent_cents}
-                          budget={row.budget_cents}
-                          label={`Gastado en ${row.name}`}
-                          currency={currency}
-                        />
-                      </div>
-                    )}
-                  </div>
+                  {/* The row is the way to its movements; the bar below stays a meter. */}
+                  <button
+                    type="button"
+                    aria-pressed={picked === (row.category_id ?? 'none')}
+                    title={`Ver los movimientos de ${row.name}`}
+                    onClick={() => onPick(row.category_id ?? 'none')}
+                    className="flex min-h-11 w-full items-center gap-3 rounded-xl px-2 py-1 text-left hover:bg-accent-soft aria-pressed:bg-accent-soft"
+                  >
+                    <CategoryMark name={row.category_id == null ? '' : row.name} />
+                    <span className="min-w-0 flex-1 font-medium">{row.name}</span>
+                    <span className="shrink-0 text-right">
+                      {share && (
+                        <span className="mr-2 text-sm text-ink-soft">
+                          {formatShare(share.percent)}
+                        </span>
+                      )}
+                      {formatMoney(row.spent_cents, currency)}
+                    </span>
+                  </button>
+                  {row.budget_cents != null && (
+                    <div className="mt-1 pr-2 pb-1.5 pl-14">
+                      <Budget
+                        spent={row.spent_cents}
+                        budget={row.budget_cents}
+                        label={`Gastado en ${row.name}`}
+                        currency={currency}
+                      />
+                    </div>
+                  )}
                 </div>
               )
             })}
@@ -288,91 +315,5 @@ function Budget({
         {budgetStanding(spent, budget, currency)}
       </p>
     </>
-  )
-}
-
-// Movements -------------------------------------------------------------------------------------
-
-function Movements({
-  month,
-  transactions,
-  categories,
-  sharing,
-  onEdit,
-  onAdd,
-  onImport,
-}: {
-  month: string
-  transactions: Transaction[]
-  categories: Category[]
-  /** The shared-expenses module is on: say which movements are shared. */
-  sharing: boolean
-  onEdit: (transaction: Transaction) => void
-  onAdd: () => void
-  onImport: () => void
-}) {
-  const currency = useCurrency()
-  const date = today()
-  const days = movementsByDay(transactions)
-
-  return (
-    <Section
-      title="Movimientos"
-      action={
-        <div className="flex items-center gap-1">
-          <IconButton label="Importar movimientos de un CSV" onClick={onImport}>
-            <Upload className="size-5" aria-hidden />
-          </IconButton>
-          <Button onClick={onAdd}>
-            <Plus className="size-5" aria-hidden />
-            {/* On a phone the word "movimiento" only reaches screen readers: it leaves room. */}
-            Anotar<span className="max-sm:sr-only"> movimiento</span>
-          </Button>
-        </div>
-      }
-    >
-      {days.length === 0 && (
-        <Empty>No hay movimientos anotados en {formatMonth(month).toLowerCase()}.</Empty>
-      )}
-      {days.map(({ day, movements }) => (
-        <div key={day} className="mt-4 first:mt-0">
-          <h3 className="mb-1.5 px-1 font-sans text-sm font-medium text-ink-soft first-letter:uppercase">
-            {formatRelativeDay(day, date)}
-          </h3>
-          <Panel className="divide-y divide-line">
-            {movements.map((transaction) => (
-              <button
-                key={transaction.id}
-                type="button"
-                onClick={() => onEdit(transaction)}
-                className="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left first:rounded-t-2xl last:rounded-b-2xl hover:bg-accent-soft"
-              >
-                <MovementMark transaction={transaction} categories={categories} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{transaction.description}</span>
-                  <span className="block truncate text-sm text-ink-soft">
-                    {[
-                      movementDetail(transaction, categories),
-                      sharing && sharedNote(transaction, currency),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
-                </span>
-                <span
-                  className={cx(
-                    'shrink-0',
-                    // Money that only changes place is not spending: it steps back.
-                    movementEffect(transaction.kind) === 'moved' && 'text-ink-soft',
-                  )}
-                >
-                  {movementAmount(transaction, currency)}
-                </span>
-              </button>
-            ))}
-          </Panel>
-        </div>
-      ))}
-    </Section>
   )
 }
