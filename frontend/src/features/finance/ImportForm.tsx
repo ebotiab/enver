@@ -121,6 +121,7 @@ function Review({
 }) {
   const categories = $api.useQuery('get', '/api/categories')
   const accounts = $api.useQuery('get', '/api/accounts')
+  // Nothing is imported before the accounts are known: the file would go to none unsaid.
   const offered = importAccounts(accounts.data ?? [])
   // The account the file is of: the one imported last, until the person chooses ('' is none).
   const [picked, setPicked] = useState<number | '' | null>(null)
@@ -220,7 +221,10 @@ function Review({
         <Button variant="quiet" onClick={onBack} disabled={save.isPending}>
           Elegir otro archivo
         </Button>
-        <Button type="submit" disabled={save.isPending || chosen.length === 0}>
+        <Button
+          type="submit"
+          disabled={save.isPending || accounts.isPending || chosen.length === 0}
+        >
           {chosen.length === 1 ? 'Importar 1 movimiento' : `Importar ${chosen.length} movimientos`}
         </Button>
       </FormActions>

@@ -332,8 +332,8 @@ def propose_category(
     """The category to propose, or None when there is nothing to go on.
 
     `categories` maps each category's name to its id (the ones that can be proposed); `history`
-    maps a normalized description to the category its latest movement was filed under: what the
-    person last chose for it, which is what is remembered.
+    maps a normalized description to the category of the movement written down last with it:
+    what the person last chose for it, which is what is remembered.
     """
     by_name = {normalize(name): category_id for name, category_id in categories.items()}
     if file_category:

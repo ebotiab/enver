@@ -536,12 +536,13 @@ async def preview_import(file: CsvFile, user: CurrentUser, conn: ConnectionDep) 
     categories = await conn.fetch(
         "SELECT id, name FROM categories WHERE user_id = $1 AND archived_at IS NULL", user.id
     )
-    # What is remembered of each description: the category of its latest movement, so a choice
-    # the person changed is the one proposed from then on.
+    # What is remembered of each description: the category of the movement written down last
+    # (not the one with the latest day: an older file imported today is today's choice), so a
+    # choice the person changed is the one proposed from then on.
     history: dict[str, int] = {}
     for row in await conn.fetch(
         "SELECT description, category_id FROM transactions"
-        " WHERE user_id = $1 AND category_id IS NOT NULL ORDER BY day, id",
+        " WHERE user_id = $1 AND category_id IS NOT NULL ORDER BY id",
         user.id,
     ):
         history[bank_csv.normalize(row["description"])] = row["category_id"]

@@ -93,6 +93,13 @@ async def test_a_category_changed_while_importing_is_the_one_remembered(api: Api
 
     third = (await preview(api, CSV.replace("03/11/2026", "25/11/2026")))["rows"][0]
     assert third["category_id"] == second
+    # An older file imported afterwards is the latest choice, whatever its day.
+    older = (await preview(api, CSV.replace("03/11/2026", "01/10/2026")))["rows"][0]
+    back = {"rows": [{**older, "category_id": first}]}
+    assert (await api.ada.post("/api/transactions/import", json=back)).status_code == 201
+    assert (await preview(api, CSV.replace("03/11/2026", "26/11/2026")))["rows"][0][
+        "category_id"
+    ] == first
 
 
 async def test_an_archived_category_is_not_proposed(api: Api) -> None:
