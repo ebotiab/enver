@@ -209,7 +209,7 @@ async def save_valuation(
 
 
 class AccountValue(ValuationInput):
-    account_id: int
+    account_id: int = Field(ge=1, le=2**63 - 1)
 
 
 class ValuesInput(BaseModel):

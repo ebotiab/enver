@@ -381,6 +381,31 @@ test('the net worth chart tells cash from investments and leaves out what was ne
   ).toHaveText(['Patrimonio neto', /Efectivo\s*2\.400\s€/, /Inversiones\s*20\.000\s€/])
 })
 
+test('the net worth chart shows the pensions once there is one', async ({ page }) => {
+  await mockApi(page, {
+    ...everything,
+    'GET /api/finance/summary': {
+      ...summary,
+      history: [
+        worth('2026-10-01', 2695000, 236000, 1931000),
+        { ...worth('2026-11-01', 3218000, 240000, 2000000), pension_cents: 450000 },
+      ],
+    },
+  })
+  await page.goto('/dinero?v=patrimonio')
+  await expect(
+    page.getByRole('img', { name: /inversiones 20\.000\s€, pensiones 4\.500\s€$/ }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('list', { name: 'De qué está hecho' }).getByRole('listitem'),
+  ).toHaveText([
+    'Patrimonio neto',
+    /Efectivo\s*2\.400\s€/,
+    /Inversiones\s*20\.000\s€/,
+    /Pensiones\s*4\.500\s€/,
+  ])
+})
+
 test('updates the value of several accounts in one sheet', async ({ page }) => {
   const api = await mockApi(page, everything)
   await page.goto('/dinero?v=patrimonio')
@@ -501,6 +526,44 @@ test('an investment is linked to the account it went into, and an imported one k
   const [saved] = api.sent('PUT /api/transactions/9') as Record<string, unknown>[]
   expect(saved).toMatchObject({ description: 'Aportación de noviembre' })
   expect(saved).not.toHaveProperty('account_id')
+
+  // Choosing a fund and going back to none still leaves the bank's.
+  await page.getByRole('button', { name: /Aportación al fondo/ }).click()
+  await edit.getByLabel('A qué cuenta').selectOption('Fondo indexado')
+  await edit.getByLabel('A qué cuenta').selectOption('Sin cuenta')
+  await edit.getByRole('button', { name: 'Guardar' }).click()
+  await expect(edit).toBeHidden()
+  expect(api.sent('PUT /api/transactions/9').at(-1)).not.toHaveProperty('account_id')
+})
+
+test('a movement leaves its fund when it stops being an investment, or when none is chosen', async ({
+  page,
+}) => {
+  const linked = {
+    ...movement(9, '2026-11-04', 'Aportación al fondo', 30000, 'investment'),
+    account_id: 2,
+  }
+  const api = await mockApi(page, { ...everything, 'GET /api/transactions': [linked] })
+  await page.goto('/dinero?mes=2026-11')
+  await page.getByRole('button', { name: /Aportación al fondo/ }).click()
+  const edit = page.getByRole('dialog', { name: 'Editar movimiento' })
+  await expect(edit.getByLabel('A qué cuenta')).toHaveValue('2')
+  await edit.getByLabel('Tipo').selectOption('Gasto')
+  await edit.getByRole('button', { name: 'Guardar' }).click()
+  await expect(edit).toBeHidden()
+  expect(api.sent('PUT /api/transactions/9').at(-1)).toMatchObject({
+    kind: 'expense',
+    account_id: null,
+  })
+
+  await page.getByRole('button', { name: /Aportación al fondo/ }).click()
+  await edit.getByLabel('A qué cuenta').selectOption('Sin cuenta')
+  await edit.getByRole('button', { name: 'Guardar' }).click()
+  await expect(edit).toBeHidden()
+  expect(api.sent('PUT /api/transactions/9').at(-1)).toMatchObject({
+    kind: 'investment',
+    account_id: null,
+  })
 })
 
 test('records what an account is worth today and removes an old value', async ({ page }) => {

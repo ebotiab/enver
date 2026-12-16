@@ -329,6 +329,32 @@ async def test_the_values_of_several_accounts_are_saved_at_once_or_not_at_all(ap
     assert (
         await api.ada.put(f"/api/account-values/{day()}", json={"values": []})
     ).status_code == 422
+    huge = {"values": [{"account_id": 2**63, "value_cents": 1}]}
+    assert (await api.ada.put(f"/api/account-values/{day()}", json=huge)).status_code == 422
+
+
+async def test_the_history_tells_pensions_apart_from_cash_and_investments(api: Api) -> None:
+    await account(api, "Cuenta", "cash", {day(-5): 100_00})
+    await account(api, "Fondo", "investment", {day(-5): 200_00})
+    await account(api, "Plan", "pension", {day(-5): 400_00, day(): 450_00})
+    await account(api, "Monedas", "crypto", {day(-5): 30_00})
+    history = (await api.ada.get("/api/finance/summary?month=2026-11")).json()["history"]
+    assert history == [
+        {
+            "day": day(-5),
+            "value_cents": 730_00,
+            "cash_cents": 100_00,
+            "investment_cents": 200_00,
+            "pension_cents": 400_00,
+        },
+        {
+            "day": day(),
+            "value_cents": 780_00,
+            "cash_cents": 100_00,
+            "investment_cents": 200_00,
+            "pension_cents": 450_00,
+        },
+    ]
 
 
 async def test_only_expenses_minus_refunds_count_as_spending(api: Api) -> None:

@@ -81,6 +81,17 @@ export function TransactionForm({ transaction, onDone }: Props) {
     categories.data?.find((category) => category.id === last && !category.archived)?.id ?? null
   const shownCategory = proposed != null ? String(proposed) : categoryId
 
+  /**
+   * What to say about the account, if anything. Not saying it keeps the one the movement had:
+   * that is how one imported from a bank stays the bank's. A link to a fund is taken away when
+   * the person chooses none, or when the movement stops being an investment or a withdrawal.
+   */
+  function linking(): { account_id?: number | null } {
+    if (moves && chosenAccount) return { account_id: Number(chosenAccount) }
+    if (moves && chosenAccount === null) return {}
+    return linked ? { account_id: null } : {}
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault()
     const cents = parseMoney(amount)
@@ -105,9 +116,7 @@ export function TransactionForm({ transaction, onDone }: Props) {
       split_count: isShared ? Number(people) : null,
       paid_by_me: isShared ? paidByMe : true,
       settled: isShared ? settled : false,
-      ...(moves && chosenAccount !== null
-        ? { account_id: chosenAccount ? Number(chosenAccount) : null }
-        : {}),
+      ...linking(),
     }
     if (transaction) {
       const path = { transaction_id: transaction.id }
