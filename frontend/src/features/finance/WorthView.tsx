@@ -161,10 +161,9 @@ function AccountList({
                   {importedUntil(account)}
                 </span>
               )}
+              {/* Not cut short: on a phone it takes a second line. */}
               {gain && (
-                <span className="block truncate text-sm text-ink-soft">
-                  {gainInWords(gain, currency)}
-                </span>
+                <span className="block text-sm text-ink-soft">{gainInWords(gain, currency)}</span>
               )}
             </span>
             <span className="shrink-0 text-right">

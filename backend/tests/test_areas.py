@@ -266,12 +266,32 @@ async def test_an_account_says_what_was_put_into_it_and_movements_never_change_i
     for movement in movements:
         body = {"day": day(-3), "account_id": fund, **movement}
         assert (await api.ada.post("/api/transactions", json=body)).status_code == 201
+    # One that came in a bank's file and was linked here counts too, and does not make the
+    # fund an account files are imported into.
+    file = {
+        "rows": [
+            {
+                "day": day(-2),
+                "description": "Del banco",
+                "amount_cents": 100_00,
+                "kind": "investment",
+            }
+        ]
+    }
+    assert (await api.ada.post("/api/transactions/import", json=file)).status_code == 201
+    listed = (await api.ada.get("/api/transactions?month=2026-11")).json()
+    imported = next(t for t in listed if t["description"] == "Del banco")
+    moved = await api.ada.put(
+        f"/api/transactions/{imported['id']}", json={**imported, "account_id": fund}
+    )
+    assert moved.status_code == 200
     # One that is linked to no account counts for none.
     loose = {"day": day(-3), "description": "Suelta", "amount_cents": 1_00, "kind": "investment"}
     assert (await api.ada.post("/api/transactions", json=loose)).status_code == 201
 
     accounts = {a["id"]: a for a in (await api.ada.get("/api/accounts")).json()}
-    assert accounts[fund]["contributed_cents"] == 3_300_00
+    assert accounts[fund]["contributed_cents"] == 3_400_00
+    assert accounts[fund]["imported_until"] is None
     # Unknown, not zero, while nothing is linked.
     assert accounts[plan]["contributed_cents"] is None
     # Writing movements down changed no value.

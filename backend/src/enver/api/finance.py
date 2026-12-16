@@ -93,6 +93,10 @@ async def list_accounts(user: CurrentUser, conn: ConnectionDep) -> list[Account]
                v.value_cents, v.day AS value_day, COALESCE(v.approximate, false) AS approximate,
                (SELECT max(t.day) FROM transactions t
                 WHERE t.account_id = a.id AND t.user_id = a.user_id AND t.source = 'csv'
+                  -- What a bank's file says went into a fund is linked to the fund as a
+                  -- contribution: that is not a file of the fund's.
+                  AND NOT (a.kind IN ('investment', 'pension', 'crypto')
+                           AND t.kind IN ('investment', 'withdrawal'))
                ) AS imported_until,
                (SELECT SUM(CASE WHEN t.kind = 'investment' THEN t.amount_cents
                                 ELSE -t.amount_cents END)::BIGINT
