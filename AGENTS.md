@@ -430,12 +430,15 @@ Single checks while working: `cd backend && uv run pytest tests/test_api.py -k h
     Other colours are the tokens `paper`, `surface`, `ink`, `ink-soft`, `ink-faint`, `line`,
     `danger`: never a raw colour or a Tailwind palette colour, so dark mode keeps working.
     Inside meals, each meal of the day also has a colour (`--slot-*`, set with `slotAccent(slot)`
-    from `features/meals/slots.ts`), always next to the slot's name. A recipe is drawn with
+    from `features/meals/slots.ts`), always next to the slot's name. Inside money, each spending
+    category has a colour (`--cat-1` to `--cat-8`, set with `categoryAccent` from
+    `features/finance/categories.ts`) and an emoji picked from its name (`CategoryMark`), always
+    next to the category's name; the month's ring is `Donut` (`src/ui/`). A recipe is drawn with
     `FoodEmoji` and `recipeEmoji` (`features/meals/emoji.ts`: the saved emoji, else one picked
     from the name), never read out (a native `<option>` is the exception: name first, then the emoji).
     Surfaces are flat (`Panel`: a border, no shadow); headings use `font-display`. Build screens
     from `src/ui/` (`Button`, `Sheet`, `Field`, `Tick`, `Tabs`, `Page`, `Meter`, `LineChart`,
-    `DeleteButton`) and add a primitive there when two screens need the same thing. Phone first:
+    `Donut`, `DeleteButton`) and add a primitive there when two screens need the same thing. Phone first:
     every screen works at 375 px wide, with touch targets of at least 40 px.
   - *Dates and money.* A day is the string `YYYY-MM-DD` and money an integer of cents; format and
     parse them only with `src/lib/dates.ts` and `src/lib/money.ts`.

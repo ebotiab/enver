@@ -3,7 +3,8 @@
    The look in one paragraph: the day is drawn like a transit line. Each area of the app is a line
    with its own colour (agenda, training, meals, money) and that colour always means the area,
    never decoration. Inside the meals area, each meal of the day (breakfast, lunch, snack, dinner)
-   also has a colour of its own, always next to its name. Surfaces are flat: rows and rules instead of shadowed cards. Headings use
+   also has a colour of its own, always next to its name; inside the money area, so does each
+   spending category. Surfaces are flat: rows and rules instead of shadowed cards. Headings use
    Bricolage Grotesque, text Atkinson Hyperlegible Next; both are bundled, nothing is fetched from
    a font service.
 
@@ -31,6 +32,16 @@
   --slot-lunch: #0c7550;
   --slot-snack: #b5347f;
   --slot-dinner: #6741c7;
+  /* Spending categories, by the order they were created (features/finance/categories.ts): the
+     same colour in the month's ring, its list and its movements, always next to the name. */
+  --cat-1: #0b7f8c;
+  --cat-2: #6b4bc9;
+  --cat-3: #c2377d;
+  --cat-4: #6d7a14;
+  --cat-5: #2c6fc4;
+  --cat-6: #8b5e4a;
+  --cat-7: #5b6785;
+  --cat-8: #8a3f9e;
   --on-accent: #ffffff;
   /* The area the current screen belongs to. Screens set it (app/areas.ts); home uses the ink. */
   --accent: var(--ink);
@@ -53,6 +64,14 @@
     --slot-lunch: #52cf9b;
     --slot-snack: #f58cc6;
     --slot-dinner: #b9a2ff;
+    --cat-1: #5ccbd8;
+    --cat-2: #b3a0ff;
+    --cat-3: #f58cc6;
+    --cat-4: #c5d063;
+    --cat-5: #7fb2ff;
+    --cat-6: #d9b29c;
+    --cat-7: #a9b3d1;
+    --cat-8: #d897ec;
     --on-accent: #0f1122;
   }
 }
