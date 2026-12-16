@@ -4,7 +4,8 @@
    with its own colour (agenda, training, meals, money) and that colour always means the area,
    never decoration. Inside the meals area, each meal of the day (breakfast, lunch, snack, dinner)
    also has a colour of its own, always next to its name; inside the money area, so does each
-   spending category. Surfaces are flat: rows and rules instead of shadowed cards. Headings use
+   spending category, and what the net worth is held in (cash, investments, pensions) in its chart.
+   Surfaces are flat: rows and rules instead of shadowed cards. Headings use
    Bricolage Grotesque, text Atkinson Hyperlegible Next; both are bundled, nothing is fetched from
    a font service.
 
@@ -42,6 +43,11 @@
   --cat-6: #8b5e4a;
   --cat-7: #5b6785;
   --cat-8: #8a3f9e;
+  /* What the net worth is held in, in its chart (features/finance/WorthChart.tsx): cash,
+     investments and pensions, always next to their names. */
+  --hold-cash: #2c6fc4;
+  --hold-investment: #6b4bc9;
+  --hold-pension: #c2377d;
   --on-accent: #ffffff;
   /* The area the current screen belongs to. Screens set it (app/areas.ts); home uses the ink. */
   --accent: var(--ink);
@@ -72,6 +78,9 @@
     --cat-6: #d9b29c;
     --cat-7: #a9b3d1;
     --cat-8: #d897ec;
+    --hold-cash: #7fb2ff;
+    --hold-investment: #b3a0ff;
+    --hold-pension: #f58cc6;
     --on-accent: #0f1122;
   }
 }

@@ -488,12 +488,15 @@ def demo_backup(today: dt.date | None = None) -> Backup:
             "values": monthly(900_000, 25_000, 0),
         },
         {
+            # What was put into these two is in the investment movements below, by these ids.
+            "id": 3,
             "name": "Fondo indexado global",
             "institution": "Bróker Ejemplo",
             "kind": "investment",
             "values": monthly(1_450_000, 62_000, 45_000),
         },
         {
+            "id": 4,
             "name": "Plan de pensiones",
             "institution": "Gestora Ejemplo",
             "kind": "pension",
@@ -554,6 +557,7 @@ def demo_backup(today: dt.date | None = None) -> Backup:
                 "description": "Aportación al fondo indexado",
                 "amount_cents": 30_000,
                 "kind": "investment",
+                "account_id": 3,
             },
             {
                 "day": start + dt.timedelta(days=min(2, days)),
@@ -593,10 +597,28 @@ def demo_backup(today: dt.date | None = None) -> Backup:
 
     # Last month was imported from the bank's file; this month is written down by hand.
     imported = [
-        {**movement, "source": "csv", "account_id": 1}
+        {"account_id": 1, **movement, "source": "csv"}
         for movement in movements(last_month, month_start - dt.timedelta(days=1))
     ]
     transactions = imported + movements(month_start, today)
+    # What the fund and the pension plan started with, the day of their first value.
+    opened = today - dt.timedelta(days=240)
+    transactions += [
+        {
+            "day": opened,
+            "description": "Aportación inicial al fondo indexado",
+            "amount_cents": 1_400_000,
+            "kind": "investment",
+            "account_id": 3,
+        },
+        {
+            "day": opened,
+            "description": "Aportación inicial al plan de pensiones",
+            "amount_cents": 500_000,
+            "kind": "investment",
+            "account_id": 4,
+        },
+    ]
     transactions.append(
         {
             "day": today,

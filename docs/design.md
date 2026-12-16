@@ -65,6 +65,11 @@ a manual to be used.
 - **Derived things are computed, not stored.** The shopping list is the week's menu minus the
   pantry (`shopping.py`, pure and unit-tested); only the person's own ticks and extra lines are
   stored. Net worth is computed from valuations.
+- **What was put into an investment is read from the movements, never typed.** An investment
+  or a withdrawal can point to the account it went into or came out of (`transactions.account_id`);
+  an investment, pension or crypto account adds them up as what was contributed and shows it
+  against its value. Linking a movement changes no value: values are only entered on their own,
+  one account at a time or all of them in one sheet (`PUT /api/account-values/{day}`).
 - **History is kept where it has value.** Account values are a valuation per day, so the net
   worth has a past; weight is a measurement per day.
 

@@ -1233,6 +1233,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/account-values/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Valuations
+         * @description Record what several accounts were worth on a day, all or none.
+         *
+         *     The same as saving each one on its own (one valuation per account and day; saving the day
+         *     again replaces it). 404 if any of the accounts is not the user's.
+         */
+        put: operations["save_valuations_api_account_values__day__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/categories": {
         parameters: {
             query?: never;
@@ -1795,6 +1818,8 @@ export interface components {
             approximate: boolean;
             /** Imported Until */
             imported_until?: string | null;
+            /** Contributed Cents */
+            contributed_cents?: number | null;
         };
         /** AccountInput */
         AccountInput: {
@@ -1841,6 +1866,18 @@ export interface components {
             id?: number | null;
             /** Values */
             values?: components["schemas"]["Valuation"][];
+        };
+        /** AccountValue */
+        AccountValue: {
+            /** Value Cents */
+            value_cents: number;
+            /**
+             * Approximate
+             * @default false
+             */
+            approximate: boolean;
+            /** Account Id */
+            account_id: number;
         };
         /**
          * AgendaEvent
@@ -2923,6 +2960,21 @@ export interface components {
             day: string;
             /** Value Cents */
             value_cents: number;
+            /**
+             * Cash Cents
+             * @default 0
+             */
+            cash_cents: number;
+            /**
+             * Investment Cents
+             * @default 0
+             */
+            investment_cents: number;
+            /**
+             * Pension Cents
+             * @default 0
+             */
+            pension_cents: number;
         };
         /** Note */
         Note: {
@@ -3954,6 +4006,11 @@ export interface components {
              * @default false
              */
             approximate: boolean;
+        };
+        /** ValuesInput */
+        ValuesInput: {
+            /** Values */
+            values: components["schemas"]["AccountValue"][];
         };
         Weekdays: number[];
         /**
@@ -6811,6 +6868,39 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_valuations_api_account_values__day__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ValuesInput"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             204: {

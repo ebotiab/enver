@@ -433,7 +433,9 @@ Single checks while working: `cd backend && uv run pytest tests/test_api.py -k h
     from `features/meals/slots.ts`), always next to the slot's name. Inside money, each spending
     category has a colour (`--cat-1` to `--cat-8`, set with `categoryAccent` from
     `features/finance/categories.ts`) and an emoji picked from its name (`CategoryMark`), always
-    next to the category's name; the month's ring is `Donut` (`src/ui/`). A recipe is drawn with
+    next to the category's name; the month's ring is `Donut` (`src/ui/`). The net worth chart
+    (`WorthChart`) tells what it is held in with `--hold-cash`, `--hold-investment` and
+    `--hold-pension`, always next to their names in its legend. A recipe is drawn with
     `FoodEmoji` and `recipeEmoji` (`features/meals/emoji.ts`: the saved emoji, else one picked
     from the name), never read out (a native `<option>` is the exception: name first, then the emoji).
     Surfaces are flat (`Panel`: a border, no shadow); headings use `font-display`. Build screens

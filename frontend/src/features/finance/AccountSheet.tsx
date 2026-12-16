@@ -12,6 +12,7 @@ import { CheckField, FormActions, TextField } from '../../ui/Field'
 import { LoadError } from '../../ui/Page'
 import { Sheet } from '../../ui/Sheet'
 import { AccountForm } from './AccountForm'
+import { gainAmount, gainOf, isInvested } from './accounts'
 
 type Props = {
   /** The account to show; the sheet is closed without one. */
@@ -25,6 +26,7 @@ export function AccountSheet({ account, onClose }: Props) {
       {account && (
         // `key`: another account starts with fresh forms.
         <div key={account.id}>
+          <Contributed account={account} />
           <ValuationForm account={account} onDone={onClose} />
           <section className="mt-6 border-t border-line pt-5">
             <h3 className="mb-2 font-semibold tracking-tight">Valores anteriores</h3>
@@ -37,6 +39,37 @@ export function AccountSheet({ account, onClose }: Props) {
         </div>
       )}
     </Sheet>
+  )
+}
+
+/** What was put into an investment against what it is worth, or how to get to see it. */
+function Contributed({ account }: { account: Account }) {
+  const currency = useCurrency()
+  const gain = gainOf(account)
+  if (!isInvested(account)) return null
+  if (!gain) {
+    return (
+      <p className="mb-5 text-sm text-ink-soft">
+        {account.contributed_cents == null
+          ? 'Para ver lo aportado frente a lo que vale, elige esta cuenta al anotar una inversión o una retirada.'
+          : 'Anota lo que vale para ver lo aportado frente a su valor.'}
+      </p>
+    )
+  }
+  const parts = [
+    ['Aportado', formatMoney(gain.contributed_cents, currency, true)],
+    ['Valor', formatMoney(account.value_cents ?? 0, currency, true)],
+    [gain.gain_cents < 0 ? 'Pérdida' : 'Ganancia', gainAmount(gain, currency)],
+  ] as const
+  return (
+    <dl className="mb-5 grid grid-cols-3 gap-3 rounded-2xl border border-line px-4 py-3">
+      {parts.map(([name, amount]) => (
+        <div key={name} className="min-w-0">
+          <dt className="text-sm text-ink-soft">{name}</dt>
+          <dd className="font-medium">{amount}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 

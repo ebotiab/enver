@@ -1,6 +1,6 @@
 // The net worth, account by account: the kinds of account in the order they are listed, the
 // groups with their subtotals and how a value is written.
-import type { Account } from '../../api/client'
+import type { Account, FinanceSummary } from '../../api/client'
 import { formatDayMonth } from '../../lib/dates'
 import { formatMoney } from '../../lib/money'
 
@@ -78,4 +78,66 @@ export function lastImported(accounts: readonly Account[]): Account | null {
 export function importedUntil(account: Account, reference?: string): string | null {
   if (!account.imported_until) return null
   return `Importada hasta el ${formatDayMonth(account.imported_until, reference)}`
+}
+
+/** The kinds of account money is put into to grow: the ones that say what was contributed. */
+const INVESTED: readonly AccountKind[] = ['investment', 'pension', 'crypto']
+
+export function isInvested(account: Account): boolean {
+  return INVESTED.includes(account.kind)
+}
+
+/** The accounts an investment or a withdrawal can be linked to: the ones in use. */
+export function investedAccounts(accounts: readonly Account[]): Account[] {
+  return accounts.filter((account) => !account.archived && isInvested(account))
+}
+
+export type Gain = {
+  contributed_cents: number
+  /** The value less what was put in: negative when it is worth less. */
+  gain_cents: number
+  /** The gain over what was put in, in whole per cent; null when nothing is left put in. */
+  percent: number | null
+}
+
+/**
+ * What was put into an account against what it is worth. None for an account that is not an
+ * investment, has no linked contribution or has no value yet: unknown is never shown as zero.
+ */
+export function gainOf(account: Account): Gain | null {
+  const { contributed_cents, value_cents } = account
+  if (!isInvested(account) || contributed_cents == null || value_cents == null) return null
+  const gain_cents = value_cents - contributed_cents
+  return {
+    contributed_cents,
+    gain_cents,
+    percent: contributed_cents > 0 ? Math.round((gain_cents / contributed_cents) * 100) : null,
+  }
+}
+
+/** "+5.360 € (+37 %)", "−240 € (−2 %)" or "+5.360 €" when there is no percentage. */
+export function gainAmount(gain: Gain, currency: string): string {
+  const sign = (value: number) => (value < 0 ? '−' : '+')
+  const amount = `${sign(gain.gain_cents)}${formatMoney(Math.abs(gain.gain_cents), currency, true)}`
+  if (gain.percent === null) return amount
+  return `${amount} (${sign(gain.gain_cents)}${Math.abs(gain.percent)} %)`
+}
+
+/** "Aportado 14.600 € · +5.360 € (+37 %)": the line under an investment's name. */
+export function gainInWords(gain: Gain, currency: string): string {
+  return `Aportado ${formatMoney(gain.contributed_cents, currency, true)} · ${gainAmount(gain, currency)}`
+}
+
+type WorthPoint = FinanceSummary['history'][number]
+
+/** The parts of the net worth its chart tells apart, bottom to top, with their colours. */
+export const HOLDINGS = [
+  { key: 'cash_cents', label: 'Efectivo', colour: 'var(--hold-cash)' },
+  { key: 'investment_cents', label: 'Inversiones', colour: 'var(--hold-investment)' },
+  { key: 'pension_cents', label: 'Pensiones', colour: 'var(--hold-pension)' },
+] as const satisfies readonly { key: keyof WorthPoint; label: string; colour: string }[]
+
+/** The holdings that ever had something in the history: one that never did is not drawn. */
+export function holdingsIn(history: readonly WorthPoint[]) {
+  return HOLDINGS.filter((holding) => history.some((point) => point[holding.key] > 0))
 }

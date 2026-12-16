@@ -1,6 +1,6 @@
 // Patrimonio: the net worth today, how it has moved, the accounts it is made of, and the
 // savings goals.
-import { Plus } from 'lucide-react'
+import { PencilLine, Plus } from 'lucide-react'
 import { useState } from 'react'
 
 import { $api, type Account } from '../../api/client'
@@ -9,13 +9,21 @@ import { cx } from '../../lib/cx'
 import { formatDayMonth, monthOf, today } from '../../lib/dates'
 import { formatMoney } from '../../lib/money'
 import { Button } from '../../ui/Button'
-import { LineChart } from '../../ui/LineChart'
 import { Empty, LoadError, Loading, Panel, Section } from '../../ui/Page'
 import { Sheet } from '../../ui/Sheet'
 import { AccountForm } from './AccountForm'
-import { accountValue, groupAccounts, importedUntil, worthInWords } from './accounts'
+import {
+  accountValue,
+  gainInWords,
+  gainOf,
+  groupAccounts,
+  importedUntil,
+  worthInWords,
+} from './accounts'
 import { AccountSheet } from './AccountSheet'
 import { SavingsGoals } from './SavingsGoals'
+import { ValuesSheet } from './ValuesSheet'
+import { WorthChart } from './WorthChart'
 
 export function WorthView() {
   const currency = useCurrency()
@@ -25,6 +33,7 @@ export function WorthView() {
   })
   const accounts = $api.useQuery('get', '/api/accounts')
   const [adding, setAdding] = useState(false)
+  const [updating, setUpdating] = useState(false)
   // The open account is read from the list by id, so the sheet always shows its latest state.
   const [openId, setOpenId] = useState<number | null>(null)
 
@@ -67,19 +76,18 @@ export function WorthView() {
             // `min-w-0`: the chart's drawing has proportions, and inside a flex row that gives it
             // a minimum width wider than a phone; this lets it shrink to the panel.
             <Panel className="mt-5 px-4 py-4">
-              <LineChart
-                label="Evolución del patrimonio"
-                points={history.map((point) => ({
-                  label: formatDayMonth(point.day),
-                  value: point.value_cents,
-                }))}
-                format={(value) => formatMoney(value, currency, true)}
-              />
+              <WorthChart history={history} />
             </Panel>
           )}
-          <p className="mt-4 text-sm text-ink-soft">
-            Los valores se actualizan a mano: anotar movimientos no los cambia.
-          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Button variant="quiet" className="-ml-4" onClick={() => setUpdating(true)}>
+              <PencilLine className="size-5" aria-hidden />
+              Actualizar valores
+            </Button>
+            <p className="text-sm text-ink-soft">
+              Los valores se actualizan a mano: anotar movimientos no los cambia.
+            </p>
+          </div>
 
           {groups.map((group) => (
             <Section
@@ -112,6 +120,7 @@ export function WorthView() {
       <Sheet open={adding} onClose={() => setAdding(false)} title="Nueva cuenta">
         <AccountForm onDone={() => setAdding(false)} />
       </Sheet>
+      <ValuesSheet open={updating} accounts={accounts.data} onClose={() => setUpdating(false)} />
       <AccountSheet
         account={accounts.data.find((account) => account.id === openId)}
         onClose={() => setOpenId(null)}
@@ -133,34 +142,44 @@ function AccountList({
   const currency = useCurrency()
   return (
     <Panel className={cx('divide-y divide-line', dimmed && 'opacity-60')}>
-      {accounts.map((account) => (
-        <button
-          key={account.id}
-          type="button"
-          onClick={() => onOpen(account)}
-          className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-2.5 text-left first:rounded-t-2xl last:rounded-b-2xl hover:bg-accent-soft"
-        >
-          <span className="min-w-0">
-            <span className="block truncate font-medium">{account.name}</span>
-            {account.institution && (
-              <span className="block truncate text-sm text-ink-soft">{account.institution}</span>
-            )}
-            {account.imported_until && (
-              <span className="block truncate text-sm text-ink-soft">{importedUntil(account)}</span>
-            )}
-          </span>
-          <span className="shrink-0 text-right">
-            <span className={cx('block', account.value_cents == null && 'text-ink-soft')}>
-              {accountValue(account, currency)}
+      {accounts.map((account) => {
+        const gain = gainOf(account)
+        return (
+          <button
+            key={account.id}
+            type="button"
+            onClick={() => onOpen(account)}
+            className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-2.5 text-left first:rounded-t-2xl last:rounded-b-2xl hover:bg-accent-soft"
+          >
+            <span className="min-w-0">
+              <span className="block truncate font-medium">{account.name}</span>
+              {account.institution && (
+                <span className="block truncate text-sm text-ink-soft">{account.institution}</span>
+              )}
+              {account.imported_until && (
+                <span className="block truncate text-sm text-ink-soft">
+                  {importedUntil(account)}
+                </span>
+              )}
+              {gain && (
+                <span className="block truncate text-sm text-ink-soft">
+                  {gainInWords(gain, currency)}
+                </span>
+              )}
             </span>
-            {account.value_day && (
-              <span className="block text-sm text-ink-soft">
-                {formatDayMonth(account.value_day)}
+            <span className="shrink-0 text-right">
+              <span className={cx('block', account.value_cents == null && 'text-ink-soft')}>
+                {accountValue(account, currency)}
               </span>
-            )}
-          </span>
-        </button>
-      ))}
+              {account.value_day && (
+                <span className="block text-sm text-ink-soft">
+                  {formatDayMonth(account.value_day)}
+                </span>
+              )}
+            </span>
+          </button>
+        )
+      })}
     </Panel>
   )
 }

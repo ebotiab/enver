@@ -151,6 +151,12 @@ async def test_rows_cannot_point_to_another_users_rows(api: Api) -> None:
     assert (await api.bob.post("/api/fixed-expenses", json=fixed)).status_code == 404
     value = f"/api/accounts/{account['id']}/values/{DAY}"
     assert (await api.bob.put(value, json={"value_cents": 1})).status_code == 404
+    values = {"values": [{"account_id": account["id"], "value_cents": 1}]}
+    assert (await api.bob.put(f"/api/account-values/{DAY}", json=values)).status_code == 404
+    assert 1 not in [
+        v["value_cents"]
+        for v in (await api.ada.get(f"/api/accounts/{account['id']}/values")).json()
+    ]
     goal = {"name": "Ajeno", "target_cents": 1, "target_day": DAY, "account_id": account["id"]}
     assert (await api.bob.post("/api/savings-goals", json=goal)).status_code == 404
     own = (await api.bob.post("/api/savings-goals", json={**goal, "account_id": None})).json()
