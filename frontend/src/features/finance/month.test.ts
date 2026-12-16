@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, test } from 'vitest'
 
 import type { Category, Transaction } from '../../api/client'
 import {
   budgetStanding,
   categoryRows,
   formatBudget,
+  formatShare,
+  monthBalance,
   monthFromParam,
   movementAmount,
   movementDetail,
@@ -13,6 +15,8 @@ import {
   movementsByDay,
   plannedAmount,
   plannedDetail,
+  sharesLabel,
+  spendingShares,
 } from './month'
 
 // Intl separates the amount from the symbol with a no-break space.
@@ -163,4 +167,45 @@ describe('the month plan', () => {
     expect(incomeDetail({ frequency: 'monthly' })).toBe('Ingreso')
     expect(incomeDetail({ frequency: 'yearly' })).toBe('Ingreso · anual')
   })
+})
+
+test('the month leaves what came in minus what was spent, and says which part', () => {
+  expect(monthBalance(122671, 235000)).toEqual({ left_cents: 112329, rate: 48 })
+})
+
+test('spending more than came in leaves a negative balance and no saving rate', () => {
+  expect(monthBalance(250000, 235000)).toEqual({ left_cents: -15000, rate: null })
+  expect(monthBalance(235000, 235000)).toEqual({ left_cents: 0, rate: null })
+})
+
+test('without income there is no balance, never a made-up rate', () => {
+  expect(monthBalance(41200, 0)).toBeNull()
+})
+
+test('shares out the spending, largest first, without what refunds cancelled', () => {
+  const row = (category_id: number | null, name: string, spent_cents: number) => ({
+    category_id,
+    name,
+    spent_cents,
+    budget_cents: null,
+  })
+  const shares = spendingShares([
+    row(1, 'Ocio', 2000),
+    row(2, 'Vivienda', 85000),
+    row(3, 'Compras', -500),
+    row(4, 'Regalos', 0),
+    row(null, 'Sin categoría', 13000),
+  ])
+  expect(shares.map((share) => [share.name, share.percent])).toEqual([
+    ['Vivienda', 85],
+    ['Sin categoría', 13],
+    ['Ocio', 2],
+  ])
+  expect(sharesLabel(shares)).toBe('Reparto del gasto: Vivienda 85 %, Sin categoría 13 %, Ocio 2 %')
+  expect(spendingShares([row(1, 'Ocio', 0)])).toEqual([])
+})
+
+test('a part too small to round to one percent says so', () => {
+  expect(formatShare(0)).toBe('<1 %')
+  expect(formatShare(12)).toBe('12 %')
 })

@@ -103,3 +103,46 @@ export function incomeDetail(income: Pick<ExpectedIncome, 'frequency'>): string 
 export function plannedAmount(cents: number | null | undefined, currency: string): string {
   return cents == null ? 'Desconocido' : formatMoney(cents, currency)
 }
+
+/** What the month leaves: what came in minus what was spent. */
+export type MonthBalance = {
+  /** Negative when more was spent than came in. */
+  left_cents: number
+  /** The part of the income that is left, in whole percent; null when nothing is left or came in. */
+  rate: number | null
+}
+
+/** Null without income: with nothing collected there is no balance to speak of, only spending. */
+export function monthBalance(spent: number, income: number): MonthBalance | null {
+  if (income <= 0) return null
+  const left = income - spent
+  return { left_cents: left, rate: left > 0 ? Math.round((left / income) * 100) : null }
+}
+
+export type SpendingShare = CategorySpending & {
+  /** Its part of the month's spending, in whole percent ("<1" is the caller's to say). */
+  percent: number
+}
+
+/**
+ * How the month's spending is shared out: the categories that spent something, the largest
+ * first. A category that refunds brought to zero or below takes no part.
+ */
+export function spendingShares(byCategory: readonly CategorySpending[]): SpendingShare[] {
+  const spending = byCategory.filter((category) => category.spent_cents > 0)
+  const total = spending.reduce((sum, category) => sum + category.spent_cents, 0)
+  return spending
+    .map((category) => ({ ...category, percent: Math.round((category.spent_cents / total) * 100) }))
+    .sort((a, b) => b.spent_cents - a.spent_cents)
+}
+
+/** "17 %", or "<1 %" for a part too small to round to one. */
+export function formatShare(percent: number): string {
+  return percent < 1 ? '<1 %' : `${percent} %`
+}
+
+/** The ring in words: "Reparto del gasto: Vivienda 69 %, Alimentación 17 %". */
+export function sharesLabel(shares: readonly SpendingShare[]): string {
+  const parts = shares.map((share) => `${share.name} ${formatShare(share.percent)}`)
+  return `Reparto del gasto: ${parts.join(', ')}`
+}
