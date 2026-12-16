@@ -15,7 +15,7 @@ import { Donut } from '../../ui/Donut'
 import { Meter } from '../../ui/Meter'
 import { LoadError, Loading, Panel, Section } from '../../ui/Page'
 import { Sheet } from '../../ui/Sheet'
-import { categoryAccent, categoryColour } from './categories'
+import { categoryAccent, categoryColour, incomeSources } from './categories'
 import { CategoryMark } from './CategoryMark'
 import {
   budgetStanding,
@@ -70,6 +70,10 @@ export function MonthView() {
   const summary = $api.useQuery('get', '/api/finance/summary', query)
   const transactions = $api.useQuery('get', '/api/transactions', query)
   const categories = $api.useQuery('get', '/api/categories')
+  // Where an income comes from; the month works without them.
+  const sources = $api.useQuery('get', '/api/categories', {
+    params: { query: { kind: 'income' } },
+  })
   const sharing = useProfile().data?.shared_expenses ?? false
   const currency = useCurrency()
 
@@ -124,6 +128,7 @@ export function MonthView() {
               onFilter={setFilters}
               transactions={transactions.data}
               categories={categories.data}
+              sources={incomeSources(sources.data)}
               sharing={sharing}
               onEdit={setEditing}
               onAdd={() => setEditing('new')}

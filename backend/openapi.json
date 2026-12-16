@@ -4448,24 +4448,8 @@
           "finance"
         ],
         "summary": "List Categories",
-        "description": "The spending categories. A new account starts with a few (`defaults.py`).",
+        "description": "The categories of one kind. A new account starts with a few of each (`defaults.py`).",
         "operationId": "list_categories_api_categories_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/Category"
-                  },
-                  "type": "array",
-                  "title": "Response List Categories Api Categories Get"
-                }
-              }
-            }
-          }
-        },
         "security": [
           {
             "session": []
@@ -4473,7 +4457,51 @@
           {
             "apiKey": []
           }
-        ]
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "expense",
+                "income"
+              ],
+              "type": "string",
+              "description": "Which categories: of spending (default) or of income.",
+              "default": "expense",
+              "title": "Kind"
+            },
+            "description": "Which categories: of spending (default) or of income."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Category"
+                  },
+                  "title": "Response List Categories Api Categories Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       },
       "post": {
         "tags": [
@@ -4481,15 +4509,23 @@
         ],
         "summary": "Create Category",
         "operationId": "create_category_api_categories_post",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CategoryInput"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -4512,15 +4548,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "apiKey": []
-          }
-        ]
+        }
       }
     },
     "/api/categories/{category_id}": {
@@ -7271,6 +7299,15 @@
             "title": "Archived",
             "default": false
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "expense",
+              "income"
+            ],
+            "title": "Kind",
+            "default": "expense"
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -7315,6 +7352,15 @@
             "type": "boolean",
             "title": "Archived",
             "default": false
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "expense",
+              "income"
+            ],
+            "title": "Kind",
+            "default": "expense"
           }
         },
         "type": "object",
@@ -12857,6 +12903,36 @@
         "title": "WorkoutSet",
         "description": "One set done: of which exercise (by its name), how many reps and with how much load."
       },
+      "YearCategory": {
+        "properties": {
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "cents": {
+            "type": "integer",
+            "title": "Cents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category_id",
+          "name",
+          "cents"
+        ],
+        "title": "YearCategory"
+      },
       "YearFigures": {
         "properties": {
           "spent_cents": {
@@ -12990,6 +13066,20 @@
           },
           "totals": {
             "$ref": "#/components/schemas/YearFigures"
+          },
+          "spending": {
+            "items": {
+              "$ref": "#/components/schemas/YearCategory"
+            },
+            "type": "array",
+            "title": "Spending"
+          },
+          "income": {
+            "items": {
+              "$ref": "#/components/schemas/YearCategory"
+            },
+            "type": "array",
+            "title": "Income"
           }
         },
         "type": "object",

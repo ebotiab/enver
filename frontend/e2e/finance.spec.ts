@@ -443,7 +443,7 @@ test('changes the budget of a category', async ({ page }) => {
   await sheet.getByRole('button', { name: 'Guardar' }).click()
   await expect(sheet).toBeHidden()
   expect(api.sent('PUT /api/categories/2')).toEqual([
-    { name: 'Ocio', monthly_budget_cents: 15000, position: 1, archived: false },
+    { name: 'Ocio', monthly_budget_cents: 15000, position: 1, archived: false, kind: 'expense' },
   ])
 })
 
@@ -466,7 +466,9 @@ test('adds a category after the others and says when its name is taken', async (
   await sheet.getByRole('button', { name: 'Añadir categoría' }).click()
   await expect(sheet.getByRole('alert')).toHaveText('Ya hay una categoría con ese nombre.')
   await expect(sheet).toBeVisible()
-  expect(sent).toEqual([{ name: 'ocio', monthly_budget_cents: null, position: 3, archived: false }])
+  expect(sent).toEqual([
+    { name: 'ocio', monthly_budget_cents: null, position: 3, archived: false, kind: 'expense' },
+  ])
 })
 
 // Fixed expenses and subscriptions -------------------------------------------------------------
@@ -817,6 +819,147 @@ test('deletes a goal', async ({ page }) => {
 })
 
 // The year ---------------------------------------------------------------------------------------
+
+test('the year draws its months and says where the money went and came from', async ({ page }) => {
+  await mockApi(page, {
+    'GET /api/categories': categories,
+    'GET /api/finance/year': {
+      ...year,
+      spending: [
+        { category_id: 1, name: 'Alimentación', cents: 136688 },
+        { category_id: null, name: 'Sin categoría', cents: 45562 },
+      ],
+      income: [
+        { category_id: 9, name: 'Nómina', cents: 222300 },
+        { category_id: 10, name: 'Intereses', cents: 11700 },
+      ],
+    },
+  })
+  await page.goto('/dinero?v=anual')
+
+  // What came in, what was spent and what was kept, as figures and as a chart with its words.
+  const glance = page.getByRole('term')
+  await expect(glance).toHaveText(['Ingresado', 'Gastado', 'Ahorrado'])
+  await expect(page.getByRole('definition')).toHaveText(['2.340 €', '1.823 €', '518 €'])
+  const chart = page.getByRole('img', { name: /Ingresos, gastos y ahorro de cada mes/ })
+  await expect(chart).toHaveAccessibleName(/marzo: ingresado 2\.340,00\s€, gastado 1\.410,50\s€/)
+  // A month without movements is not in it: it is empty, not zero.
+  await expect(chart).not.toHaveAccessibleName(/enero|mayo/)
+  await expect(chart.locator('rect')).toHaveCount(3)
+
+  const spending = page.getByRole('list', { name: 'Gasto del año por categoría' })
+  await expect(spending.getByRole('listitem')).toHaveText([
+    /Alimentación\s*75 %\s*1\.366,88\s€/,
+    /Sin categoría\s*25 %\s*455,62\s€/,
+  ])
+  // The same emoji and ring as in the month.
+  await expect(spending.locator('[data-emoji="🛒"]')).toHaveCount(1)
+  await expect(
+    page.getByRole('img', { name: /Reparto del gasto del año: Alimentación 75 %/ }),
+  ).toBeVisible()
+  const income = page.getByRole('list', { name: 'Ingresos del año por categoría' })
+  await expect(income.getByRole('listitem')).toHaveText([
+    /Nómina\s*95 %\s*2\.223,00\s€/,
+    /Intereses\s*5 %\s*117,00\s€/,
+  ])
+})
+
+test('a year without movements shows no chart, only what is planned', async ({ page }) => {
+  const none = { spent_cents: null, income_cents: null }
+  await mockApi(page, {
+    'GET /api/finance/year': {
+      ...year,
+      months: year.months.map((month) => ({ ...month, ...none })),
+      totals: { ...year.totals, ...none },
+    },
+  })
+  await page.goto('/dinero?v=anual')
+  await expect(page.getByRole('table', { name: 'Total de 2026' })).toBeVisible()
+  await expect(page.getByRole('img')).toHaveCount(0)
+  await expect(page.getByText('Ingresado')).toHaveCount(0)
+})
+
+function byKind(spending: unknown, income: unknown) {
+  return (route: Route) => (route.request().url().includes('kind=income') ? income : spending)
+}
+
+const sources = [
+  {
+    id: 9,
+    name: 'Nómina',
+    monthly_budget_cents: null,
+    position: 0,
+    archived: false,
+    kind: 'income',
+  },
+  {
+    id: 10,
+    name: 'Intereses',
+    monthly_budget_cents: null,
+    position: 1,
+    archived: false,
+    kind: 'income',
+  },
+]
+
+test('an income is filed under an income category, and the list says which', async ({ page }) => {
+  const api = await mockApi(page, {
+    ...everything,
+    'GET /api/categories': byKind(categories, sources),
+    'GET /api/transactions': [
+      { ...movement(7, '2026-11-02', 'Nómina de noviembre', 190000, 'income'), category_id: 9 },
+    ],
+    'POST /api/transactions': {},
+  })
+  await page.goto('/dinero')
+  await expect(page.getByRole('button', { name: /Nómina de noviembre/ })).toContainText(
+    'Ingreso, Nómina',
+  )
+
+  await page.getByRole('button', { name: 'Anotar movimiento' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Anotar movimiento' })
+  await sheet.getByLabel('Importe').fill('12')
+  await sheet.getByLabel('Concepto').fill('Intereses de la cuenta')
+  await sheet.getByLabel('Tipo').selectOption('Ingreso')
+  // Only income categories are offered to an income.
+  const category = sheet.getByLabel('Categoría')
+  await expect(category.getByRole('option')).toHaveText(['Sin categoría', 'Nómina', 'Intereses'])
+  await category.selectOption('Intereses')
+  await sheet.getByRole('button', { name: 'Anotar', exact: true }).click()
+
+  await expect(sheet).toBeHidden()
+  const [sent] = api.sent('POST /api/transactions') as { kind: string; category_id: number }[]
+  expect([sent.kind, sent.category_id]).toEqual(['income', 10])
+})
+
+test('income categories are added and listed with the budget', async ({ page }) => {
+  const api = await mockApi(page, {
+    ...everything,
+    'GET /api/categories': byKind(categories, sources),
+    'POST /api/categories': {},
+  })
+  await page.goto('/dinero?v=presupuesto')
+  await expect(page.getByRole('heading', { name: 'Categorías de ingreso' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Intereses' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Añadir categoría de ingreso' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Nueva categoría de ingreso' })
+  // Nothing is planned to be spent on an income: no budget to fill in.
+  await expect(sheet.getByLabel('Presupuesto al mes')).toHaveCount(0)
+  await sheet.getByLabel('Nombre').fill('Alquiler cobrado')
+  await sheet.getByRole('button', { name: 'Añadir categoría' }).click()
+
+  await expect(sheet).toBeHidden()
+  expect(api.sent('POST /api/categories')).toEqual([
+    {
+      name: 'Alquiler cobrado',
+      monthly_budget_cents: null,
+      position: 2,
+      archived: false,
+      kind: 'income',
+    },
+  ])
+})
 
 test('shows the twelve months planned against real, with empty months left empty', async ({
   page,

@@ -23,7 +23,20 @@ export function TransactionForm({ transaction, onDone }: Props) {
   const [amount, setAmount] = useState(moneyInput(transaction?.amount_cents))
   const [description, setDescription] = useState(transaction?.description ?? '')
   const [kind, setKind] = useState<Kind>(transaction?.kind ?? 'expense')
-  const [categoryId, setCategoryId] = useState(String(transaction?.category_id ?? ''))
+  const wasIncome = transaction?.kind === 'income'
+  const [categoryId, setCategoryId] = useState(
+    wasIncome ? '' : String(transaction?.category_id ?? ''),
+  )
+  // An income has its own categories (a salary, interest…): where the money comes from.
+  const sources = $api.useQuery('get', '/api/categories', {
+    params: { query: { kind: 'income' } },
+  })
+  const [sourceId, setSourceId] = useState(wasIncome ? String(transaction.category_id ?? '') : '')
+  // Only one of them is sent: a category that is not of this kind is never offered nor saved.
+  const offeredSources = (sources.data ?? []).filter(
+    (source) => source.kind === 'income' && (!source.archived || String(source.id) === sourceId),
+  )
+  const source = offeredSources.find((candidate) => String(candidate.id) === sourceId)
   const [day, setDay] = useState(transaction?.day ?? today())
   // Sharing, shown only with the shared-expenses module on. Off, a movement keeps how it was
   // shared: the form only changes what it shows.
@@ -67,7 +80,12 @@ export function TransactionForm({ transaction, onDone }: Props) {
       description,
       amount_cents: cents,
       kind,
-      category_id: categorized && shownCategory ? Number(shownCategory) : null,
+      category_id:
+        kind === 'income'
+          ? (source?.id ?? null)
+          : categorized && shownCategory
+            ? Number(shownCategory)
+            : null,
       account: transaction?.account ?? '',
       source: transaction?.source ?? 'manual',
       split_count: isShared ? Number(people) : null,
@@ -131,6 +149,20 @@ export function TransactionForm({ transaction, onDone }: Props) {
         ))}
       </datalist>
       <div className="grid grid-cols-2 gap-3">
+        {kind === 'income' && offeredSources.length > 0 && (
+          <SelectField
+            label="Categoría"
+            value={source ? sourceId : ''}
+            onChange={(event) => setSourceId(event.target.value)}
+          >
+            <option value="">Sin categoría</option>
+            {offeredSources.map((each) => (
+              <option key={each.id} value={each.id}>
+                {each.name}
+              </option>
+            ))}
+          </SelectField>
+        )}
         {categorized && (
           <SelectField
             label="Categoría"

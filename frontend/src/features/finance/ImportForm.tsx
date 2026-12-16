@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button'
 import { FormActions, SelectField, TextAreaField } from '../../ui/Field'
 import { Panel } from '../../ui/Page'
 import { toast } from '../../ui/toast'
+import { incomeSources } from './categories'
 import { importAccounts, importedUntil, lastImported } from './accounts'
 import { decodeFile, importErrorMessage } from './importCsv'
 import { KIND_LABELS } from './labels'
@@ -120,6 +121,9 @@ function Review({
   onDone: () => void
 }) {
   const categories = $api.useQuery('get', '/api/categories')
+  const sources = $api.useQuery('get', '/api/categories', {
+    params: { query: { kind: 'income' } },
+  })
   const accounts = $api.useQuery('get', '/api/accounts')
   // Nothing is imported before the accounts are known: the file would go to none unsaid.
   const offered = importAccounts(accounts.data ?? [])
@@ -212,6 +216,7 @@ function Review({
               key={row.line}
               row={row}
               categories={categories.data ?? []}
+              sources={incomeSources(sources.data)}
               onChange={(changes) => change(index, changes)}
             />
           ))}
@@ -235,14 +240,21 @@ function Review({
 function ImportRow({
   row,
   categories,
+  sources,
   onChange,
 }: {
   row: Row
   categories: Category[]
+  /** The income categories, offered to an income. */
+  sources: Category[]
   onChange: (changes: Partial<Row>) => void
 }) {
   const currency = useCurrency()
-  const categorized = row.kind === 'expense' || row.kind === 'refund'
+  const spending = row.kind === 'expense' || row.kind === 'refund'
+  const offered = (row.kind === 'income' ? sources : spending ? categories : []).filter(
+    (category) => !category.archived,
+  )
+  const categorized = offered.length > 0
   const notes = [
     row.duplicate && 'Posible duplicado',
     row.other_currency && `En ${row.currency}: revisa el importe`,
@@ -279,7 +291,8 @@ function ImportRow({
           value={row.kind}
           onChange={(event) => {
             const kind = event.target.value as Row['kind']
-            const keeps = kind === 'expense' || kind === 'refund'
+            // A category goes with its kind: spending keeps it, anything else starts without.
+            const keeps = (kind === 'expense' || kind === 'refund') && spending
             onChange({ kind, category_id: keeps ? row.category_id : null })
           }}
         >
@@ -298,13 +311,11 @@ function ImportRow({
             }
           >
             <option value="">Sin categoría</option>
-            {categories
-              .filter((category) => !category.archived)
-              .map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
+            {offered.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
           </SelectField>
         )}
       </div>

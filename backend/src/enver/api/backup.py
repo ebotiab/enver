@@ -438,8 +438,9 @@ async def export_user(conn: asyncpg.Connection, user_id: int) -> Backup:
         )
         categories = await conn.fetch(
             """
-            SELECT id, name, monthly_budget_cents, position, archived_at IS NOT NULL AS archived
-            FROM categories WHERE user_id = $1 ORDER BY position, id
+            SELECT id, name, monthly_budget_cents, position, archived_at IS NOT NULL AS archived,
+                   kind
+            FROM categories WHERE user_id = $1 ORDER BY kind, position, id
             """,
             user_id,
         )
@@ -986,8 +987,9 @@ async def import_user(
             category_ids[category.id] = await fetch_id(
                 conn,
                 """
-                INSERT INTO categories (user_id, name, monthly_budget_cents, position, archived_at)
-                VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END)
+                INSERT INTO categories (user_id, name, monthly_budget_cents, position, archived_at,
+                                        kind)
+                VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END, $6)
                 ON CONFLICT (user_id, lower(name)) DO UPDATE
                 SET monthly_budget_cents = EXCLUDED.monthly_budget_cents,
                     position = EXCLUDED.position, archived_at = EXCLUDED.archived_at
@@ -998,6 +1000,7 @@ async def import_user(
                 category.monthly_budget_cents,
                 category.position,
                 category.archived,
+                category.kind,
             )
         await conn.executemany(
             """

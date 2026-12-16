@@ -38,6 +38,11 @@ const DRAWINGS: readonly (readonly [emoji: string, ...words: string[]])[] = [
   ['📦', 'otro', 'vario'],
 ]
 
+/** The income categories of a list: where the money comes from, never a line of spending. */
+export function incomeSources(categories: readonly Category[] | undefined): Category[] {
+  return (categories ?? []).filter((category) => category.kind === 'income')
+}
+
 /** The emoji a category's name suggests, or '' when it suggests none. The first word drawn decides. */
 export function categoryEmoji(name: string): string {
   for (const word of plain(name).split(/[^\p{L}]+/u)) {

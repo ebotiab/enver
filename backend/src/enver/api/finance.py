@@ -22,7 +22,6 @@ from .common import (
     MAX_CENTS,
     MONTH_PATTERN,
     RowId,
-    check_category,
     fetch_id,
     fetch_one,
     month_range,
@@ -36,6 +35,7 @@ router = APIRouter(tags=["finance"])
 
 AccountKind = Literal["cash", "investment", "pension", "crypto", "property", "debt", "other"]
 TransactionKind = Literal["expense", "income", "refund", "investment", "withdrawal", "transfer"]
+CategoryKind = Literal["expense", "income"]
 Month = Annotated[str, Query(pattern=MONTH_PATTERN, description="`YYYY-MM`. Default: this month.")]
 
 # Accounts ------------------------------------------------------------------------------------
@@ -218,6 +218,9 @@ class CategoryInput(BaseModel):
     monthly_budget_cents: int | None = Field(default=None, ge=0, le=MAX_CENTS)
     position: int = Field(default=0, ge=0, le=10_000)
     archived: bool = False
+    #: What it files: spending (expenses and refunds) or income. Set when it is created; a
+    #: change leaves it as it was.
+    kind: CategoryKind = "expense"
 
 
 class Category(CategoryInput):
@@ -229,15 +232,23 @@ def _duplicate_category() -> HTTPException:
 
 
 @router.get("/categories")
-async def list_categories(user: CurrentUser, conn: ConnectionDep) -> list[Category]:
-    """The spending categories. A new account starts with a few (`defaults.py`)."""
+async def list_categories(
+    user: CurrentUser,
+    conn: ConnectionDep,
+    kind: Annotated[
+        CategoryKind, Query(description="Which categories: of spending (default) or of income.")
+    ] = "expense",
+) -> list[Category]:
+    """The categories of one kind. A new account starts with a few of each (`defaults.py`)."""
     await ensure_profile(conn, user.id)
     rows = await conn.fetch(
         """
-        SELECT id, name, monthly_budget_cents, position, archived_at IS NOT NULL AS archived
-        FROM categories WHERE user_id = $1 ORDER BY archived_at IS NOT NULL, position, id
+        SELECT id, name, monthly_budget_cents, position, archived_at IS NOT NULL AS archived, kind
+        FROM categories WHERE user_id = $1 AND kind = $2
+        ORDER BY archived_at IS NOT NULL, position, id
         """,
         user.id,
+        kind,
     )
     return [Category(**dict(row)) for row in rows]
 
@@ -250,8 +261,9 @@ async def create_category(
         category_id = await fetch_id(
             conn,
             """
-            INSERT INTO categories (user_id, name, monthly_budget_cents, position, archived_at)
-            VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END)
+            INSERT INTO categories (user_id, name, monthly_budget_cents, position, archived_at,
+                                    kind)
+            VALUES ($1, $2, $3, $4, CASE WHEN $5 THEN now() END, $6)
             RETURNING id
             """,
             user.id,
@@ -259,6 +271,7 @@ async def create_category(
             category.monthly_budget_cents,
             category.position,
             category.archived,
+            category.kind,
         )
     except asyncpg.UniqueViolationError:
         raise _duplicate_category() from None
@@ -270,13 +283,13 @@ async def update_category(
     category_id: RowId, category: CategoryInput, user: CurrentUser, conn: ConnectionDep
 ) -> Category:
     try:
-        updated = await conn.fetchval(
+        kind = await conn.fetchval(
             """
             UPDATE categories
             SET name = $3, monthly_budget_cents = $4, position = $5,
                 archived_at = CASE WHEN $6 THEN COALESCE(archived_at, now()) END
             WHERE id = $1 AND user_id = $2
-            RETURNING id
+            RETURNING kind
             """,
             category_id,
             user.id,
@@ -287,9 +300,9 @@ async def update_category(
         )
     except asyncpg.UniqueViolationError:
         raise _duplicate_category() from None
-    if updated is None:
+    if kind is None:
         raise not_found("Category")
-    return Category(id=category_id, **category.model_dump())
+    return Category(id=category_id, **category.model_dump(exclude={"kind"}), kind=kind)
 
 
 @router.delete("/categories/{category_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -339,6 +352,30 @@ class TransactionInput(BaseModel):
         return self
 
 
+async def _check_filing(
+    conn: asyncpg.Connection, user_id: int, transaction: TransactionInput
+) -> None:
+    """404 unless the category is the user's; 422 unless it is of the movement's kind.
+
+    An income goes under an income category and nothing else does: a spending category on an
+    income, or an income one on an expense, would count where it does not belong.
+    """
+    if transaction.category_id is None:
+        return
+    kind = await conn.fetchval(
+        "SELECT kind FROM categories WHERE id = $1 AND user_id = $2",
+        transaction.category_id,
+        user_id,
+    )
+    if kind is None:
+        raise not_found("Category")
+    if (kind == "income") != (transaction.kind == "income"):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "An income takes an income category, and only an income does.",
+        )
+
+
 class Transaction(TransactionInput):
     id: int
     #: What counts as one's own: the whole amount, or one's share of a shared expense (rounded
@@ -371,7 +408,7 @@ async def list_transactions(
 async def create_transaction(
     transaction: TransactionInput, user: CurrentUser, conn: ConnectionDep
 ) -> Transaction:
-    await check_category(conn, user.id, transaction.category_id)
+    await _check_filing(conn, user.id, transaction)
     await _owned_account(conn, user.id, transaction.account_id)
     row = await fetch_one(
         conn,
@@ -410,7 +447,7 @@ async def update_transaction(
     user: CurrentUser,
     conn: ConnectionDep,
 ) -> Transaction:
-    await check_category(conn, user.id, transaction.category_id)
+    await _check_filing(conn, user.id, transaction)
     await _owned_account(conn, user.id, transaction.account_id)
     row = await conn.fetchrow(
         """
@@ -534,7 +571,7 @@ async def preview_import(file: CsvFile, user: CurrentUser, conn: ConnectionDep) 
         ) from None
     profile = await ensure_profile(conn, user.id)
     categories = await conn.fetch(
-        "SELECT id, name FROM categories WHERE user_id = $1 AND archived_at IS NULL", user.id
+        "SELECT id, name, kind FROM categories WHERE user_id = $1 AND archived_at IS NULL", user.id
     )
     # What is remembered of each description: the category of the movement written down last
     # (not the one with the latest day: an older file imported today is today's choice), so a
@@ -558,12 +595,16 @@ async def preview_import(file: CsvFile, user: CurrentUser, conn: ConnectionDep) 
                 max(r.day for r in parsed.rows),
             )
         }
-    names = {row["name"]: row["id"] for row in categories}
+    # An income is proposed an income category and spending a spending one, never the other.
+    names: dict[str, dict[str, int]] = {"expense": {}, "income": {}}
+    for row in categories:
+        names[row["kind"]][row["name"]] = row["id"]
     candidates = []
     for row in parsed.rows:
         duplicate = bank_csv.duplicate_key(row.day, row.description, row.amount_cents) in existing
         other_currency = row.currency is not None and row.currency != profile["currency"]
-        categorized = row.kind in ("expense", "refund")
+        offered = names["income"] if row.kind == "income" else names["expense"]
+        categorized = row.kind in ("expense", "refund", "income")
         candidates.append(
             ImportCandidate(
                 line=row.line,
@@ -571,7 +612,9 @@ async def preview_import(file: CsvFile, user: CurrentUser, conn: ConnectionDep) 
                 description=row.description,
                 amount_cents=row.amount_cents,
                 kind=row.kind,
-                category_id=bank_csv.propose_category(row.category, row.description, names, history)
+                category_id=bank_csv.propose_category(
+                    row.category, row.description, offered, history
+                )
                 if categorized
                 else None,
                 currency=row.currency,
@@ -592,13 +635,24 @@ async def import_transactions(
     No account's value changes: valuations are only entered on their own.
     """
     category_ids = {row.category_id for row in request.rows if row.category_id is not None}
-    owned = await conn.fetchval(
-        "SELECT count(*) FROM categories WHERE user_id = $1 AND id = ANY($2::BIGINT[])",
-        user.id,
-        list(category_ids),
-    )
-    if owned != len(category_ids):
+    kinds = {
+        row["id"]: row["kind"]
+        for row in await conn.fetch(
+            "SELECT id, kind FROM categories WHERE user_id = $1 AND id = ANY($2::BIGINT[])",
+            user.id,
+            list(category_ids),
+        )
+    }
+    if len(kinds) != len(category_ids):
         raise not_found("Category")
+    for row in request.rows:
+        if row.category_id is not None and (kinds[row.category_id] == "income") != (
+            row.kind == "income"
+        ):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "An income takes an income category, and only an income does.",
+            )
     await _owned_account(conn, user.id, request.account_id)
     async with conn.transaction():
         await conn.executemany(
@@ -680,7 +734,7 @@ async def month_spending(conn: asyncpg.Connection, user_id: int, month: str) -> 
         LEFT JOIN transactions t
                ON t.category_id = c.id AND t.day >= $2 AND t.day < $3
               AND t.kind IN ('expense', 'refund')
-        WHERE c.user_id = $1
+        WHERE c.user_id = $1 AND c.kind = 'expense'
         GROUP BY c.id
         HAVING c.archived_at IS NULL OR COUNT(t.id) > 0
         ORDER BY c.position, c.id
